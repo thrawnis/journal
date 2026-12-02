@@ -86,3 +86,29 @@ import, and never sent anywhere without the person choosing it.
 - **Steps/activity journal:** keep daily steps and activity (walks, runs,
   workouts) with each day, so the journal shows how active you were alongside
   what you wrote.
+- **Photos and attachments:** add photos (and small files) to a day.
+  - Encrypted with the account's key, with thumbnails in the feed.
+  - Included in Word and zip exports, imports and server backups. Backups
+    will grow, so the backup job should report their size.
+- **Reviews and recaps:** weekly, monthly and yearly looks back.
+  - Days written, streaks, a heatmap calendar and the most-used tags.
+  - For people who opted into AI, a written summary of the period.
+- **Prompts and templates:** optional starting points such as gratitude
+  lists, a daily review or "three good things".
+  - Each person can make their own templates and choose one for new days.
+  - For people who opted into AI, suggested prompts.
+- **Printable book export:** a nicely laid-out PDF of a chosen date range
+  (a year, a trip), with a title page and photos, ready to print or keep.
+- **Trusted contact:** a person someone chooses who can receive an export of
+  their journal after a long period of inactivity.
+  - The owner sets the waiting period and can cancel any time.
+  - The owner is warned by email (several times) before anything is released.
+  - Off by default, with strict safeguards: the contact gets nothing early,
+    and the release is logged.
+- **Admin page:** for the server owner, in the app instead of on the command
+  line.
+  - See accounts, the last backup's status and size, and whether email and AI
+    are set up and working.
+  - Do the admin commands: reset a second factor, unlock an account, change
+    registration mode.
+  - Never shows anyone's journal content.
