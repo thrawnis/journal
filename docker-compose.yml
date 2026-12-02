@@ -80,6 +80,16 @@ services:
       # first-only (default: only the first account can be created) | open | closed
       Registration__Mode: ${REGISTRATION_MODE:-first-only}
       App__Name: ${APP_NAME:-Journal}
+      # Address used for links in emails (defaults to the first APP_ORIGINS entry)
+      App__Url: ${APP_URL:-}
+      # Optional email (SMTP) for writing reminders. Each person still chooses whether to get them.
+      Smtp__Host: ${SMTP_HOST:-}
+      Smtp__Port: ${SMTP_PORT:-}
+      Smtp__Username: ${SMTP_USERNAME:-}
+      Smtp__Password: ${SMTP_PASSWORD:-}
+      Smtp__From: ${SMTP_FROM:-}
+      Smtp__Security: ${SMTP_SECURITY:-starttls}
+      Smtp__AllowInvalidCertificate: ${SMTP_ALLOW_INVALID_CERT:-false}
       # Optional OpenAI-compatible AI server. Each person still chooses whether to use it.
       Ai__BaseUrl: ${AI_BASE_URL:-}
       Ai__ApiKey: ${AI_API_KEY:-}

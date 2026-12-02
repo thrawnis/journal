@@ -20,6 +20,8 @@ const events: Record<string, string> = {
   RECOVERY_CODE_USED: 'Recovery code used', RECOVERY_CODES_RENEWED: 'New recovery codes', PASSWORD_CHANGED: 'Password changed',
   SESSION_REPLAY: 'A stolen sign-in was blocked', SESSION_ENDED: 'Signed out a device', EXPORT: 'Exported journal', IMPORT: 'Imported',
   ENTRY_DELETED: 'Deleted a day', AI_ON: 'Turned AI on', AI_OFF: 'Turned AI off', AI_DATA_DELETED: 'Deleted AI data',
+  REMINDERS_ON: 'Turned reminders on', REMINDERS_OFF: 'Turned reminders off', REMINDERS_UNSUBSCRIBED: 'Turned reminders off from an email',
+  REMINDER_EMAIL_SET: 'Reminder email address added', REMINDER_EMAIL_VERIFIED: 'Reminder email address confirmed', REMINDER_EMAIL_REMOVED: 'Reminder email address removed',
   REGISTER: 'Account created', LOCKED_OUT: 'Locked after too many attempts', ADMIN_RESET: 'Reset by the server owner',
 };
 

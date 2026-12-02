@@ -122,6 +122,7 @@ builder.Services.AddRateLimiter(o =>
     o.AddPolicy("auth", http => PerIp(http, "auth", config.GetValue("RateLimiting:AuthPerMinute", 30)));
     o.AddPolicy("ai", http => PerUser(http, "ai", config.GetValue("RateLimiting:AiPerMinute", 20)));
     o.AddPolicy("export", http => PerUser(http, "export", 10));
+    o.AddPolicy("email", http => PerUser(http, "email", config.GetValue("RateLimiting:EmailPerMinute", 10)));
 });
 
 // ── Server-side session: only for in-flight sign-in steps (5 minutes) ─────────
@@ -171,6 +172,9 @@ builder.Services.AddScoped<AiEntryProcessor>();
 builder.Services.AddScoped<AiAskService>();
 builder.Services.AddHostedService<AiBackgroundService>();
 builder.Services.AddHostedService<MaintenanceService>();
+builder.Services.AddSingleton<Journal.Services.Email.IEmailSender, Journal.Services.Email.SmtpEmailSender>();
+builder.Services.AddScoped<Journal.Services.Email.Reminders>();
+builder.Services.AddHostedService<Journal.Services.Email.ReminderService>();
 
 builder.Services.AddControllers().AddJsonOptions(o =>
     o.JsonSerializerOptions.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter()));

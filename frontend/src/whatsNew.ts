@@ -16,6 +16,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
   {
     date: '2026-12-02',
     items: [
+      'Email reminders (optional): add and confirm your email address in Settings → Reminders, and you\'ll get an email at the time you choose whenever you haven\'t written anything for the day before. Emails never include what you\'ve written, and every one has a link to turn reminders off.',
       'Welcome to Journal: a private, self-hosted journal. Your days appear as a scrolling feed, newest first. Tap any day to write, with bold, italic, underline, headings, lists, checklists, quotes and links. Everything saves automatically as you type.',
       'Write for any day: pick it from the calendar, or step to the previous or next day. "On this day" shows what you wrote on the same date in earlier years.',
       'Everything you write is encrypted on the server with a key that\'s unique to your account. Signing in needs a second step: a passkey (recommended) or an authenticator app, with one-time recovery codes as a backup.',

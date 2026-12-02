@@ -82,6 +82,14 @@ public sealed class EncryptionService
     public string UnprotectWithPrevious(string ciphertext, string purpose) =>
         Encoding.UTF8.GetString(Unseal(ciphertext, _previousMasterKey ?? throw new InvalidOperationException("No previous key."), "srv:" + purpose));
 
+    /// <summary>A keyed signature (HMAC-SHA256, URL-safe) for links the server hands out, e.g. unsubscribe links.</summary>
+    public string ServerMac(string purpose, string value)
+    {
+        var key = HKDF.DeriveKey(HashAlgorithmName.SHA256, _masterKey, 32, info: Encoding.UTF8.GetBytes("journal-server-mac-v1:" + purpose));
+        var mac = HMACSHA256.HashData(key, Encoding.UTF8.GetBytes(value));
+        return Convert.ToBase64String(mac).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+    }
+
     public static bool IsSealed(string? value) => value is not null && value.StartsWith(Prefix, StringComparison.Ordinal);
 
     internal static string Seal(byte[] plaintext, byte[] key, string purpose)
@@ -153,4 +161,5 @@ public static class Purpose
     public const string Embedding = "entry.embedding";
     public const string RejectedTags = "entry.rejected-tags";
     public const string TagName = "tag.name";
+    public const string ReminderEmail = "user.reminder-email";
 }

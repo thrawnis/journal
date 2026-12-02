@@ -1,0 +1,144 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import RemindersSection from '../pages/settings/RemindersSection';
+import RemindersOff from '../pages/RemindersOff';
+import { remindersApi } from '../api/journal';
+import type { ReminderStatus } from '../api/types';
+import { httpError, renderApp } from '../test/render';
+import { hourLabel } from '../utils/dates';
+
+vi.mock('../api/journal', () => ({
+  remindersApi: {
+    get: vi.fn(), update: vi.fn(), setEmail: vi.fn(), verify: vi.fn(), removeEmail: vi.fn(), test: vi.fn(), unsubscribe: vi.fn(),
+  },
+}));
+
+const api = vi.mocked(remindersApi);
+const status = (patch: Partial<ReminderStatus> = {}): ReminderStatus => ({
+  serverConfigured: true, email: null, emailVerified: false, codePending: false, enabled: false, hour: 9,
+  timeZoneId: 'America/Los_Angeles', lastSentAt: null, lastError: null, ...patch,
+});
+
+beforeEach(() => { vi.clearAllMocks(); });
+
+describe('Reminders settings', () => {
+  it('explains when the server has no email set up', async () => {
+    api.get.mockResolvedValue(status({ serverConfigured: false }));
+    renderApp(<RemindersSection />);
+    expect(await screen.findByText(/Email isn't set up on this server/)).toBeInTheDocument();
+    expect(screen.queryByLabelText('Email address')).not.toBeInTheDocument();
+  });
+
+  it('adds an address, confirms it with the emailed code and turns reminders on', async () => {
+    const user = userEvent.setup();
+    api.get.mockResolvedValue(status());
+    api.setEmail.mockResolvedValue(status({ email: 'me@example.com', codePending: true }));
+    api.verify.mockResolvedValue(status({ email: 'me@example.com', emailVerified: true, enabled: true }));
+    renderApp(<RemindersSection />);
+
+    await user.type(await screen.findByLabelText('Email address'), ' me@example.com ');
+    await user.click(screen.getByRole('button', { name: 'Send code' }));
+    expect(api.setEmail).toHaveBeenCalledWith('me@example.com');
+    expect(await screen.findByText(/We sent a 6-digit code to me@example.com/)).toBeInTheDocument();
+
+    await user.type(screen.getByLabelText('Confirmation code'), '12345');
+    await user.click(screen.getByRole('button', { name: 'Confirm' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('6-digit code');
+    expect(api.verify).not.toHaveBeenCalled();
+
+    await user.type(screen.getByLabelText('Confirmation code'), '6');
+    await user.click(screen.getByRole('button', { name: 'Confirm' }));
+    expect(api.verify).toHaveBeenCalledWith('123456');
+    expect(await screen.findByRole('switch', { name: /haven't written about yesterday/ })).toBeChecked();
+    expect(screen.getByText('Confirmed')).toBeInTheDocument();
+  });
+
+  it('shows the server message when a code is wrong', async () => {
+    const user = userEvent.setup();
+    api.get.mockResolvedValue(status({ email: 'me@example.com', codePending: true }));
+    api.verify.mockRejectedValue(httpError(400, { message: "That code isn't right." }));
+    renderApp(<RemindersSection />);
+    await user.type(await screen.findByLabelText('Confirmation code'), '000000');
+    await user.click(screen.getByRole('button', { name: 'Confirm' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent("That code isn't right.");
+  });
+
+  it('changes the time and turns reminders off', async () => {
+    const user = userEvent.setup();
+    api.get.mockResolvedValue(status({ email: 'me@example.com', emailVerified: true, enabled: true }));
+    api.update.mockImplementation(async p => status({ email: 'me@example.com', emailVerified: true, enabled: p.enabled ?? true, hour: p.hour ?? 9 }));
+    renderApp(<RemindersSection />);
+
+    const hour = await screen.findByLabelText('Send it at');
+    expect(hour).toHaveDisplayValue('9 am');
+    expect(screen.getByText(/America\/Los Angeles/)).toBeInTheDocument();
+    await user.selectOptions(hour, '20');
+    expect(api.update).toHaveBeenCalledWith({ hour: 20 });
+    await waitFor(() => expect(screen.getByLabelText('Send it at')).toHaveDisplayValue('8 pm'));
+
+    await user.click(screen.getByRole('switch', { name: /haven't written about yesterday/ }));
+    expect(api.update).toHaveBeenCalledWith({ enabled: false });
+    await waitFor(() => expect(screen.getByRole('switch', { name: /haven't written about yesterday/ })).not.toBeChecked());
+    expect(screen.getByLabelText('Send it at')).toBeDisabled();
+  });
+
+  it('confirms before removing the address', async () => {
+    const user = userEvent.setup();
+    api.get.mockResolvedValue(status({ email: 'me@example.com', emailVerified: true, enabled: true }));
+    api.removeEmail.mockResolvedValue(status());
+    renderApp(<RemindersSection />);
+    await user.click(await screen.findByRole('button', { name: 'Remove' }));
+    await user.click(await screen.findByRole('button', { name: 'Cancel' }));
+    expect(api.removeEmail).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('button', { name: 'Remove' }));
+    const dialog = await screen.findByRole('alertdialog');
+    expect(dialog).toHaveTextContent('Remove me@example.com');
+    await user.click(within(dialog).getByRole('button', { name: 'Remove' }));
+    await waitFor(() => expect(api.removeEmail).toHaveBeenCalled());
+    expect(await screen.findByLabelText('Email address')).toBeInTheDocument();
+  });
+
+  it('sends a test email and shows sending problems', async () => {
+    const user = userEvent.setup();
+    api.get.mockResolvedValue(status({ email: 'me@example.com', emailVerified: true, enabled: true, lastError: 'The last reminder couldn\'t be sent.' }));
+    api.test.mockResolvedValue({ sentTo: 'me@example.com' });
+    renderApp(<RemindersSection />);
+    expect(await screen.findByText("The last reminder couldn't be sent.")).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Send a test email' }));
+    expect(await screen.findByText(/A test email was sent to me@example.com/)).toBeInTheDocument();
+  });
+});
+
+describe('Turning reminders off from an email', () => {
+  it('needs a click, so opening the link alone changes nothing', async () => {
+    const user = userEvent.setup();
+    api.unsubscribe.mockResolvedValue({ message: 'Reminder emails are off.' });
+    renderApp(<RemindersOff />, { path: '/reminders/off?u=user-1&t=token-1' });
+    expect(api.unsubscribe).not.toHaveBeenCalled();
+    await user.click(await screen.findByRole('button', { name: 'Turn reminders off' }));
+    expect(api.unsubscribe).toHaveBeenCalledWith('user-1', 'token-1');
+    expect(await screen.findByRole('status')).toHaveTextContent('Reminder emails are off');
+  });
+
+  it('explains a link that no longer works', async () => {
+    const user = userEvent.setup();
+    api.unsubscribe.mockRejectedValue(httpError(400, { message: "This link isn't valid any more. You can turn reminders off in Settings." }));
+    renderApp(<RemindersOff />, { path: '/reminders/off?u=user-1&t=old' });
+    await user.click(await screen.findByRole('button', { name: 'Turn reminders off' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent("isn't valid any more");
+  });
+
+  it('handles an incomplete link', async () => {
+    renderApp(<RemindersOff />, { path: '/reminders/off?u=user-1' });
+    expect(await screen.findByText(/This link is incomplete/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Turn reminders off' })).not.toBeInTheDocument();
+  });
+});
+
+describe('hourLabel', () => {
+  it('formats hours like the reminder emails do', () => {
+    expect([0, 9, 12, 20].map(hourLabel)).toEqual(['12 am', '9 am', '12 pm', '8 pm']);
+  });
+});

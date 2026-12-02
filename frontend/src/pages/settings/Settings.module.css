@@ -30,3 +30,8 @@
 .danger { border-color: color-mix(in srgb, var(--danger) 40%, var(--border)); }
 .qr { background: #fff; padding: 12px; border-radius: 8px; width: fit-content; margin: 8px 0; }
 .key { font-family: var(--mono); background: var(--surface-2); padding: 6px 10px; border-radius: 6px; word-break: break-all; display: inline-block; }
+.address { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 4px 0 12px; border-bottom: 1px solid var(--border); }
+.addressText { flex: 1 1 220px; min-width: 0; overflow-wrap: anywhere; }
+.addressText strong { display: block; }
+.addressText span { color: var(--muted); font-size: 0.875rem; }
+.addressActions { display: flex; gap: 6px; }

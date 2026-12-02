@@ -1,6 +1,6 @@
 import api from './client';
 import type {
-  ActivityItem, AiStatus, AskResponse, AskTurn, Entry, FeedPage, ImportResult, Revision, SearchResponse, Settings, TagSummary,
+  ActivityItem, AiStatus, AskResponse, AskTurn, Entry, FeedPage, ImportResult, ReminderStatus, Revision, SearchResponse, Settings, TagSummary,
 } from './types';
 
 export type SaveResponse = { status: 'saved' | 'unchanged'; entry: Entry | null };
@@ -74,4 +74,15 @@ export const transferApi = {
     if (defaultDate) form.append('defaultDate', defaultDate);
     return api.post<ImportResult>('/import', form).then(r => r.data);
   },
+};
+
+export const remindersApi = {
+  get: () => api.get<ReminderStatus>('/reminders').then(r => r.data),
+  update: (patch: { enabled?: boolean; hour?: number }) => api.put<ReminderStatus>('/reminders', patch).then(r => r.data),
+  setEmail: (email: string) => api.post<ReminderStatus>('/reminders/email', { email }).then(r => r.data),
+  verify: (code: string) => api.post<ReminderStatus>('/reminders/email/verify', { code }).then(r => r.data),
+  removeEmail: () => api.delete<ReminderStatus>('/reminders/email').then(r => r.data),
+  test: () => api.post<{ sentTo: string }>('/reminders/test').then(r => r.data),
+  /** From the link in a reminder email; works signed out. */
+  unsubscribe: (u: string, t: string) => api.post<{ message: string }>('/reminders/unsubscribe', null, { params: { u, t } }).then(r => r.data),
 };

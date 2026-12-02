@@ -5,6 +5,7 @@ using System.Text.Json;
 using Journal.Auth;
 using Journal.Data;
 using Journal.Services.Ai;
+using Journal.Services.Email;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
@@ -19,6 +20,7 @@ public class TestApp : WebApplicationFactory<Program>, IAsyncLifetime
 {
     private readonly PostgreSqlContainer _db = new PostgreSqlBuilder().WithImage("postgres:16-alpine").Build();
     public FakeAi Ai { get; } = new();
+    public FakeEmail Email { get; } = new();
     public string RegistrationMode { get; set; } = "open";
 
     public async Task InitializeAsync() => await _db.StartAsync();
@@ -33,12 +35,16 @@ public class TestApp : WebApplicationFactory<Program>, IAsyncLifetime
         builder.UseSetting("Registration:Mode", RegistrationMode);
         builder.UseSetting("RateLimiting:AuthPerMinute", "100000");
         builder.UseSetting("RateLimiting:AiPerMinute", "100000");
+        builder.UseSetting("RateLimiting:EmailPerMinute", "100000");
+        builder.UseSetting("App:Url", "https://journal.test");
         builder.ConfigureServices(s =>
         {
             s.RemoveAll<IAiClient>();
             s.AddSingleton<IAiClient>(Ai);
             // Background AI runs are driven by the tests themselves.
-            var bg = s.Where(d => d.ImplementationType == typeof(AiBackgroundService)).ToList();
+            s.RemoveAll<IEmailSender>();
+            s.AddSingleton<IEmailSender>(Email);
+            var bg = s.Where(d => d.ImplementationType == typeof(AiBackgroundService) || d.ImplementationType == typeof(ReminderService)).ToList();
             foreach (var d in bg) s.Remove(d);
         });
     }
@@ -127,4 +133,25 @@ public class FakeAi : IAiClient
 
     public void Clear() { lock (Sent) Sent.Clear(); }
     public bool SawText(string s) { lock (Sent) return Sent.Any(x => x.Contains(s, StringComparison.Ordinal)); }
+}
+
+/// <summary>A pretend mail server: records what would have been sent, or fails on request.</summary>
+public class FakeEmail : IEmailSender
+{
+    public bool IsConfigured { get; set; } = true;
+    public bool Fail { get; set; }
+    private readonly List<EmailMessage> _sent = [];
+
+    public Task SendAsync(EmailMessage message, CancellationToken ct = default)
+    {
+        if (Fail) throw new InvalidOperationException("SMTP is down");
+        lock (_sent) _sent.Add(message);
+        return Task.CompletedTask;
+    }
+
+    public List<EmailMessage> To(string address) { lock (_sent) return _sent.Where(m => m.To == address).ToList(); }
+
+    /// <summary>The 6-digit code in the newest confirmation email to this address.</summary>
+    public string CodeFor(string address) =>
+        System.Text.RegularExpressions.Regex.Match(To(address).Last(m => m.Subject.Contains("confirmation code")).Text, @"\b\d{6}\b").Value;
 }

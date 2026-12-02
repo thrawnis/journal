@@ -91,6 +91,41 @@ namespace Journal.Migrations
                     b.Property<bool>("PhoneNumberConfirmed")
                         .HasColumnType("boolean");
 
+                    b.Property<DateTime?>("ReminderAttemptAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateOnly?>("ReminderCheckedFor")
+                        .HasColumnType("date");
+
+                    b.Property<int>("ReminderCodeAttempts")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("ReminderCodeHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateTime?>("ReminderCodeSentAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ReminderEmailEncrypted")
+                        .HasColumnType("text");
+
+                    b.Property<bool>("ReminderEmailVerified")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("ReminderEnabled")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("ReminderError")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<int>("ReminderHour")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("ReminderLastSentAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("SecurityStamp")
                         .HasColumnType("text");
 
@@ -124,6 +159,9 @@ namespace Journal.Migrations
                     b.HasIndex("NormalizedUserName")
                         .IsUnique()
                         .HasDatabaseName("UserNameIndex");
+
+                    b.HasIndex("ReminderEnabled")
+                        .HasFilter("\"ReminderEnabled\"");
 
                     b.ToTable("AspNetUsers", (string)null);
                 });

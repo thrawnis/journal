@@ -3,6 +3,7 @@ import { Link, useLocation } from 'react-router-dom';
 import { usePageTitle } from '../../hooks/usePageTitle';
 import AppearanceSection from './AppearanceSection';
 import AiSection from './AiSection';
+import RemindersSection from './RemindersSection';
 import TransferSection from './TransferSection';
 import TagsSection from './TagsSection';
 import SecuritySection from './SecuritySection';
@@ -10,7 +11,7 @@ import AccountSection from './AccountSection';
 import styles from './Settings.module.css';
 
 const sections = [
-  ['appearance', 'Appearance'], ['ai', 'AI'], ['transfer', 'Import & export'], ['tags', 'Tags'], ['security', 'Security'], ['account', 'Account'],
+  ['appearance', 'Appearance'], ['reminders', 'Reminders'], ['ai', 'AI'], ['transfer', 'Import & export'], ['tags', 'Tags'], ['security', 'Security'], ['account', 'Account'],
 ] as const;
 
 export default function Settings() {
@@ -27,6 +28,7 @@ export default function Settings() {
         <Link to="/whats-new">What's new</Link>
       </nav>
       <AppearanceSection />
+      <RemindersSection />
       <AiSection />
       <TransferSection />
       <TagsSection />

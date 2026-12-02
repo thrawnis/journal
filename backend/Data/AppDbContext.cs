@@ -25,6 +25,10 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
             e.Property(u => u.Theme).HasMaxLength(10);
             e.Property(u => u.FontSize).HasMaxLength(10);
             e.Property(u => u.TimeZoneId).HasMaxLength(64);
+            e.Property(u => u.ReminderCodeHash).HasMaxLength(64);
+            e.Property(u => u.ReminderError).HasMaxLength(300);
+            // The reminder job looks for people with reminders on.
+            e.HasIndex(u => u.ReminderEnabled).HasFilter("\"ReminderEnabled\"");
         });
 
         b.Entity<RefreshToken>(e =>

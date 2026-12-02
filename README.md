@@ -22,6 +22,9 @@ Entries are stored as Markdown, so they stay portable.
   I start running?"), with answers that cite the days they came from. **Each
   person opts in or out in Settings at any time**, and can delete everything the
   AI made.
+- **Optional email reminders.** If you haven't written about yesterday, an email
+  arrives at the time you choose. Each person confirms their own address and
+  can turn reminders off at any time, including from a link in every email.
 - **Automatic server backups** every day at 2:00 am. The newest 7 are kept, and
   each one is verified before it counts.
 
@@ -71,7 +74,8 @@ What rebuild.sh does:
 |---|---|
 | Entry text, earlier versions, tag names, AI summaries, AI search data, rejected-tag lists | The person's own data key (AES-256-GCM) |
 | Each person's data key; authenticator secrets; the app's internal sign-in keys | The server master key, `ENCRYPTION_KEY` |
-| Passwords, recovery codes, session tokens | One-way hashes |
+| Reminder email address | The person's own data key |
+| Passwords, recovery codes, session tokens, email confirmation codes | One-way hashes |
 | Server backups | `BACKUP_PASSPHRASE` (GnuPG AES-256), on top of the above |
 
 - A copy of the database or a backup reveals no journal text without
@@ -162,6 +166,43 @@ names. rebuild.sh then starts the container and downloads the models.
 AI is off for each person until they turn it on in **Settings → AI**. There they
 can choose summaries, automatic tags and Ask separately, and delete all AI data.
 Tags the AI suggested and the person removed are never suggested again.
+
+## Email reminders
+
+These need an email (SMTP) server. Set them up in `.env`:
+
+- `SMTP_HOST` and `SMTP_FROM`, plus usually `SMTP_USERNAME` and `SMTP_PASSWORD`.
+  `SMTP_SECURITY` is `starttls` (port 587) by default, or `ssl` (465).
+- Any provider works: for example Gmail with an app password, Fastmail,
+  Mailgun, SendGrid, Postmark, or your own mail server.
+- `SMTP_ALLOW_INVALID_CERT=true` is only for a home mail server with a
+  self-signed certificate.
+- Links in emails use `APP_URL`, or the first `APP_ORIGINS` address if that's
+  blank.
+
+Then run `./rebuild.sh`.
+
+How it works for each person, in **Settings → Reminders**:
+
+1. They enter their address, and get a 6-digit code by email to confirm it.
+2. Reminders turn on once it's confirmed. They pick the hour; the default is
+   9 am, in the time zone under Appearance.
+3. At that hour, if yesterday has no writing, one email is sent. It is sent
+   once per day, and only for days after the account was created.
+
+More details:
+
+- If the server was off at that hour, the email goes out when it comes back
+  that day.
+- If sending fails, it's retried every 30 minutes, and the person sees a note
+  in Settings.
+- Emails never contain journal text: only the date and a link to write about
+  it.
+- Every email has a link to turn reminders off without signing in. It also
+  works with mail apps' own "Unsubscribe" button.
+- "Send a test email" checks that the settings work.
+
+If email isn't configured, the Reminders section says so and nothing is sent.
 
 ## Server admin commands
 

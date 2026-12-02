@@ -116,3 +116,6 @@ export function timeZones(): string[] {
   } catch { /* older browsers */ }
   return [detectTimeZone(), 'UTC'].filter((z, i, a) => a.indexOf(z) === i);
 }
+
+/** 0–23 → "12 am", "9 am", "12 pm", "8 pm". */
+export const hourLabel = (h: number) => (h === 0 ? '12 am' : h < 12 ? `${h} am` : h === 12 ? '12 pm' : `${h - 12} pm`);

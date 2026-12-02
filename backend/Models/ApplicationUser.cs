@@ -36,6 +36,23 @@ public class ApplicationUser : IdentityUser
     /// <summary>Let AI search and "ask your journal" read entries.</summary>
     public bool AiSearch { get; set; } = true;
 
+    // ── Writing reminders by email (off until the user adds and confirms an address; needs SMTP in .env) ──
+    /// <summary>Where reminders go, encrypted with the account's key.</summary>
+    public string? ReminderEmailEncrypted { get; set; }
+    public bool ReminderEmailVerified { get; set; }
+    public bool ReminderEnabled { get; set; }
+    /// <summary>Local hour (0–23, in TimeZoneId) to check yesterday and send the reminder.</summary>
+    public int ReminderHour { get; set; } = 9;
+    /// <summary>The newest "yesterday" already handled (reminded, or nothing needed).</summary>
+    public DateOnly? ReminderCheckedFor { get; set; }
+    public DateTime? ReminderAttemptAt { get; set; }
+    public DateTime? ReminderLastSentAt { get; set; }
+    public string? ReminderError { get; set; }
+    /// <summary>Confirmation code for the address (hash only), when it was sent and how many wrong tries.</summary>
+    public string? ReminderCodeHash { get; set; }
+    public DateTime? ReminderCodeSentAt { get; set; }
+    public int ReminderCodeAttempts { get; set; }
+
     public ICollection<RefreshToken> RefreshTokens { get; set; } = [];
     public ICollection<UserPasskeyCredential> PasskeyCredentials { get; set; } = [];
 }

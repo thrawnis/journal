@@ -18,6 +18,7 @@ const Settings = lazy(() => import('./pages/settings/Settings'));
 const WhatsNew = lazy(() => import('./pages/WhatsNew'));
 const SetupMfa = lazy(() => import('./pages/auth/SetupMfa'));
 const Register = lazy(() => import('./pages/auth/Register'));
+const RemindersOff = lazy(() => import('./pages/RemindersOff'));
 
 function Splash() {
   return <div style={{ minHeight: '100dvh', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><span className="spinner" aria-label="Loading" /></div>;
@@ -62,6 +63,8 @@ const router = createBrowserRouter([
       { path: '/login', element: <SignedOutOnly><Login /></SignedOutOnly> },
       { path: '/register', element: <SignedOutOnly><Register /></SignedOutOnly> },
       { path: '/setup', element: <SignedOutOnly><SetupMfa /></SignedOutOnly> },
+      // From a reminder email; works signed in or out.
+      { path: '/reminders/off', element: <RemindersOff /> },
       {
         element: <RequireAuth><Layout /></RequireAuth>,
         children: [

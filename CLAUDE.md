@@ -93,6 +93,21 @@ Envelope AES-256-GCM (`Auth/EncryptionService.cs`):
 - `AiBackgroundService` processes changed entries.
 - Ask (`AiAskService`) has three steps: plan, retrieve, answer. It cites `[YYYY-MM-DD]` and stores nothing.
 
+### Email reminders
+- SMTP is configured only in `.env` (`Smtp__*`), and `IEmailSender`/`SmtpEmailSender` uses MailKit.
+- Each person opts in (`Services/Email/Reminders.cs`, `RemindersController`):
+  - the address (`ReminderEmailEncrypted`) is encrypted with the user's key;
+  - it's confirmed by a 6-digit code (only the hash is stored, 30 min lifetime, 5 tries, 60 s between sends);
+  - confirming turns reminders on.
+- `ReminderService` runs `Reminders.RunOnceAsync(utcNow)` every 5 min. At or after the user's local `ReminderHour`, if yesterday has no non-empty entry, it sends one email.
+  - `ReminderCheckedFor` makes this once per day.
+  - Failures retry after 30 min.
+  - Days before the account was created are skipped.
+- **Emails never contain journal text.**
+- Unsubscribe links are signed with `EncryptionService.ServerMac` for user + address, so they stop working when the address changes.
+  - `POST /api/reminders/unsubscribe` is anonymous and is also the RFC 8058 one-click target.
+  - The `/reminders/off` page needs a click, so link scanners can't unsubscribe anyone.
+
 ### Import / export
 - `Services/Formats`:
   - export: Markdown, txt, docx, a zip of per-day .md files with front matter, and JSON;
@@ -127,5 +142,6 @@ Every controller action filters by `GetUserId()`. Never return or change another
 - Every action enforces per-user isolation.
 - Saves never silently overwrite a newer version.
 - AI never receives a user's text unless that user opted in.
+- No email goes to an address its owner hasn't confirmed, and emails never include journal text.
 - Every export format imports back.
 - Forms guard against accidental navigation; destructive actions confirm.

@@ -64,3 +64,17 @@ export interface SessionInfo { id: string; device: string; signedInAt: string; l
 export interface ActivityItem { event: string; detail: string | null; ip: string | null; device: string | null; at: string }
 
 export interface ApiError { response?: { status?: number; data?: { message?: string } } }
+
+export interface ReminderStatus {
+  serverConfigured: boolean;
+  email: string | null;
+  emailVerified: boolean;
+  /** A confirmation code was sent and hasn't expired. */
+  codePending: boolean;
+  enabled: boolean;
+  /** Local hour, 0–23, in timeZoneId. */
+  hour: number;
+  timeZoneId: string | null;
+  lastSentAt: string | null;
+  lastError: string | null;
+}

@@ -4,22 +4,8 @@ import { errorMessage } from '../../api/client';
 import type { AiStatus } from '../../api/types';
 import { alertDialog, confirmDialog } from '../../utils/dialogs';
 import { useSettingsUpdate } from './useSettingsUpdate';
+import Toggle from './Toggle';
 import styles from './Settings.module.css';
-
-function Toggle({ id, label, help, checked, disabled, onChange }: { id: string; label: string; help: string; checked: boolean; disabled?: boolean; onChange: (v: boolean) => void }) {
-  return (
-    <div className={styles.toggle}>
-      <div className={styles.toggleText}>
-        <label htmlFor={id}><strong>{label}</strong></label>
-        <span id={`${id}-help`}>{help}</span>
-      </div>
-      <label className="switch">
-        <input id={id} type="checkbox" role="switch" checked={checked} disabled={disabled} aria-describedby={`${id}-help`} onChange={e => onChange(e.target.checked)} />
-        <span />
-      </label>
-    </div>
-  );
-}
 
 export default function AiSection() {
   const { settings, update, error, saving } = useSettingsUpdate();

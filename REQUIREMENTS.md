@@ -52,6 +52,13 @@ flexibility, ease of use.**
 - Each user opts in or out at any time, with separate switches for summaries, auto-tags and Ask. They can delete all AI data.
 - Summaries are kept as extra data on each day. Auto-created tags are marked as AI tags, and removed ones aren't re-added.
 
+## Reminders (optional)
+- When the server owner configures an email (SMTP) server, each person can choose to get an email reminder whenever no entry has been recorded for the previous day.
+- The address must be confirmed with an emailed code first. It is stored encrypted.
+- Each person chooses the hour, in their own time zone. At most one reminder is sent per day, and there are none for days before the account existed.
+- Reminder emails never include journal text. Every email has a link to turn reminders off without signing in (and supports one-click unsubscribe).
+- A test email can be sent from Settings, and sending problems are shown there.
+
 ## Portability
 - Each user can export their own journal as Word, Markdown, plain text, a zip of Markdown files, or JSON, with an optional date range.
 - They can import those formats, with a preview and a choice for days that already exist: merge, skip or replace.

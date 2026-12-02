@@ -1,6 +1,6 @@
 import type { ReactElement } from 'react';
 import { render } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 import { vi } from 'vitest';
 import { AuthCtx, type AuthState } from '../contexts/auth';
 import type { Entry, Settings } from '../api/types';
@@ -22,15 +22,14 @@ export function fakeAuth(patch: Partial<AuthState> = {}, settings: Partial<Setti
 }
 
 export function renderApp(ui: ReactElement, { auth = fakeAuth(), path = '/' }: { auth?: AuthState; path?: string } = {}) {
+  // A data router (like the app's), so pages using useBlocker work in tests.
+  const router = createMemoryRouter([{ path: '*', element: <>{ui}<DialogHost /><ReauthHost /></> }], { initialEntries: [path] });
   return {
     auth,
+    router,
     ...render(
       <AuthCtx.Provider value={auth}>
-        <MemoryRouter initialEntries={[path]}>
-          {ui}
-          <DialogHost />
-          <ReauthHost />
-        </MemoryRouter>
+        <RouterProvider router={router} />
       </AuthCtx.Provider>,
     ),
   };
