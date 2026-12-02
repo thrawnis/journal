@@ -74,3 +74,15 @@ flexibility, ease of use.**
 - Thorough automated tests:
   - backend: unit tests, plus integration tests against real Postgres;
   - frontend: component and logic tests.
+
+## Future features
+Planned but not built yet. When one is built, move it into the sections above.
+They follow the same principles as everything else: optional, off until each
+person turns it on, encrypted with the account's key, included in export and
+import, and never sent anywhere without the person choosing it.
+
+- **Location journal:** record where you were on each day (places visited,
+  trips) alongside the entry, and browse or search the journal by place.
+- **Steps/activity journal:** keep daily steps and activity (walks, runs,
+  workouts) with each day, so the journal shows how active you were alongside
+  what you wrote.
