@@ -1,0 +1,131 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+---
+
+## Working Style
+
+- **Work directly on `main`** and push all changes there (rebuild.sh deploys `main`).
+- **Quality over speed.** Thoroughly review code, especially frontend, before committing. Read the relevant files, understand the context, and check the change end to end.
+- **Accuracy over assumptions.** If the intent of a request is unclear, or a change has non-obvious side effects, ask before proceeding.
+- **Consult REQUIREMENTS.md** before implementing features or making structural changes. Keep it updated when requirements change.
+- **Tests come with changes.** Backend: xUnit unit tests in `backend.Tests/Unit` and Testcontainers integration tests in `backend.Tests/Integration`. Frontend: Vitest and Testing Library in `frontend/src/__tests__`. Add or adjust tests for every behaviour change.
+- **Update the What's New changelog** (`frontend/src/whatsNew.ts`) with every change users would notice, in plain, non-technical language, under that day's date. Newest first; add to an existing entry for the same day. Skip purely visual tweaks and behind-the-scenes changes.
+
+---
+
+## Commands
+
+**Backend** (`/backend`, tests in `/backend.Tests`):
+```bash
+dotnet build
+dotnet run                           # needs Postgres (appsettings.Development.json)
+cd ../backend.Tests && dotnet test   # unit + integration (Testcontainers, needs Docker)
+dotnet test --filter "FullyQualifiedName!~Integration"   # unit only
+dotnet ef migrations add <Name>      # migrations auto-apply on startup
+```
+
+**Frontend** (`/frontend`):
+```bash
+npm ci
+npm run dev      # http://localhost:3000, /api → localhost:5000
+npm test         # Vitest
+npm run lint
+npm run build    # tsc -b + vite build
+```
+
+**Full stack**:
+```bash
+./rebuild.sh     # reset to origin/main (keeps .env, data/); rebuild only if running images aren't from that commit (--force);
+                 # waits up to 15 min while /api/system/busy says busy (--ignore-busy); prints exactly one
+                 # ##DEPLOY_STATUS:UPDATED## / ##DEPLOY_STATUS:NO_CHANGE## line, before building
+```
+
+---
+
+## Architecture
+
+### Stack
+- **Backend**: ASP.NET Core 8, EF Core 8, PostgreSQL 16, Identity (`ProtectedUserStore`)
+- **Frontend**: React 19, React Router 7 (`createBrowserRouter`), TypeScript, Vite, Axios, TipTap 3 (Markdown in and out)
+- **Deployment**: Docker Compose, with these services:
+  - `db`: Postgres, no published port.
+  - `db-backup`: encrypted backups.
+  - `api`: port 8080, published on 127.0.0.1:5014 only.
+  - `frontend`: nginx on port 3014, which serves the app and proxies `/api`.
+  - `ollama`: optional, profile `local-ollama`.
+
+### Encryption (the core invariant)
+Envelope AES-256-GCM (`Auth/EncryptionService.cs`):
+- `ENCRYPTION_KEY` (master key) wraps one data key per user (`ApplicationUser.EncryptedDataKey`).
+- **Every piece of user content is encrypted with the user's key** (`UserKey`), bound to a `Purpose`:
+  - entry content and revisions;
+  - tag names;
+  - AI summaries, embeddings and rejected tags.
+- Uniqueness and lookup use keyed HMAC blind indexes (`UserKey.Hash`). There are no plaintext columns of content, so DB unique constraints on names are impossible: compare by blind index, or decrypt in memory.
+- Search decrypts in memory after the date/tag filters run in SQL.
+- Server secrets use `ProtectServerSecret`: TOTP secrets, and the data-protection keys (`MasterKeyXmlEncryption`).
+- Master-key rotation: `ENCRYPTION_KEY_PREVIOUS` plus `KeyRotation` at startup.
+- **When adding a new kind of user content, encrypt it with the user's key and add it to export/import and to account deletion.**
+
+### Auth
+- JWT access tokens last 15 minutes, carry an `sst` security-stamp claim, and are held in memory by the frontend.
+- Refresh tokens are rotating and hashed, sent in the httpOnly cookie `journal_refresh` (Path=/api/auth). They belong to per-sign-in families with a 60 s grace window: replaying a spent token revokes only its family.
+- Sign-in steps live in the `journal_signin` session cookie.
+- A second factor is required:
+  - passkeys (Fido2), the default; they also allow passwordless sign-in;
+  - or TOTP;
+  - plus 10 recovery codes.
+- Sensitive changes need a fresh identity check (reauth token).
+- `Registration:Mode` is `first-only` (default), `open` or `closed`.
+- Rate-limited. Forwarded headers are trusted only from private networks.
+
+### Entries
+- One `JournalEntry` per user per day (`EntryDate`). Content is Markdown, normalized by `EntryService.Normalize`; the frontend mirrors it exactly in `utils/markdown.ts`.
+- Saves are optimistic: each names the `Version` it edited. A mismatch returns 409 with `current`, and the frontend offers "keep mine" or "use theirs". Never let a save overwrite silently.
+- Revisions: kept at most every 10 min, always before a big deletion, an import or a restore. Capped at 50 per entry.
+- Frontend autosave is `utils/entrySaver.ts`: 900 ms debounce, 8 s max wait, one request in flight. Unsaved work is flushed on tab hide, sign-out and navigation (`utils/unsaved.ts`).
+
+### AI
+- `Services/Ai`. The OpenAI-compatible `/chat/completions` (and `/embeddings`) API is configured only in `.env` (`Ai__*`).
+- **Per-user opt-in**: `AiEnabled`, plus `AiAutoSummary`, `AiAutoTags` and `AiSearch`. Nothing is sent for a user who is opted out. Opting out stops processing, and "delete AI data" removes summaries, AI tags and embeddings.
+- `AiBackgroundService` processes changed entries.
+- Ask (`AiAskService`) has three steps: plan, retrieve, answer. It cites `[YYYY-MM-DD]` and stores nothing.
+
+### Import / export
+- `Services/Formats`:
+  - export: Markdown, txt, docx, a zip of per-day .md files with front matter, and JSON;
+  - import: all of these, finding days from date headings, front matter or file names.
+- Each export format must import back losslessly; round-trip tests cover this.
+
+### Backups
+- `backup/backup.sh`: a pg_dump encrypted with GnuPG AES-256 (`BACKUP_PASSPHRASE`), taken daily at 02:00 `BACKUP_TZ`.
+- Each dump is verified by decrypting it and running `pg_restore --list` before it's renamed into place. The newest 7 are kept, and the job catches up if the last one is more than 26 h old.
+- `restore.sh` restores in a single transaction.
+- **Never write a backup unencrypted.**
+
+### Frontend patterns
+- **API layer**: `src/api/`. Every call goes through `client.ts`, which handles the in-memory token, single-flight refresh, and a 401 retry.
+- **Errors**: use `errorMessage(err, fallback)`.
+- **CSS**: CSS Modules, plus the global tokens in `index.css`, which handle dark mode and font size.
+- **Dialogs**: never use browser `confirm`/`prompt`/`alert`. Use `confirmDialog`/`promptDialog`/`alertDialog` from `utils/dialogs.ts`.
+- **Destructive actions**: always confirm first.
+- **Unsaved changes**: forms use `useUnsavedChanges(isDirty)`; the editor uses the `unsaved` registry.
+- **Page titles**: always `usePageTitle()`, which gives "Journal". Never put a day or a search in the title; it shows in history and on lock screens.
+- **Privacy**: no journal text in localStorage or sessionStorage, and remote images are not loaded. The Ask history lives in memory and is cleared on sign-out.
+- **Wildcards**: filter boxes use `utils/wildcard.ts`.
+
+### Data ownership
+Every controller action filters by `GetUserId()`. Never return or change another user's data; integration tests check isolation.
+
+---
+
+## Key Invariants to Preserve
+
+- User content is never stored in plaintext; backups are never unencrypted.
+- Every action enforces per-user isolation.
+- Saves never silently overwrite a newer version.
+- AI never receives a user's text unless that user opted in.
+- Every export format imports back.
+- Forms guard against accidental navigation; destructive actions confirm.

@@ -1,0 +1,69 @@
+# Requirements
+
+The principles, in priority order: **security, privacy, reliability,
+flexibility, ease of use.**
+
+## Hosting
+- Self-hosted with Docker Compose.
+- `rebuild.sh` resets the folder to the latest `origin/main`, discarding local changes but keeping `.env` and `data/`.
+  - It rebuilds only when the running images aren't from that commit; `--force` rebuilds anyway.
+  - It waits for busy work (imports, AI) before restarting.
+  - It prints exactly one `##DEPLOY_STATUS:UPDATED##` / `##DEPLOY_STATUS:NO_CHANGE##` line.
+- Server-level backups: automatic, daily at 2:00 am (configurable time zone), keeping 7 rolling.
+  - Encrypted, and verified before they count.
+  - Missed runs are caught up.
+  - Restoring is documented.
+
+## Security & privacy
+- Everything is encrypted at the account level and at the server level:
+  - each account's content is under its own key;
+  - account keys are under the server master key;
+  - backups are encrypted again.
+- Passkeys are supported, both as the second factor and for passwordless sign-in.
+- Fallback: username and password plus TOTP. Recovery codes are provided.
+- A second factor is required for every account.
+- Sensitive changes require confirming identity again:
+  - password and second-factor changes;
+  - recovery codes;
+  - deleting the account.
+- Accounts can see and end their sessions, sign out everywhere, and view recent security activity.
+- Registration defaults to first account only.
+- No journal text is kept in browser storage, page titles or URLs (search queries excepted). No third-party requests.
+
+## Writing
+- An infinite-scrolling feed where each card is one day, newest first. Today is always shown.
+- The user chooses the day (calendar or date) and writes free-form text with basic formatting:
+  - bold, italic, underline, strike;
+  - headings, bulleted, numbered and check lists;
+  - quotes and links.
+- A plain Markdown mode is available.
+- Content is stored as Markdown.
+- Everything saves automatically. Nothing is lost on tab close, going offline or editing on two devices: conflicts are shown, never overwritten.
+- Earlier versions can be viewed and restored.
+- Tags: added by the user or the AI; can be renamed, merged and deleted.
+- Extras: "On this day", streaks and word counts.
+
+## Search
+- Keywords, exact phrases, exclusions, wildcards, tags and date ranges.
+- Ask AI: questions about the journal's history, answered from the journal with cited days.
+
+## AI (optional)
+- Works with any OpenAI-compatible server, configured by the server owner.
+- Each user opts in or out at any time, with separate switches for summaries, auto-tags and Ask. They can delete all AI data.
+- Summaries are kept as extra data on each day. Auto-created tags are marked as AI tags, and removed ones aren't re-added.
+
+## Portability
+- Each user can export their own journal as Word, Markdown, plain text, a zip of Markdown files, or JSON, with an optional date range.
+- They can import those formats, with a preview and a choice for days that already exist: merge, skip or replace.
+
+## Devices
+- Excellent on phones, tablets and computers:
+  - bottom tabs on phones;
+  - safe areas;
+  - installable (PWA manifest);
+  - dark mode, font sizes, keyboard shortcuts.
+
+## Quality
+- Thorough automated tests:
+  - backend: unit tests, plus integration tests against real Postgres;
+  - frontend: component and logic tests.

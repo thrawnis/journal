@@ -1,0 +1,25 @@
+.tags { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.chip {
+  display: inline-flex; align-items: center; gap: 4px; padding: 2px 4px 2px 10px; min-height: 30px;
+  border-radius: 999px; background: var(--surface-2); border: 1px solid var(--border); font-size: 0.8125rem;
+}
+.ai { border-style: dashed; }
+.ai svg { color: var(--accent); }
+.chipLink { color: var(--text); text-decoration: none; }
+.chipLink:hover { text-decoration: underline; }
+.remove {
+  display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 50%;
+  border: none; background: transparent; cursor: pointer; color: var(--muted);
+}
+.remove:hover { background: var(--border); color: var(--text); }
+.addBtn {
+  display: inline-flex; align-items: center; gap: 4px; min-height: 30px; padding: 2px 10px; border-radius: 999px;
+  border: 1px dashed var(--border-strong); background: transparent; color: var(--muted); cursor: pointer; font-size: 0.8125rem;
+}
+.addBtn:hover { color: var(--accent); border-color: var(--accent); }
+.addWrap { display: inline-flex; }
+.input {
+  min-height: 30px; width: 160px; padding: 2px 10px; border-radius: 999px; border: 1px solid var(--accent);
+  background: var(--surface); font-size: 16px; outline: none;
+}
+@media (min-width: 721px) { .input { font-size: 0.8125rem; } }

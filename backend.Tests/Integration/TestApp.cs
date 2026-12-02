@@ -1,0 +1,130 @@
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Security.Cryptography;
+using System.Text.Json;
+using Journal.Auth;
+using Journal.Data;
+using Journal.Services.Ai;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
+using Testcontainers.PostgreSql;
+
+namespace Journal.Tests.Integration;
+
+/// <summary>The real API against a real Postgres (Testcontainers), with a fake AI server.</summary>
+public class TestApp : WebApplicationFactory<Program>, IAsyncLifetime
+{
+    private readonly PostgreSqlContainer _db = new PostgreSqlBuilder().WithImage("postgres:16-alpine").Build();
+    public FakeAi Ai { get; } = new();
+    public string RegistrationMode { get; set; } = "open";
+
+    public async Task InitializeAsync() => await _db.StartAsync();
+    public new async Task DisposeAsync() { await base.DisposeAsync(); await _db.DisposeAsync(); }
+
+    protected override void ConfigureWebHost(IWebHostBuilder builder)
+    {
+        builder.UseEnvironment("Testing");
+        builder.UseSetting("ConnectionStrings:Default", _db.GetConnectionString());
+        builder.UseSetting("Jwt:Key", Convert.ToBase64String(RandomNumberGenerator.GetBytes(48)));
+        builder.UseSetting("EncryptionKey", Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)));
+        builder.UseSetting("Registration:Mode", RegistrationMode);
+        builder.UseSetting("RateLimiting:AuthPerMinute", "100000");
+        builder.UseSetting("RateLimiting:AiPerMinute", "100000");
+        builder.ConfigureServices(s =>
+        {
+            s.RemoveAll<IAiClient>();
+            s.AddSingleton<IAiClient>(Ai);
+            // Background AI runs are driven by the tests themselves.
+            var bg = s.Where(d => d.ImplementationType == typeof(AiBackgroundService)).ToList();
+            foreach (var d in bg) s.Remove(d);
+        });
+    }
+
+    public T Service<T>(Func<IServiceProvider, T> f)
+    {
+        using var scope = Services.CreateScope();
+        return f(scope.ServiceProvider);
+    }
+
+    public async Task<T> WithDb<T>(Func<AppDbContext, Task<T>> f)
+    {
+        using var scope = Services.CreateScope();
+        return await f(scope.ServiceProvider.GetRequiredService<AppDbContext>());
+    }
+
+    public HttpClient NewClient() => CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = true, AllowAutoRedirect = false });
+
+    public static string TotpNow(string sharedKey) =>
+        Totp.Code(Totp.FromBase32(sharedKey.Replace(" ", "").ToUpperInvariant()), (long)(DateTime.UtcNow - DateTime.UnixEpoch).TotalSeconds / 30);
+
+    public record User(HttpClient Client, string UserName, string Password, string UserId, string TotpKey, string[] RecoveryCodes, string AccessToken);
+
+    private static int _n;
+
+    /// <summary>Registers a user with an authenticator app and returns a signed-in client.</summary>
+    public async Task<User> NewUserAsync(string? name = null)
+    {
+        name ??= $"user{Interlocked.Increment(ref _n)}_{Guid.NewGuid().ToString("N")[..6]}";
+        const string password = "correct horse battery";
+        var client = NewClient();
+        var reg = await client.PostAsJsonAsync("/api/auth/register", new { userName = name, password, timeZoneId = "America/Los_Angeles" });
+        reg.EnsureSuccessStatusCode();
+        var userId = (await reg.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("userId").GetString()!;
+        var setup = await (await client.PostAsJsonAsync("/api/auth/mfa/totp/setup", new { userId })).Content.ReadFromJsonAsync<JsonElement>();
+        var key = setup.GetProperty("sharedKey").GetString()!;
+        var enroll = await client.PostAsJsonAsync("/api/auth/mfa/totp/enroll", new { userId, code = TotpNow(key) });
+        enroll.EnsureSuccessStatusCode();
+        var body = await enroll.Content.ReadFromJsonAsync<JsonElement>();
+        var token = body.GetProperty("tokens").GetProperty("accessToken").GetString()!;
+        var codes = body.GetProperty("recoveryCodes").EnumerateArray().Select(c => c.GetString()!).ToArray();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        return new User(client, name, password, userId, key, codes, token);
+    }
+
+    public static async Task<string> ReauthAsync(User u)
+    {
+        var r = await u.Client.PostAsJsonAsync("/api/auth/confirm-identity", new { password = u.Password });
+        r.EnsureSuccessStatusCode();
+        return (await r.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("reauthToken").GetString()!;
+    }
+}
+
+[CollectionDefinition("app")]
+public class AppCollection : ICollectionFixture<TestApp>;
+
+/// <summary>A pretend OpenAI-compatible server: predictable replies, and it records everything it was sent.</summary>
+public class FakeAi : IAiClient
+{
+    public bool IsConfigured { get; set; } = true;
+    public bool EmbeddingsConfigured { get; set; } = true;
+    public string? EmbeddingModel => "fake-embed";
+    public List<string> Sent { get; } = [];
+    public Func<string, string>? AnswerOverride { get; set; }
+
+    public Task<string> ChatAsync(IReadOnlyList<ChatMessage> messages, bool json, CancellationToken ct = default)
+    {
+        lock (Sent) Sent.AddRange(messages.Select(m => m.Content));
+        var system = messages[0].Content;
+        var user = messages[^1].Content;
+        if (system.Contains("search plan"))
+            return Task.FromResult(user.Contains("beach") ? "{\"from\":null,\"to\":null,\"keywords\":[\"beach\",\"ocean\"]}" : "{\"keywords\":[]}");
+        if (system.Contains("organise their private journal"))
+            return Task.FromResult("{\"summary\":\"You wrote about your day.\",\"tags\":[\"daily life\",\"Sam\"]}");
+        var dates = System.Text.RegularExpressions.Regex.Matches(user, @"=== (\d{4}-\d{2}-\d{2})").Select(m => m.Groups[1].Value).ToList();
+        return Task.FromResult(AnswerOverride?.Invoke(user) ?? (dates.Count == 0 ? "I couldn't find that in your journal." : $"You went to the beach [{dates[0]}]."));
+    }
+
+    public Task<float[][]> EmbedAsync(IReadOnlyList<string> texts, CancellationToken ct = default)
+    {
+        lock (Sent) Sent.AddRange(texts);
+        // Tiny bag-of-words vectors: shared words → similar vectors.
+        string[] vocab = ["beach", "ocean", "work", "meeting", "sam", "run", "coffee", "rain"];
+        return Task.FromResult(texts.Select(t => vocab.Select(w => t.Contains(w, StringComparison.OrdinalIgnoreCase) ? 1f : 0f).Append(0.01f).ToArray()).ToArray());
+    }
+
+    public void Clear() { lock (Sent) Sent.Clear(); }
+    public bool SawText(string s) { lock (Sent) return Sent.Any(x => x.Contains(s, StringComparison.Ordinal)); }
+}

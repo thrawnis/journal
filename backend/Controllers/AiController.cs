@@ -1,0 +1,87 @@
+using Journal.Data;
+using Journal.Models;
+using Journal.Services;
+using Journal.Services.Ai;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.EntityFrameworkCore;
+
+namespace Journal.Controllers;
+
+/// <summary>
+/// AI features. Every endpoint refuses unless the server has an AI server set
+/// up AND this user has turned AI on — users can turn it off at any time, and
+/// nothing of theirs is sent to the AI while it's off.
+/// </summary>
+[ApiController]
+[Authorize]
+[Route("api/ai")]
+public class AiController(AppDbContext db, IAiClient ai, AiEntryProcessor processor, AiAskService ask, BusyTracker busy, AuditService audit) : ApiControllerBase
+{
+    private async Task<(ApplicationUser? user, IActionResult? refusal)> AllowedAsync()
+    {
+        if (!ai.IsConfigured) return (null, StatusCode(503, new { message = "AI isn't set up on this server." }));
+        var user = await db.Users.FirstAsync(u => u.Id == UserId);
+        if (!user.AiEnabled) return (null, StatusCode(403, new { message = "AI is turned off for your account. Turn it on in Settings → AI." }));
+        return (user, null);
+    }
+
+    [HttpGet("status")]
+    public async Task<IActionResult> Status()
+    {
+        var user = await db.Users.AsNoTracking().FirstAsync(u => u.Id == UserId);
+        var q = db.Entries.AsNoTracking().Where(e => e.UserId == UserId && e.ContentEncrypted != "");
+        var total = await q.CountAsync();
+        var done = await q.CountAsync(e => e.AiProcessedHash == e.ContentHash);
+        var failed = await q.CountAsync(e => e.AiError != null);
+        return Ok(new
+        {
+            serverConfigured = ai.IsConfigured,
+            semanticSearch = ai.EmbeddingsConfigured,
+            enabled = user.AiEnabled,
+            entries = total, processed = done, failed,
+        });
+    }
+
+    /// <summary>Summarise and tag one day now, instead of waiting for the background pass.</summary>
+    [HttpPost("entries/{date}/process")]
+    [EnableRateLimiting("ai")]
+    public async Task<IActionResult> Process(string date, CancellationToken ct)
+    {
+        var (user, refusal) = await AllowedAsync();
+        if (refusal is not null) return refusal;
+        if (!EntriesController.TryDate(date, out var d)) return Problem400("Dates look like 2026-12-02.");
+        var id = await db.Entries.Where(e => e.UserId == UserId && e.EntryDate == d).Select(e => (Guid?)e.Id).FirstOrDefaultAsync(ct);
+        if (id is null) return NotFound();
+        using var _ = busy.Ai();
+        var ok = await processor.ProcessAsync(user!, id.Value, ct);
+        var error = await db.Entries.Where(e => e.Id == id).Select(e => e.AiError).FirstAsync(ct);
+        return ok ? Ok(new { ok }) : StatusCode(502, new { message = error ?? "The AI couldn't process this entry." });
+    }
+
+    [HttpPost("ask")]
+    [EnableRateLimiting("ai")]
+    public async Task<IActionResult> Ask(AskRequest request, CancellationToken ct)
+    {
+        var (user, refusal) = await AllowedAsync();
+        if (refusal is not null) return refusal;
+        if (!user!.AiSearch) return StatusCode(403, new { message = "Turn on \"Let AI read my journal to answer questions\" in Settings → AI to use Ask." });
+        try
+        {
+            using var _ = busy.Ai();
+            return Ok(await ask.AskAsync(user, request, ct));
+        }
+        catch (ArgumentException ex) { return Problem400(ex.Message); }
+        catch (AiUnavailableException ex) { return StatusCode(502, new { message = ex.Message }); }
+    }
+
+    /// <summary>Deletes all AI-made data for this user (summaries, AI tags, embeddings). Works even when AI is off.</summary>
+    [HttpDelete("data")]
+    public async Task<IActionResult> DeleteData()
+    {
+        var n = await AiEntryProcessor.DeleteAiDataAsync(db, UserId);
+        await audit.LogAsync(UserId, "AI_DATA_DELETED");
+        return Ok(new { entries = n });
+    }
+}

@@ -1,0 +1,28 @@
+.wrap { display: flex; flex-direction: column; }
+.toolbar {
+  position: sticky; top: calc(var(--nav-height) + env(safe-area-inset-top)); z-index: 5;
+  display: flex; align-items: center; gap: 2px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none;
+  padding: 4px; margin: 0 -6px 8px; background: var(--surface); border-bottom: 1px solid var(--border);
+}
+.toolbar::-webkit-scrollbar { display: none; }
+@media (max-width: 720px) { .toolbar { top: calc(48px + env(safe-area-inset-top)); } }
+.tool {
+  flex: none; min-width: 38px; height: 38px; display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+  border: none; background: transparent; border-radius: 8px; cursor: pointer; color: var(--muted); padding: 0 8px;
+}
+.tool:hover:not(:disabled) { background: var(--surface-2); color: var(--text); }
+.tool:disabled { opacity: 0.35; cursor: default; }
+.on { background: var(--accent-soft); color: var(--accent); }
+.toolText { font-size: 0.8125rem; font-weight: 600; }
+.sep { width: 1px; height: 22px; background: var(--border); margin: 0 4px; flex: none; }
+.modeLabel { font-size: 0.8125rem; font-weight: 600; color: var(--muted); padding: 0 8px; }
+.rich { outline: none; min-height: 8em; padding: 2px 0 8px; }
+.rich :global(p.is-editor-empty:first-child::before) {
+  content: attr(data-placeholder); color: var(--muted); float: left; height: 0; pointer-events: none; font-style: italic;
+}
+.rich :global(ul[data-type='taskList'] li > label input) { cursor: pointer; }
+.source {
+  width: 100%; min-height: 10em; border: none; outline: none; resize: none; background: transparent; color: var(--text);
+  font-family: var(--mono); font-size: 0.9375rem; line-height: 1.6; padding: 2px 0 8px; overflow: hidden;
+}
+.note { font-size: 0.8125rem; color: var(--muted); margin: 6px 0 0; }

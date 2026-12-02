@@ -1,0 +1,25 @@
+# Secrets and data
+.env
+data/
+
+# Backend
+backend/bin/
+backend/obj/
+backend.Tests/bin/
+backend.Tests/obj/
+*.user
+
+# Frontend
+frontend/node_modules/
+frontend/dist/
+frontend/coverage/
+*.local
+
+# Editors / OS
+.vs/
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+.vite/
+node_modules/

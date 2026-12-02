@@ -1,0 +1,111 @@
+# Journal — self-hosted with Docker Compose.
+# Copy .env.example to .env, fill it in, then run ./rebuild.sh
+# (it builds the images and starts everything). See README.md.
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: journal
+      POSTGRES_USER: journal
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+    volumes:
+      - ./data/postgres:/var/lib/postgresql/data
+    # No published port: only the api and the backup service can reach it.
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U journal -d journal"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Encrypted, verified backups of the whole database every day at 02:00
+  # (BACKUP_TZ), keeping the newest 7. See backup/backup.sh and README.md.
+  #   Backup now:  docker compose exec db-backup backup-now
+  #   Restore:     docker compose run --rm db-backup restore
+  db-backup:
+    image: journal-backup:latest
+    build:
+      context: ./backup
+    restart: unless-stopped
+    environment:
+      PGHOST: db
+      PGUSER: journal
+      PGPASSWORD: ${DB_PASSWORD}
+      PGDATABASE: journal
+      BACKUP_PASSPHRASE: ${BACKUP_PASSPHRASE:-}
+      BACKUP_TZ: ${BACKUP_TZ:-America/Los_Angeles}
+      BACKUP_TIME: ${BACKUP_TIME:-02:00}
+      BACKUP_KEEP: ${BACKUP_KEEP:-7}
+    volumes:
+      - ./data/backups:/backups
+    depends_on:
+      db:
+        condition: service_healthy
+
+  # Optional local AI server. rebuild.sh starts it (and pulls the models)
+  # when AI_BASE_URL points at http://ollama:11434.
+  ollama:
+    image: ollama/ollama:latest
+    restart: unless-stopped
+    profiles: [local-ollama]
+    volumes:
+      - ./data/ollama:/root/.ollama
+    # GPU passthrough (optional — uncomment with an NVIDIA GPU on the host)
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           count: all
+    #           capabilities: [gpu]
+
+  api:
+    # Built by rebuild.sh with `docker buildx build` and labeled with its commit;
+    # the pinned image name lets `docker compose up --no-build` use that image.
+    image: journal-api:latest
+    build:
+      context: ./backend
+    restart: unless-stopped
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ConnectionStrings__Default: "Host=db;Database=journal;Username=journal;Password=${DB_PASSWORD}"
+      Jwt__Key: ${JWT_KEY:?Set JWT_KEY in .env}
+      EncryptionKey: ${ENCRYPTION_KEY:?Set ENCRYPTION_KEY in .env}
+      # Only while rotating the master key (see README): the old key.
+      EncryptionKeyPrevious: ${ENCRYPTION_KEY_PREVIOUS:-}
+      # Passkeys: the address people open the journal at.
+      Passkeys__Origins: ${APP_ORIGINS:-http://localhost:3014}
+      Passkeys__RpId: ${PASSKEY_RP_ID:-}
+      # first-only (default: only the first account can be created) | open | closed
+      Registration__Mode: ${REGISTRATION_MODE:-first-only}
+      App__Name: ${APP_NAME:-Journal}
+      # Optional OpenAI-compatible AI server. Each person still chooses whether to use it.
+      Ai__BaseUrl: ${AI_BASE_URL:-}
+      Ai__ApiKey: ${AI_API_KEY:-}
+      Ai__Model: ${AI_MODEL:-}
+      Ai__EmbeddingModel: ${AI_EMBEDDING_MODEL:-}
+      Ai__TimeoutSeconds: ${AI_TIMEOUT_SECONDS:-180}
+      Ai__MaxContextChars: ${AI_MAX_CONTEXT_CHARS:-40000}
+    volumes:
+      # Keys that protect sign-in steps (named volume so the non-root app user owns it).
+      - api-keys:/app/data/keys
+    ports:
+      # Local only: rebuild.sh asks it whether work is running. People use the frontend.
+      - "127.0.0.1:${API_PORT:-5014}:8080"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  frontend:
+    image: journal-frontend:latest
+    build:
+      context: ./frontend
+    restart: unless-stopped
+    ports:
+      - "${APP_PORT:-3014}:80"
+    depends_on:
+      - api
+
+volumes:
+  api-keys:

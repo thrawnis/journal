@@ -1,0 +1,30 @@
+.overlay {
+  position: fixed; inset: 0; z-index: 2000; background: rgba(0, 0, 0, 0.45);
+  display: flex; align-items: center; justify-content: center;
+  padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom));
+  animation: fadeIn 0.12s ease-out;
+}
+.dialog {
+  background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow-lg);
+  width: 440px; max-width: 100%; overflow: hidden; animation: popIn 0.14s ease-out;
+}
+.header { padding: 18px 20px 0; }
+.headerDanger .title { color: var(--danger); }
+.title { margin: 0; font-size: 1.0625rem; font-weight: 700; }
+.body { padding: 10px 20px 4px; }
+.message { margin: 0 0 10px; font-size: 0.9375rem; line-height: 1.5; white-space: pre-line; }
+.input {
+  width: 100%; padding: 10px 12px; font-size: 1rem; border: 1px solid var(--border-strong); border-radius: var(--radius-sm);
+  background: var(--surface); color: var(--text); resize: vertical; margin-bottom: 8px;
+}
+.input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+.actions { display: flex; justify-content: flex-end; gap: 8px; padding: 10px 20px 18px; flex-wrap: wrap; }
+.btnOk, .btnDanger, .btnCancel {
+  min-height: 40px; padding: 8px 18px; border-radius: 999px; font-size: 0.9375rem; font-weight: 600; cursor: pointer; min-width: 88px;
+}
+.btnOk { background: var(--accent); color: var(--accent-contrast); border: 1px solid var(--accent); }
+.btnDanger { background: var(--danger); color: #fff; border: 1px solid var(--danger); }
+.btnCancel { background: var(--surface); color: var(--text); border: 1px solid var(--border-strong); }
+@keyframes fadeIn { from { opacity: 0; } }
+@keyframes popIn { from { opacity: 0; transform: scale(0.96); } }
+@media (prefers-reduced-motion: reduce) { .overlay, .dialog { animation: none; } }

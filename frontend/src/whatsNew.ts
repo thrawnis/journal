@@ -1,0 +1,28 @@
+/**
+ * "What's New" changelog, shown on the What's New page (/whats-new).
+ *
+ * Add an entry for every change users would notice in what the app does — new
+ * features and changed behavior — written in plain, non-technical language.
+ * Skip purely visual tweaks and behind-the-scenes changes. Newest date first,
+ * one entry per date.
+ */
+export interface WhatsNewEntry {
+  /** YYYY-MM-DD, the day the change shipped. */
+  date: string;
+  items: string[];
+}
+
+export const WHATS_NEW: WhatsNewEntry[] = [
+  {
+    date: '2026-12-02',
+    items: [
+      'Welcome to Journal: a private, self-hosted journal. Your days appear as a scrolling feed, newest first. Tap any day to write, with bold, italic, underline, headings, lists, checklists, quotes and links. Everything saves automatically as you type.',
+      'Write for any day: pick it from the calendar, or step to the previous or next day. "On this day" shows what you wrote on the same date in earlier years.',
+      'Everything you write is encrypted on the server with a key that\'s unique to your account. Signing in needs a second step: a passkey (recommended) or an authenticator app, with one-time recovery codes as a backup.',
+      'If you edit the same day on two devices, nothing is overwritten: you choose which version to keep. Earlier versions of every day are kept automatically, and you can restore any of them.',
+      'Search by words, phrases, dates and tags. Add your own tags to any day, then rename, merge or delete them in Settings.',
+      'Optional AI (off until you turn it on, and off again any time): a summary and suggested tags for each day, and an Ask AI page where you can ask questions about your journal and see which days the answer came from.',
+      'Export your journal as Word, Markdown (one file, or one per day), plain text or a complete backup, and import from the same formats, with a preview before anything changes.',
+    ],
+  },
+];

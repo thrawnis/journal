@@ -1,0 +1,179 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import DayCard from '../components/DayCard';
+import { entriesApi, aiApi } from '../api/journal';
+import { httpError, makeEntry, renderApp, fakeAuth } from '../test/render';
+import { unsaved } from '../utils/unsaved';
+import type { Entry } from '../api/types';
+
+vi.mock('../api/journal', () => ({
+  entriesApi: { save: vi.fn(), remove: vi.fn(), setTags: vi.fn(), revisions: vi.fn(), revision: vi.fn(), restore: vi.fn(), get: vi.fn() },
+  aiApi: { process: vi.fn() },
+  tagsApi: { list: vi.fn(async () => []) },
+}));
+
+const save = vi.mocked(entriesApi.save);
+
+function setup(entry: Entry | null, date = '2026-12-02') {
+  const onChange = vi.fn();
+  const utils = renderApp(<DayCard date={date} entry={entry} today="2026-12-02" onEntryChange={onChange} />);
+  return { onChange, ...utils };
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  unsaved.clear();
+  localStorage.setItem('journal.editorMode', 'markdown');   // a plain textarea is easiest to type into in tests
+});
+
+describe('DayCard', () => {
+  it('invites writing on an empty day', () => {
+    setup(null);
+    expect(screen.getByText('Today')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /How was today\? Tap to write/ })).toBeInTheDocument();
+  });
+
+  it('shows the day\'s writing, tags and word count', () => {
+    setup(makeEntry('2026-12-02', 'Went **hiking**', 3, { tags: [{ id: 1, name: 'outdoors', source: 'user' }, { id: 2, name: 'Sam', source: 'ai' }] }));
+    expect(screen.getByText('hiking').tagName).toBe('STRONG');
+    expect(screen.getByRole('link', { name: 'outdoors' })).toHaveAttribute('href', '/?tag=1');
+    expect(screen.getByRole('img', { name: 'Added by AI' })).toBeInTheDocument();
+    expect(screen.getByText(/2 words/)).toBeInTheDocument();
+  });
+
+  it('autosaves as you type, with the version it loaded', async () => {
+    const user = userEvent.setup();
+    save.mockImplementation(async (date, content) => ({ status: 'saved', entry: makeEntry(date, content, 1) }));
+    const { onChange } = setup(null);
+    await user.click(screen.getByRole('button', { name: /Tap to write/ }));
+    const box = await screen.findByRole('textbox', { name: /Journal entry for/ });
+    await user.type(box, 'Dear diary');
+    await waitFor(() => expect(save).toHaveBeenCalledWith('2026-12-02', 'Dear diary\n', 0), { timeout: 3000 });
+    expect(await screen.findByText('Saved')).toBeInTheDocument();
+    expect(onChange).toHaveBeenCalledWith('2026-12-02', expect.objectContaining({ content: 'Dear diary\n', version: 1 }));
+  });
+
+  it('Done saves straight away and closes the editor', async () => {
+    const user = userEvent.setup();
+    save.mockImplementation(async (date, content) => ({ status: 'saved', entry: makeEntry(date, content, 2) }));
+    setup(makeEntry('2026-12-02', 'Hi', 1));
+    await user.click(screen.getByRole('button', { name: /Write for/ }));
+    const box = await screen.findByRole('textbox', { name: /Journal entry for/ });
+    await user.type(box, ' there');
+    await user.click(screen.getByRole('button', { name: 'Done' }));
+    expect(save).toHaveBeenCalledWith('2026-12-02', 'Hi there\n', 1);
+    await waitFor(() => expect(screen.queryByRole('textbox', { name: /Journal entry for/ })).not.toBeInTheDocument());
+  });
+
+  it('when another device saved first, asks which text to keep', async () => {
+    const user = userEvent.setup();
+    const theirs = makeEntry('2026-12-02', 'Written on my phone', 2);
+    save.mockRejectedValueOnce(httpError(409, { message: 'changed', current: theirs }))
+      .mockImplementation(async (date, content, base) => ({ status: 'saved', entry: makeEntry(date, content, base + 1) }));
+    setup(makeEntry('2026-12-02', 'Start', 1));
+    await user.click(screen.getByRole('button', { name: /Write for/ }));
+    await user.type(await screen.findByRole('textbox', { name: /Journal entry for/ }), ' from laptop');
+    expect(await screen.findByText('This day was changed on another device.', {}, { timeout: 3000 })).toBeInTheDocument();
+    await user.click(screen.getByText('See the other version'));
+    expect(screen.getByText('Written on my phone')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Keep what I wrote' }));
+    await waitFor(() => expect(save).toHaveBeenLastCalledWith('2026-12-02', 'Start from laptop\n', 2));
+    expect(screen.queryByText('This day was changed on another device.')).not.toBeInTheDocument();
+  });
+
+  it('can switch to the other device\'s version', async () => {
+    const user = userEvent.setup();
+    const theirs = makeEntry('2026-12-02', 'Phone text', 2);
+    save.mockRejectedValueOnce(httpError(409, { current: theirs }));
+    const { onChange } = setup(makeEntry('2026-12-02', 'Start', 1));
+    await user.click(screen.getByRole('button', { name: /Write for/ }));
+    await user.type(await screen.findByRole('textbox', { name: /Journal entry for/ }), '!');
+    await user.click(await screen.findByRole('button', { name: 'Use the other version' }, { timeout: 3000 }));
+    expect(onChange).toHaveBeenCalledWith('2026-12-02', theirs);
+    expect(save).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows "offline" and keeps the text when the server can\'t be reached', async () => {
+    const user = userEvent.setup();
+    save.mockRejectedValue(Object.assign(new Error('Network Error'), { code: 'ERR_NETWORK' }));
+    setup(null);
+    await user.click(screen.getByRole('button', { name: /Tap to write/ }));
+    await user.type(await screen.findByRole('textbox', { name: /Journal entry for/ }), 'Keep me');
+    expect(await screen.findByText(/Offline/, {}, { timeout: 3000 })).toBeInTheDocument();
+    expect(unsaved.any()).toBe(true);
+    // Done doesn't close the editor while the text isn't saved.
+    await user.click(screen.getByRole('button', { name: 'Done' }));
+    expect(screen.getByRole('textbox', { name: /Journal entry for/ })).toHaveValue('Keep me');
+  });
+
+  it('shows a refusal from the server and offers to try again', async () => {
+    const user = userEvent.setup();
+    save.mockRejectedValueOnce(httpError(400, { message: 'Entries can be at most 1,000,000 characters.' }))
+      .mockImplementation(async (date, content) => ({ status: 'saved', entry: makeEntry(date, content, 1) }));
+    setup(null);
+    await user.click(screen.getByRole('button', { name: /Tap to write/ }));
+    await user.type(await screen.findByRole('textbox', { name: /Journal entry for/ }), 'x');
+    expect(await screen.findByText(/at most 1,000,000/, {}, { timeout: 3000 })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText('Saved')).toBeInTheDocument();
+  });
+
+  it('asks before deleting a day', async () => {
+    const user = userEvent.setup();
+    vi.mocked(entriesApi.remove).mockResolvedValue({} as never);
+    const { onChange } = setup(makeEntry('2026-12-01', 'Bye', 1), '2026-12-01');
+    await user.click(screen.getByRole('button', { name: 'More for this day' }));
+    await user.click(screen.getByRole('menuitem', { name: /Delete this day/ }));
+    expect(screen.getByRole('alertdialog')).toHaveTextContent(/Delete everything written on/);
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(entriesApi.remove).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: 'More for this day' }));
+    await user.click(screen.getByRole('menuitem', { name: /Delete this day/ }));
+    await user.click(screen.getByRole('button', { name: 'Delete' }));
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith('2026-12-01', null));
+    expect(entriesApi.remove).toHaveBeenCalledWith('2026-12-01');
+  });
+
+  it('adds and removes tags', async () => {
+    const user = userEvent.setup();
+    const e = makeEntry('2026-12-02', 'Text', 1, { tags: [{ id: 1, name: 'work', source: 'user' }] });
+    vi.mocked(entriesApi.setTags).mockImplementation(async (_date, names) => ({ ...e, tags: names.map((n, i) => ({ id: i + 1, name: n, source: 'user' as const })) }));
+    const { onChange } = setup(e);
+    await user.click(screen.getByRole('button', { name: /Add/ }));
+    await user.type(screen.getByRole('combobox', { name: 'New tag' }), '#Family, WORK{Enter}');
+    expect(entriesApi.setTags).toHaveBeenCalledWith('2026-12-02', ['work', 'Family']);
+    await user.click(screen.getByRole('button', { name: 'Remove tag work' }));
+    expect(entriesApi.setTags).toHaveBeenLastCalledWith('2026-12-02', []);
+    expect(onChange).toHaveBeenCalled();
+  });
+
+  it('offers "Summarize now" only when AI is on', async () => {
+    const user = userEvent.setup();
+    const e = makeEntry('2026-12-02', 'Text', 1);
+    const off = setup(e);
+    await user.click(screen.getByRole('button', { name: 'More for this day' }));
+    expect(screen.queryByRole('menuitem', { name: /Summarize/ })).not.toBeInTheDocument();
+    off.unmount();
+
+    vi.mocked(aiApi.process).mockResolvedValue({} as never);
+    vi.mocked(entriesApi.get).mockResolvedValue({ ...e, summary: 'A quiet day.' });
+    renderApp(<DayCard date="2026-12-02" entry={e} today="2026-12-02" onEntryChange={vi.fn()} />, { auth: fakeAuth({}, { aiEnabled: true }) });
+    await user.click(screen.getByRole('button', { name: 'More for this day' }));
+    await user.click(screen.getByRole('menuitem', { name: /Summarize now/ }));
+    await waitFor(() => expect(aiApi.process).toHaveBeenCalledWith('2026-12-02'));
+  });
+
+  it('registers unsaved work so closing the tab warns', async () => {
+    const user = userEvent.setup();
+    let release!: () => void;
+    save.mockImplementation(() => new Promise(r => { release = () => r({ status: 'saved', entry: makeEntry('2026-12-02', 'x\n', 1) }); }));
+    setup(null);
+    await user.click(screen.getByRole('button', { name: /Tap to write/ }));
+    await user.type(await screen.findByRole('textbox', { name: /Journal entry for/ }), 'x');
+    expect(unsaved.any()).toBe(true);
+    await waitFor(() => expect(save).toHaveBeenCalled(), { timeout: 3000 });
+    await act(async () => { release(); });
+    await waitFor(() => expect(unsaved.any()).toBe(false));
+  });
+});

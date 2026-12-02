@@ -1,0 +1,70 @@
+using Journal.Auth;
+using Journal.Data;
+using Journal.Models;
+using Journal.Services;
+using Journal.Services.Ai;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+
+namespace Journal.Controllers;
+
+public record SettingsDto(string UserName, string Role, string Theme, string FontSize, int WeekStartsOn, string? TimeZoneId,
+    bool AiEnabled, bool AiAutoSummary, bool AiAutoTags, bool AiSearch, bool AiServerConfigured, bool AiSemanticSearch, DateTime CreatedAt);
+public record UpdateSettingsRequest(string? Theme, string? FontSize, int? WeekStartsOn, string? TimeZoneId,
+    bool? AiEnabled, bool? AiAutoSummary, bool? AiAutoTags, bool? AiSearch);
+public record DeleteAccountRequest(string? ReauthToken, string? ConfirmUserName);
+
+[ApiController]
+[Authorize]
+[Route("api")]
+public class SettingsController(AppDbContext db, UserManager<ApplicationUser> users, AuthSessions sessions, IAiClient ai, AuditService audit) : ApiControllerBase
+{
+    private async Task<SettingsDto> DtoAsync(ApplicationUser u) => new(
+        u.UserName!, await sessions.RoleOf(u), u.Theme, u.FontSize, u.WeekStartsOn, u.TimeZoneId,
+        u.AiEnabled, u.AiAutoSummary, u.AiAutoTags, u.AiSearch, ai.IsConfigured, ai.EmbeddingsConfigured, u.CreatedAt);
+
+    [HttpGet("settings")]
+    public async Task<IActionResult> Get() => Ok(await DtoAsync(await db.Users.FirstAsync(u => u.Id == UserId)));
+
+    [HttpPut("settings")]
+    public async Task<IActionResult> Update(UpdateSettingsRequest r)
+    {
+        var u = await db.Users.FirstAsync(x => x.Id == UserId);
+        if (r.Theme is not null) { if (r.Theme is not ("system" or "light" or "dark")) return Problem400("Unknown theme."); u.Theme = r.Theme; }
+        if (r.FontSize is not null) { if (r.FontSize is not ("small" or "medium" or "large" or "xlarge")) return Problem400("Unknown text size."); u.FontSize = r.FontSize; }
+        if (r.WeekStartsOn is not null) u.WeekStartsOn = r.WeekStartsOn == 1 ? 1 : 0;
+        if (r.TimeZoneId is not null) { if (!UserClock.IsValidTimeZone(r.TimeZoneId)) return Problem400("Unknown time zone."); u.TimeZoneId = r.TimeZoneId; }
+        if (r.AiEnabled is not null && r.AiEnabled != u.AiEnabled)
+        {
+            u.AiEnabled = r.AiEnabled.Value;
+            await audit.LogAsync(u.Id, u.AiEnabled ? "AI_ON" : "AI_OFF");
+        }
+        if (r.AiAutoSummary is not null) u.AiAutoSummary = r.AiAutoSummary.Value;
+        if (r.AiAutoTags is not null) u.AiAutoTags = r.AiAutoTags.Value;
+        if (r.AiSearch is not null) u.AiSearch = r.AiSearch.Value;
+        await db.SaveChangesAsync();
+        return Ok(await DtoAsync(u));
+    }
+
+    [HttpGet("activity")]
+    public async Task<IActionResult> Activity() =>
+        Ok(await db.AuditEvents.AsNoTracking().Where(a => a.UserId == UserId).OrderByDescending(a => a.At).Take(100)
+            .Select(a => new { a.Event, a.Detail, a.Ip, a.Device, a.At }).ToListAsync());
+
+    /// <summary>Deletes the account and everything in it. Needs a fresh identity check and the username typed.</summary>
+    [HttpPost("account/delete")]
+    public async Task<IActionResult> DeleteAccount(DeleteAccountRequest r)
+    {
+        var u = await db.Users.FirstAsync(x => x.Id == UserId);
+        if (!string.Equals(r.ConfirmUserName?.Trim(), u.UserName, StringComparison.Ordinal))
+            return Problem400("Type your username exactly to confirm.");
+        if (!await sessions.ConsumeReauthAsync(u.Id, r.ReauthToken)) return Unauthorized(new { message = "Please confirm it's you first." });
+        await db.AuditEvents.Where(a => a.UserId == u.Id).ExecuteDeleteAsync();
+        var result = await users.DeleteAsync(u);   // entries, revisions, tags, passkeys and sessions cascade
+        if (!result.Succeeded) return StatusCode(500, new { message = "The account couldn't be deleted." });
+        Response.Cookies.Delete(AuthSessions.Cookie, new CookieOptions { Path = "/api/auth" });
+        return NoContent();
+    }
+}

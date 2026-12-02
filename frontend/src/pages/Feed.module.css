@@ -1,0 +1,13 @@
+.feed { max-width: var(--content-width); margin: 0 auto; }
+.bar { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; flex-wrap: wrap; }
+.barText { flex: 1; min-width: 0; font-size: 0.9375rem; }
+.filter { display: inline-flex; align-items: center; gap: 4px; }
+.streak { color: var(--accent); }
+.otd { padding: 14px 18px; margin-bottom: 16px; background: var(--accent-soft); border-color: transparent; }
+.otdTitle { margin: 0 0 6px; font-size: 0.8125rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--accent); }
+.otd ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; }
+.otd a { color: var(--text); text-decoration: none; font-size: 0.9375rem; }
+.otd a:hover { text-decoration: underline; }
+.gap { text-align: center; color: var(--muted); font-size: 0.8125rem; margin: -4px 0 12px; }
+.gap::before, .gap::after { content: '·'; margin: 0 8px; }
+.sentinel { min-height: 60px; display: flex; align-items: center; justify-content: center; text-align: center; padding: 8px; }

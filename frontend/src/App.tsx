@@ -1,0 +1,88 @@
+import { lazy, Suspense, useEffect, type ReactNode } from 'react';
+import { createBrowserRouter, Navigate, Outlet, RouterProvider, useLocation } from 'react-router-dom';
+import { AuthProvider } from './contexts/AuthContext';
+import { useAuth } from './contexts/auth';
+import Layout from './components/Layout';
+import DialogHost from './components/DialogHost';
+import ReauthHost from './components/ReauthHost';
+import Login from './pages/auth/Login';
+import Feed from './pages/Feed';
+import Day from './pages/Day';
+import { installUnloadGuard } from './utils/unsaved';
+import { tagStore } from './utils/tagStore';
+import { applyAppearance } from './utils/appearance';
+
+const Search = lazy(() => import('./pages/Search'));
+const Ask = lazy(() => import('./pages/Ask'));
+const Settings = lazy(() => import('./pages/settings/Settings'));
+const WhatsNew = lazy(() => import('./pages/WhatsNew'));
+const SetupMfa = lazy(() => import('./pages/auth/SetupMfa'));
+const Register = lazy(() => import('./pages/auth/Register'));
+
+function Splash() {
+  return <div style={{ minHeight: '100dvh', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><span className="spinner" aria-label="Loading" /></div>;
+}
+
+function RequireAuth({ children }: { children: ReactNode }) {
+  const { status } = useAuth();
+  const location = useLocation();
+  if (status === 'loading') return <Splash />;
+  if (status === 'signedOut') return <Navigate to="/login" replace state={{ from: location.pathname + location.search + location.hash }} />;
+  return <>{children}</>;
+}
+
+function SignedOutOnly({ children }: { children: ReactNode }) {
+  const { status } = useAuth();
+  if (status === 'loading') return <Splash />;
+  if (status === 'signedIn') return <Navigate to="/" replace />;
+  return <>{children}</>;
+}
+
+function Root() {
+  const { settings, status } = useAuth();
+  useEffect(() => { applyAppearance(settings?.theme, settings?.fontSize); }, [settings?.theme, settings?.fontSize]);
+  useEffect(() => { if (status === 'signedOut') tagStore.clear(); }, [status]);
+  return (
+    <>
+      <Suspense fallback={<Splash />}><Outlet /></Suspense>
+      <DialogHost />
+      <ReauthHost />
+    </>
+  );
+}
+
+function NotFound() {
+  return <div style={{ textAlign: 'center', padding: 40 }}><h1>Not found</h1><a href="/">Back to your journal</a></div>;
+}
+
+const router = createBrowserRouter([
+  {
+    element: <Root />,
+    children: [
+      { path: '/login', element: <SignedOutOnly><Login /></SignedOutOnly> },
+      { path: '/register', element: <SignedOutOnly><Register /></SignedOutOnly> },
+      { path: '/setup', element: <SignedOutOnly><SetupMfa /></SignedOutOnly> },
+      {
+        element: <RequireAuth><Layout /></RequireAuth>,
+        children: [
+          { path: '/', element: <Feed /> },
+          { path: '/day/:date', element: <Day /> },
+          { path: '/search', element: <Search /> },
+          { path: '/ask', element: <Ask /> },
+          { path: '/settings', element: <Settings /> },
+          { path: '/whats-new', element: <WhatsNew /> },
+        ],
+      },
+      { path: '*', element: <NotFound /> },
+    ],
+  },
+]);
+
+export default function App() {
+  useEffect(installUnloadGuard, []);
+  return (
+    <AuthProvider>
+      <RouterProvider router={router} />
+    </AuthProvider>
+  );
+}

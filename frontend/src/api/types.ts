@@ -1,0 +1,66 @@
+export interface Tokens { accessToken: string; expiresAt: string; role: string; userName: string }
+
+export interface Tag { id: number; name: string; source: 'user' | 'ai' | 'import' }
+
+export interface Entry {
+  id: string;
+  date: string;          // yyyy-MM-dd
+  content: string;       // Markdown
+  version: number;
+  wordCount: number;
+  createdAt: string;
+  updatedAt: string;
+  tags: Tag[];
+  summary: string | null;
+  aiStale: boolean;
+  aiProcessedAt: string | null;
+  aiError: string | null;
+}
+
+export interface FeedPage { entries: Entry[]; hasMore: boolean; nextBefore: string | null }
+
+export interface Settings {
+  userName: string;
+  role: string;
+  theme: 'system' | 'light' | 'dark';
+  fontSize: 'small' | 'medium' | 'large' | 'xlarge';
+  weekStartsOn: number;
+  timeZoneId: string | null;
+  aiEnabled: boolean;
+  aiAutoSummary: boolean;
+  aiAutoTags: boolean;
+  aiSearch: boolean;
+  aiServerConfigured: boolean;
+  aiSemanticSearch: boolean;
+  createdAt: string;
+}
+
+export interface TagSummary { id: number; name: string; count: number; aiCount: number }
+
+export interface SearchHit {
+  date: string; snippet: string; highlights: [number, number][]; score: number;
+  wordCount: number; tags: Tag[]; summary: string | null;
+}
+export interface SearchResponse { results: SearchHit[]; total: number; truncated: boolean }
+
+export interface Revision { id: number; savedAt: string; wordCount: number; reason: string; preview: string }
+
+export interface AskTurn { question: string; answer: string }
+export interface AskSource { date: string; snippet: string; summary: string | null; score: number }
+export interface AskResponse { answer: string; sources: AskSource[]; from: string | null; to: string | null; method: string }
+export interface AiStatus { serverConfigured: boolean; semanticSearch: boolean; enabled: boolean; entries: number; processed: number; failed: number }
+
+export interface ImportDay { date: string; words: number; action: string; tags: number; preview: string }
+export interface ImportResult {
+  created: number; appended: number; replaced: number; skipped: number; unchanged: number;
+  days: ImportDay[]; warnings: string[]; dryRun: boolean;
+}
+
+export interface MfaStatus {
+  mfaEnrolled: boolean; totpEnrolled: boolean; recoveryCodesLeft: number;
+  passkeys: { id: number; name: string | null; createdAt: string; lastUsedAt: string | null }[];
+}
+export interface SessionInfo { id: string; device: string; signedInAt: string; lastActiveAt: string; current: boolean }
+export interface ActivityItem { event: string; detail: string | null; ip: string | null; device: string | null; at: string }
+
+export interface ApiError { response?: { status?: number; data?: { message?: string } } }

@@ -1,0 +1,59 @@
+import api from './client';
+import type { MfaStatus, SessionInfo, Tokens } from './types';
+
+export interface MfaMethods { passkey: boolean; totp: boolean; recovery: boolean }
+export type LoginResult =
+  | Tokens
+  | { requiresMfa: true; userId: string; methods: MfaMethods }
+  | { requiresMfaSetup: true; userId: string };
+export interface Enrolled { tokens: Tokens; recoveryCodes: string[] }
+type Json = Record<string, unknown>;
+
+export const authApi = {
+  config: () => api.get<{ registrationOpen: boolean }>('/auth/config').then(r => r.data),
+  register: (userName: string, password: string, timeZoneId: string) =>
+    api.post<{ userId: string; requiresMfaSetup: true }>('/auth/register', { userName, password, timeZoneId }).then(r => r.data),
+  login: (userName: string, password: string, rememberMe: boolean) =>
+    api.post<LoginResult>('/auth/login', { userName, password, rememberMe }).then(r => r.data),
+
+  totpSetup: (userId: string) => api.post<{ sharedKey: string; authenticatorUri: string }>('/auth/mfa/totp/setup', { userId }).then(r => r.data),
+  totpEnroll: (userId: string, code: string) => api.post<Enrolled>('/auth/mfa/totp/enroll', { userId, code }).then(r => r.data),
+  totpVerify: (userId: string, code: string) => api.post<Tokens>('/auth/mfa/totp/verify', { userId, code }).then(r => r.data),
+  recoveryVerify: (userId: string, code: string) => api.post<Tokens>('/auth/mfa/recovery/verify', { userId, code }).then(r => r.data),
+
+  passkeyRegisterBegin: (userId: string) => api.post<Json>('/auth/passkey/register/begin', { userId }).then(r => r.data),
+  passkeyRegisterComplete: (userId: string, attestationResponseJson: string, deviceName: string) =>
+    api.post<Enrolled>('/auth/passkey/register/complete', { userId, attestationResponseJson, deviceName }).then(r => r.data),
+  passkeyLoginBegin: (userId: string) => api.post<Json>('/auth/passkey/login/begin', { userId }).then(r => r.data),
+  passkeyLoginComplete: (userId: string, assertionResponseJson: string) =>
+    api.post<Tokens>('/auth/passkey/login/complete', { userId, assertionResponseJson }).then(r => r.data),
+  passkeySigninBegin: (rememberMe: boolean) => api.post<Json>('/auth/passkey/signin/begin', { rememberMe }).then(r => r.data),
+  passkeySigninComplete: (assertionResponseJson: string) =>
+    api.post<Tokens>('/auth/passkey/signin/complete', { assertionResponseJson }).then(r => r.data),
+
+  logout: () => api.post('/auth/logout'),
+  logoutAll: () => api.post('/auth/logout-all'),
+  sessions: () => api.get<SessionInfo[]>('/auth/sessions').then(r => r.data),
+  endSession: (id: string) => api.delete(`/auth/sessions/${encodeURIComponent(id)}`),
+  changePassword: (currentPassword: string, newPassword: string) =>
+    api.post<{ message: string }>('/auth/change-password', { currentPassword, newPassword }).then(r => r.data),
+
+  confirmWithPassword: (password: string) => api.post<{ reauthToken: string }>('/auth/confirm-identity', { password }).then(r => r.data.reauthToken),
+  confirmWithTotp: (totpCode: string) => api.post<{ reauthToken: string }>('/auth/confirm-identity', { totpCode }).then(r => r.data.reauthToken),
+  confirmPasskeyBegin: () => api.post<Json>('/auth/confirm-identity/passkey').then(r => r.data),
+  confirmWithPasskey: (assertionResponseJson: string) =>
+    api.post<{ reauthToken: string }>('/auth/confirm-identity', { assertionResponseJson }).then(r => r.data.reauthToken),
+
+  mfaStatus: () => api.get<MfaStatus>('/auth/mfa/status').then(r => r.data),
+  passkeyAddBegin: (reauthToken: string) => api.post<Json>('/auth/passkeys/add/begin', { reauthToken }).then(r => r.data),
+  passkeyAddComplete: (attestationResponseJson: string, deviceName: string) =>
+    api.post<{ id: number }>('/auth/passkeys/add/complete', { attestationResponseJson, deviceName }).then(r => r.data),
+  passkeyRename: (id: number, name: string) => api.put(`/auth/passkeys/${id}`, { name }),
+  passkeyRemove: (id: number, reauthToken: string) => api.post(`/auth/passkeys/${id}/remove`, { reauthToken }),
+  totpResetSetup: (reauthToken: string) =>
+    api.post<{ sharedKey: string; authenticatorUri: string }>('/auth/mfa/totp/reset-setup', { reauthToken }).then(r => r.data),
+  totpResetEnroll: (code: string) => api.post('/auth/mfa/totp/reset-enroll', { code }),
+  totpRemove: (reauthToken: string) => api.post('/auth/mfa/totp/remove', { reauthToken }),
+  regenerateRecoveryCodes: (reauthToken: string) =>
+    api.post<{ recoveryCodes: string[] }>('/auth/mfa/recovery/regenerate', { reauthToken }).then(r => r.data.recoveryCodes),
+};

@@ -1,1 +1,185 @@
-# journal
+# Journal
+
+A private, self-hosted journal you run with Docker. Each day is one card in an
+endless feed: pick a day, write with simple formatting (bold, italic, underline,
+headings, lists, checklists, quotes, links) and it saves itself as you type.
+Entries are stored as Markdown, so they stay portable.
+
+- **Private by design.** Everything a person writes is encrypted in the database
+  with a key of their own (see [Encryption](#encryption)). Server backups are
+  encrypted again.
+- **Signs in with passkeys**, or a username and password plus an authenticator
+  app (TOTP). Recovery codes cover a lost device.
+- **Works on phones, tablets and computers.** It can be installed to the home
+  screen.
+- **Export and import** as Word (.docx), Markdown, plain text, a zip of one
+  Markdown file per day (works with Obsidian), or JSON. Every export can be
+  imported back.
+- **Search** by words, "exact phrases", `-excluded` words, `*`/`?` wildcards,
+  `#tags`, and date ranges. Or jump to any day from the calendar.
+- **Optional AI** through any OpenAI-compatible server: a summary of each entry,
+  suggested tags, and an **Ask** page for questions about your journal ("When did
+  I start running?"), with answers that cite the days they came from. **Each
+  person opts in or out in Settings at any time**, and can delete everything the
+  AI made.
+- **Automatic server backups** every day at 2:00 am. The newest 7 are kept, and
+  each one is verified before it counts.
+
+## Running it
+
+You need a server with Docker (with Compose and buildx) and git.
+
+```bash
+git clone <this repository> journal && cd journal
+cp .env.example .env
+# Fill in .env. Generate each secret with:  openssl rand -base64 32
+nano .env
+./rebuild.sh
+```
+
+Open `http://<server>:3014` and create your account. The first account can
+always be created. After that `REGISTRATION_MODE` decides (`first-only` by
+default, so the journal stays yours alone).
+
+**Use HTTPS.** Put the app behind a reverse proxy that provides HTTPS, such as
+Caddy, Traefik, nginx or Cloudflare Tunnel, and point it at port 3014. Then set
+`APP_ORIGINS` in `.env` to that address (for example
+`https://journal.example.com`). Browsers only allow passkeys over HTTPS, or on
+`localhost`.
+
+### Updating
+
+```bash
+./rebuild.sh
+```
+
+What rebuild.sh does:
+
+- It resets the folder to the latest `main` from GitHub. Local changes are
+  discarded; `.env` and `data/` are kept.
+- It rebuilds and restarts only if the running containers weren't built from
+  that commit. `--force` rebuilds anyway.
+- Before restarting, it waits up to 15 minutes for an import or AI work to
+  finish. `--ignore-busy` skips the wait.
+- `--pull-base-images` also fetches updated base images (security patches).
+- It prints exactly one `##DEPLOY_STATUS:UPDATED##` or
+  `##DEPLOY_STATUS:NO_CHANGE##` line, for deployment tools.
+
+## Encryption
+
+| What | Protected by |
+|---|---|
+| Entry text, earlier versions, tag names, AI summaries, AI search data, rejected-tag lists | The person's own data key (AES-256-GCM) |
+| Each person's data key; authenticator secrets; the app's internal sign-in keys | The server master key, `ENCRYPTION_KEY` |
+| Passwords, recovery codes, session tokens | One-way hashes |
+| Server backups | `BACKUP_PASSPHRASE` (GnuPG AES-256), on top of the above |
+
+- A copy of the database or a backup reveals no journal text without
+  `ENCRYPTION_KEY`. One person's key opens nothing of anyone else's.
+- Every encrypted value is tied to its purpose, so it can't be moved into
+  another field.
+- Dates, word counts and timestamps are not encrypted, because the feed and the
+  calendar need them. Search decrypts in memory.
+
+**Trade-off:** the server holds `ENCRYPTION_KEY`, so it can decrypt journals
+while it runs. That is how search, export and AI work. This protects journals
+from stolen disks, database copies and backups; it doesn't protect them from
+someone who controls the running server. When AI is on for a person, that
+person's text is sent to the AI server you configure. Use one you trust, or run
+the bundled Ollama.
+
+The browser keeps no journal text: sign-in tokens live in memory only, and the
+Ask conversation disappears when the tab closes. Remote images in entries are
+never loaded (they could reveal that you opened the entry).
+
+### Keep these safe
+
+Without `ENCRYPTION_KEY`, journals can't be read, by anyone, ever. Without
+`BACKUP_PASSPHRASE`, backups can't be opened. Keep a copy of `.env` in a
+password manager or somewhere offline, **not next to the backups**.
+
+### Rotating the master key
+
+1. Move the current key to `ENCRYPTION_KEY_PREVIOUS`, and put a new one
+   (`openssl rand -base64 32`) in `ENCRYPTION_KEY`.
+2. Run `./rebuild.sh --force`. On startup every account key and secret is
+   re-wrapped with the new key; the logs say when it's done.
+3. Blank `ENCRYPTION_KEY_PREVIOUS` and run `./rebuild.sh --force` again.
+
+Backups taken before the rotation still need the **old** key to restore.
+
+## Backups
+
+Server backups live in `data/backups/`. The `db-backup` container takes them:
+
+- every day at `BACKUP_TIME` (02:00) in `BACKUP_TZ`;
+- keeping the newest `BACKUP_KEEP` (7);
+- and right away when it starts, if the newest backup is more than a day old
+  (for example, the server was off at 2:00).
+
+Each backup is a `pg_dump`, encrypted with `BACKUP_PASSPHRASE`. It is decrypted
+and checked before it replaces anything. With no passphrase set, no backup is
+taken; it is never written unencrypted.
+
+```bash
+docker compose exec db-backup backup-now          # take one now
+docker compose logs db-backup                     # see what happened
+cat data/backups/last-backup.json                 # the last good backup
+```
+
+Copy `data/backups/` somewhere off the server too, for example with a nightly
+rsync or rclone.
+
+**Restoring** replaces everything in the database:
+
+```bash
+docker compose stop api
+docker compose run --rm db-backup restore                                   # list backups
+docker compose run --rm db-backup restore journal-2026-12-02_0200.dump.gpg  # type RESTORE to confirm
+docker compose start api
+```
+
+The api must run with the `ENCRYPTION_KEY` it had when the backup was taken.
+
+Each person can also export their own journal under **Settings → Export & import**.
+
+## AI
+
+Set these in `.env`:
+
+- `AI_BASE_URL`, the base of any OpenAI-compatible API, such as
+  `https://api.openai.com/v1`, `https://openrouter.ai/api/v1`, an LM Studio or
+  vLLM server, or the bundled Ollama;
+- `AI_MODEL`, and `AI_API_KEY` if the server needs one.
+
+`AI_EMBEDDING_MODEL` (for example `nomic-embed-text` or
+`text-embedding-3-small`) is optional; with it, Ask also finds entries by
+meaning, not just by words.
+
+For the bundled Ollama, set `AI_BASE_URL=http://ollama:11434/v1` plus the model
+names. rebuild.sh then starts the container and downloads the models.
+
+AI is off for each person until they turn it on in **Settings → AI**. There they
+can choose summaries, automatic tags and Ask separately, and delete all AI data.
+Tags the AI suggested and the person removed are never suggested again.
+
+## Server admin commands
+
+```bash
+docker compose exec api dotnet Journal.Api.dll users                     # list accounts
+docker compose exec api dotnet Journal.Api.dll reset-mfa <username>      # lost passkey and authenticator
+docker compose exec api dotnet Journal.Api.dll reset-password <username> # prints a temporary password
+docker compose exec api dotnet Journal.Api.dll unlock <username>         # after too many wrong passwords
+```
+
+## Development
+
+- Backend: ASP.NET Core 8, EF Core and PostgreSQL 16, in `backend/`.
+  - `dotnet run` (needs Postgres; see `appsettings.Development.json`).
+  - Tests: `cd backend.Tests && dotnet test` (the integration tests need Docker).
+- Frontend: React 19, TypeScript, Vite and TipTap, in `frontend/`.
+  - `npm ci`, then `npm run dev` (http://localhost:3000, with /api proxied to :5000).
+  - `npm test`, `npm run lint`, `npm run build`.
+
+See `CLAUDE.md` for the architecture and the rules the code keeps, and
+`REQUIREMENTS.md` for what the app must do.
