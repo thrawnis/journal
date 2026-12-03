@@ -42,7 +42,7 @@ public class ApplicationUser : IdentityUser
     public bool ReminderEmailVerified { get; set; }
     public bool ReminderEnabled { get; set; }
     /// <summary>Local hour (0–23, in TimeZoneId) to check yesterday and send the reminder.</summary>
-    public int ReminderHour { get; set; } = 9;
+    public int ReminderHour { get; set; } = Journal.Services.Email.Reminders.DefaultHour;
     /// <summary>The newest "yesterday" already handled (reminded, or nothing needed).</summary>
     public DateOnly? ReminderCheckedFor { get; set; }
     public DateTime? ReminderAttemptAt { get; set; }

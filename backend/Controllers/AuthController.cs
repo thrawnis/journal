@@ -7,6 +7,7 @@ using Journal.Models;
 using Journal.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.Extensions.Caching.Memory;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
@@ -48,6 +49,7 @@ public partial class AuthController(
     AuditService audit,
     UrlEncoder urlEncoder,
     IConfiguration config,
+    IMemoryCache cache,
     ILogger<AuthController> log) : ApiControllerBase
 {
     private const string MfaUserKey = "mfaUserId", RememberKey = "rememberMe";
@@ -222,7 +224,13 @@ public partial class AuthController(
     private async Task<bool> VerifyTotpAsync(ApplicationUser user, string? code)
     {
         var c = (code ?? "").Replace(" ", "").Trim();
-        return c.Length == 6 && await users.VerifyTwoFactorTokenAsync(user, users.Options.Tokens.AuthenticatorTokenProvider, c);
+        if (c.Length != 6) return false;
+        // A code is valid for about 90 seconds; once used it can't be replayed by someone who saw it.
+        var used = "totp-used:" + user.Id + ":" + c;
+        if (cache.TryGetValue(used, out _)) return false;
+        if (!await users.VerifyTwoFactorTokenAsync(user, users.Options.Tokens.AuthenticatorTokenProvider, c)) return false;
+        cache.Set(used, true, TimeSpan.FromMinutes(3));
+        return true;
     }
 
     // ── Passkeys: first-time setup and sign-in step 2 ────────────────────────

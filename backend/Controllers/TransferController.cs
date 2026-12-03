@@ -20,6 +20,8 @@ public class TransferController(AppDbContext db, EntryService entries, TagServic
     public async Task<IActionResult> Export([FromQuery] string format = "md", [FromQuery] string? from = null, [FromQuery] string? to = null,
         [FromQuery(Name = "tags")] bool includeTags = true, [FromQuery] bool summaries = false)
     {
+        format = format.ToLowerInvariant() switch { "markdown" => "md", "word" => "docx", var f => f };
+        if (format is not ("md" or "txt" or "docx" or "zip" or "json")) return Problem400("Choose md, txt, docx, zip or json.");
         var q = db.Entries.AsNoTracking().Include(e => e.Tags).Include(e => e.Ai).Where(e => e.UserId == UserId && e.ContentEncrypted != "");
         if (!string.IsNullOrEmpty(from)) { if (!EntriesController.TryDate(from, out var f)) return Problem400("Dates look like 2026-12-02."); q = q.Where(e => e.EntryDate >= f); }
         if (!string.IsNullOrEmpty(to)) { if (!EntriesController.TryDate(to, out var t)) return Problem400("Dates look like 2026-12-02."); q = q.Where(e => e.EntryDate <= t); }
@@ -33,14 +35,13 @@ public class TransferController(AppDbContext db, EntryService entries, TagServic
         var stamp = DateTime.UtcNow.ToString("yyyy-MM-dd");
         await audit.LogAsync(UserId, "EXPORT", $"{format}, {items.Count} entries");
         Response.Headers.CacheControl = "no-store";
-        return format.ToLowerInvariant() switch
+        return format switch
         {
-            "md" or "markdown" => File(System.Text.Encoding.UTF8.GetBytes(JournalExport.Markdown(items, options)), "text/markdown; charset=utf-8", $"journal-{stamp}.md"),
+            "md" => File(System.Text.Encoding.UTF8.GetBytes(JournalExport.Markdown(items, options)), "text/markdown; charset=utf-8", $"journal-{stamp}.md"),
             "txt" => File(System.Text.Encoding.UTF8.GetBytes(JournalExport.PlainText(items, options)), "text/plain; charset=utf-8", $"journal-{stamp}.txt"),
-            "docx" or "word" => File(JournalExport.Docx(items, options), "application/vnd.openxmlformats-officedocument.wordprocessingml.document", $"journal-{stamp}.docx"),
+            "docx" => File(JournalExport.Docx(items, options), "application/vnd.openxmlformats-officedocument.wordprocessingml.document", $"journal-{stamp}.docx"),
             "zip" => File(JournalExport.Zip(items, options), "application/zip", $"journal-{stamp}.zip"),
-            "json" => File(JournalExport.Json(items, options), "application/json", $"journal-{stamp}.json"),
-            _ => Problem400("Choose md, txt, docx, zip or json."),
+            _ => File(JournalExport.Json(items, options), "application/json", $"journal-{stamp}.json"),
         };
     }
 

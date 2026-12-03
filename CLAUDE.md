@@ -75,7 +75,7 @@ Envelope AES-256-GCM (`Auth/EncryptionService.cs`):
 - Sign-in steps live in the `journal_signin` session cookie.
 - A second factor is required:
   - passkeys (Fido2), the default; they also allow passwordless sign-in;
-  - or TOTP;
+  - or TOTP (each code is accepted once: used codes are remembered for 3 min);
   - plus 10 recovery codes.
 - Sensitive changes need a fresh identity check (reauth token).
 - `Registration:Mode` is `first-only` (default), `open` or `closed`.

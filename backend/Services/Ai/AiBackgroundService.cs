@@ -40,7 +40,7 @@ public class AiBackgroundService(IServiceScopeFactory scopes, IAiClient ai, Busy
             .Where(e => e.UpdatedAt < settled)
             .Where(e => e.Ai == null || e.Ai.ProcessedHash == null || e.Ai.ProcessedHash != e.ContentHash
                         || (embeddings && e.User.AiSearch && e.Ai.EmbeddingEncrypted == null && e.ContentEncrypted != ""))
-            .Where(e => e.Ai == null || e.Ai.AttemptAt == null || e.Ai.AttemptAt < retry || (e.Ai.Error == null && e.Ai.AttemptAt < e.UpdatedAt))
+            .Where(e => e.Ai == null || e.Ai.AttemptAt == null || e.Ai.AttemptAt < retry || e.Ai.AttemptAt < e.UpdatedAt)
             .OrderByDescending(e => e.EntryDate)
             .Select(e => new { e.Id, e.UserId })
             .Take(BatchSize).ToListAsync(ct);

@@ -33,6 +33,21 @@ public class AuthTests(TestApp app)
     }
 
     [Fact]
+    public async Task AnAuthenticatorCodeWorksOnlyOnce()
+    {
+        var u = await app.NewUserAsync();
+        var code = TestApp.TotpNow(u.TotpKey);
+        async Task<HttpStatusCode> SignIn()
+        {
+            var c = app.NewClient();
+            await c.PostAsJsonAsync("/api/auth/login", new { userName = u.UserName, password = u.Password, rememberMe = false });
+            return (await c.PostAsJsonAsync("/api/auth/mfa/totp/verify", new { userId = u.UserId, code })).StatusCode;
+        }
+        Assert.Equal(HttpStatusCode.OK, await SignIn());
+        Assert.Equal(HttpStatusCode.Unauthorized, await SignIn());   // someone who saw it can't reuse it
+    }
+
+    [Fact]
     public async Task WrongPasswordAndUnknownUserLookTheSame()
     {
         var u = await app.NewUserAsync();

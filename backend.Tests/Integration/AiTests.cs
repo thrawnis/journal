@@ -110,6 +110,29 @@ public class AiTests(TestApp app)
     }
 
     [Fact]
+    public async Task AFailureIsRecordedAndAnEditTriesAgainWithoutWaiting()
+    {
+        var u = await app.NewUserAsync();
+        await u.Client.PutAsJsonAsync("/api/settings", new { aiEnabled = true, aiSearch = false });
+        await u.Client.PutAsJsonAsync("/api/entries/2026-10-07", new { content = "first", baseVersion = 0 });
+        app.Ai.FailSummaries = "The AI server didn't answer.";
+        try { await RunBackgroundAsync(); }
+        finally { app.Ai.FailSummaries = null; }
+        var failed = await Json(await u.Client.GetAsync("/api/entries/2026-10-07"));
+        Assert.Equal("The AI server didn't answer.", failed.GetProperty("aiError").GetString());
+        Assert.Equal(JsonValueKind.Null, failed.GetProperty("summary").ValueKind);
+
+        // The failure was a while ago (but less than the 30-minute retry); then the person edits.
+        await app.WithDb(db => db.EntryAiData.Where(a => a.UserId == u.UserId)
+            .ExecuteUpdateAsync(s => s.SetProperty(a => a.AttemptAt, DateTime.UtcNow.AddMinutes(-15))));
+        await u.Client.PutAsJsonAsync("/api/entries/2026-10-07", new { content = "first, then more", baseVersion = 1 });
+        await RunBackgroundAsync();
+        var day = await Json(await u.Client.GetAsync("/api/entries/2026-10-07"));
+        Assert.Equal("You wrote about your day.", day.GetProperty("summary").GetString());
+        Assert.Equal(JsonValueKind.Null, day.GetProperty("aiError").ValueKind);
+    }
+
+    [Fact]
     public async Task RemovedAiTagsDontComeBack()
     {
         var u = await app.NewUserAsync();

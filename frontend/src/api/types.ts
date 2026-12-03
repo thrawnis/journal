@@ -63,7 +63,6 @@ export interface MfaStatus {
 export interface SessionInfo { id: string; device: string; signedInAt: string; lastActiveAt: string; current: boolean }
 export interface ActivityItem { event: string; detail: string | null; ip: string | null; device: string | null; at: string }
 
-export interface ApiError { response?: { status?: number; data?: { message?: string } } }
 
 export interface ReminderStatus {
   serverConfigured: boolean;

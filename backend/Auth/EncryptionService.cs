@@ -135,9 +135,6 @@ public sealed class UserKey
     public string Encrypt(string plaintext, string purpose) =>
         EncryptionService.Seal(Encoding.UTF8.GetBytes(plaintext), _key, purpose);
 
-    public string? EncryptOrNull(string? plaintext, string purpose) =>
-        plaintext is null ? null : Encrypt(plaintext, purpose);
-
     public string Decrypt(string ciphertext, string purpose) =>
         Encoding.UTF8.GetString(EncryptionService.Unseal(ciphertext, _key, purpose));
 

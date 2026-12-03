@@ -40,9 +40,6 @@ export function daysBetween(a: string, b: string): number {
   return Math.round((asUtc(b).getTime() - asUtc(a).getTime()) / 86_400_000);
 }
 
-export function weekday(s: string): string {
-  return asUtc(s).toLocaleDateString(undefined, { weekday: 'long', timeZone: 'UTC' });
-}
 
 /** "Wednesday, December 2, 2026" (in the browser's language). */
 export function longDate(s: string): string {

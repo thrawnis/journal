@@ -14,6 +14,15 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    date: '2026-12-03',
+    items: [
+      'You can now tag a day before writing anything in it: "Add tags" appears under every day, including empty ones.',
+      'An authenticator app code can now be used only once. If you sign in on two devices within the same half-minute, wait for the next code.',
+      'If the AI couldn\'t summarize a day, editing that day now tries again a couple of minutes later instead of half an hour later.',
+      'Summaries brought in with an import are no longer labelled "from an earlier version".',
+    ],
+  },
+  {
     date: '2026-12-02',
     items: [
       'Email reminders (optional): add and confirm your email address in Settings → Reminders, and you\'ll get an email at the time you choose whenever you haven\'t written anything for the day before. Emails never include what you\'ve written, and every one has a link to turn reminders off.',

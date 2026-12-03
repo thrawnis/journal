@@ -106,6 +106,16 @@ public class TransferTests(TestApp app)
     }
 
     [Fact]
+    public async Task ExportRefusesUnknownFormatsWithoutLoggingAnExport()
+    {
+        var u = await app.NewUserAsync();
+        Assert.Equal(HttpStatusCode.BadRequest, (await u.Client.GetAsync("/api/export?format=pdf")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await u.Client.GetAsync("/api/export?format=Markdown")).StatusCode);
+        var events = await app.WithDb(db => Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.CountAsync(db.AuditEvents, a => a.UserId == u.UserId && a.Event == "EXPORT"));
+        Assert.Equal(1, events);
+    }
+
+    [Fact]
     public async Task ImportedSummariesGoWithTheAiDataNotTheEntry()
     {
         var u = await app.NewUserAsync();
@@ -113,6 +123,7 @@ public class TransferTests(TestApp app)
         Assert.Equal(HttpStatusCode.OK, (await Import(u, "j.json", Encoding.UTF8.GetBytes(json), preview: false)).StatusCode);
         var day = await Json(await u.Client.GetAsync("/api/entries/2026-07-10"));
         Assert.Equal("You had a picnic.", day.GetProperty("summary").GetString());
+        Assert.False(day.GetProperty("aiStale").GetBoolean());   // it describes exactly this text
         var data = await app.WithDb(db => Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.SingleAsync(db.EntryAiData, a => a.UserId == u.UserId));
         Assert.StartsWith("v1.", data.SummaryEncrypted);
     }

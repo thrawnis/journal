@@ -45,13 +45,6 @@ public class EntryService(AppDbContext db, EncryptionService encryption, TagServ
     public string Decrypt(UserKey key, JournalEntry e) =>
         e.ContentEncrypted.Length == 0 ? "" : key.Decrypt(e.ContentEncrypted, Purpose.EntryContent);
 
-    public async Task<EntryDto> ToDtoAsync(UserKey key, JournalEntry e, Dictionary<int, string>? tagNames = null)
-    {
-        tagNames ??= await tags.NamesAsync(e.UserId, key);
-        var entryTags = await db.EntryTags.AsNoTracking().Where(t => t.EntryId == e.Id).ToListAsync();
-        return ToDto(key, e, entryTags, tagNames, await AiDataAsync(e.Id));
-    }
-
     /// <summary>The AI's data for an entry (its own table), or null.</summary>
     public Task<EntryAiData?> AiDataAsync(Guid entryId) =>
         db.EntryAiData.AsNoTracking().FirstOrDefaultAsync(a => a.EntryId == entryId);

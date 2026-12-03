@@ -20,7 +20,7 @@ flexibility, ease of use.**
   - account keys are under the server master key;
   - backups are encrypted again.
 - Passkeys are supported, both as the second factor and for passwordless sign-in.
-- Fallback: username and password plus TOTP. Recovery codes are provided.
+- Fallback: username and password plus TOTP (each code works only once). Recovery codes are provided.
 - A second factor is required for every account.
 - Sensitive changes require confirming identity again:
   - password and second-factor changes;
@@ -40,7 +40,7 @@ flexibility, ease of use.**
 - Content is stored as Markdown.
 - Everything saves automatically. Nothing is lost on tab close, going offline or editing on two devices: conflicts are shown, never overwritten.
 - Earlier versions can be viewed and restored.
-- Tags: added by the user or the AI; can be renamed, merged and deleted.
+- Tags: added by the user (to any day, even before writing in it) or the AI; can be renamed, merged and deleted.
 - Extras: "On this day", streaks and word counts.
 
 ## Search
@@ -89,6 +89,13 @@ import, and never sent anywhere without the person choosing it.
   what you wrote.
 - **Photos and attachments:** add photos (and small files) to a day.
   - Encrypted with the account's key, with thumbnails in the feed.
+  - Downsized on upload to keep storage small: at most about 2048 px on the
+    long side (plus a small thumbnail), re-encoded as WebP or JPEG at good
+    quality, so a typical photo is a few hundred KB rather than several MB.
+    The original full-size file isn't kept.
+  - Location and camera details (EXIF) are removed, so a photo can't reveal
+    where it was taken; the picture is rotated upright first.
+  - A per-file upload limit (for example 25 MB before downsizing).
   - Included in Word and zip exports, imports and server backups. Backups
     will grow, so the backup job should report their size.
 - **Reviews and recaps:** weekly, monthly and yearly looks back.

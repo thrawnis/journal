@@ -62,7 +62,7 @@ public class SmtpEmailSender(IConfiguration config, ILogger<SmtpEmailSender> log
                     logger.LogDebug("Accepting SMTP server certificate despite {Errors} (Smtp:AllowInvalidCertificate)", errors);
                 return true;
             };
-        await client.ConnectAsync(Get("Smtp:Host"), port, security, ct);
+        await client.ConnectAsync(Get("Smtp:Host") ?? throw new InvalidOperationException("Smtp:Host isn't set."), port, security, ct);
         if (Get("Smtp:Username") is string user)
             await client.AuthenticateAsync(user, Get("Smtp:Password") ?? "", ct);
         await client.SendAsync(message, ct);

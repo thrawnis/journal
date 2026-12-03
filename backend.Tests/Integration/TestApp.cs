@@ -63,8 +63,19 @@ public class TestApp : WebApplicationFactory<Program>, IAsyncLifetime
 
     public HttpClient NewClient() => CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = true, AllowAutoRedirect = false });
 
-    public static string TotpNow(string sharedKey) =>
-        Totp.Code(Totp.FromBase32(sharedKey.Replace(" ", "").ToUpperInvariant()), (long)(DateTime.UtcNow - DateTime.UnixEpoch).TotalSeconds / 30);
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, int> _codesUsed = new();
+
+    /// <summary>
+    /// A currently valid authenticator code. Each call for the same key gives the
+    /// code of a different (still accepted) time step, because a used code can't be reused.
+    /// </summary>
+    public static string TotpNow(string sharedKey)
+    {
+        int[] offsets = [0, -1, 1];
+        var n = _codesUsed.AddOrUpdate(sharedKey, 0, (_, v) => v + 1);
+        var step = (long)(DateTime.UtcNow - DateTime.UnixEpoch).TotalSeconds / 30 + offsets[n % offsets.Length];
+        return Totp.Code(Totp.FromBase32(sharedKey.Replace(" ", "").ToUpperInvariant()), step);
+    }
 
     public record User(HttpClient Client, string UserName, string Password, string UserId, string TotpKey, string[] RecoveryCodes, string AccessToken);
 
@@ -109,6 +120,8 @@ public class FakeAi : IAiClient
     public string? EmbeddingModel => "fake-embed";
     public List<string> Sent { get; } = [];
     public Func<string, string>? AnswerOverride { get; set; }
+    /// <summary>When set, summarising fails with this message (as if the AI server were down).</summary>
+    public string? FailSummaries { get; set; }
 
     public Task<string> ChatAsync(IReadOnlyList<ChatMessage> messages, bool json, CancellationToken ct = default)
     {
@@ -117,6 +130,8 @@ public class FakeAi : IAiClient
         var user = messages[^1].Content;
         if (system.Contains("search plan"))
             return Task.FromResult(user.Contains("beach") ? "{\"from\":null,\"to\":null,\"keywords\":[\"beach\",\"ocean\"]}" : "{\"keywords\":[]}");
+        if (system.Contains("organise their private journal") && FailSummaries is not null)
+            throw new AiUnavailableException(FailSummaries);
         if (system.Contains("organise their private journal"))
             return Task.FromResult("{\"summary\":\"You wrote about your day.\",\"tags\":[\"daily life\",\"Sam\"]}");
         var dates = System.Text.RegularExpressions.Regex.Matches(user, @"=== (\d{4}-\d{2}-\d{2})").Select(m => m.Groups[1].Value).ToList();

@@ -230,25 +230,24 @@ export default function DayCard({ date, entry, today, onEntryChange, startEditin
             : <div className={styles.read} onDoubleClick={() => setEditing(true)}><MarkdownView markdown={content} /></div>}
       </div>
 
-      {(entry || editing) && (
-        <footer className={styles.foot}>
-          <TagEditor date={date} tags={entry?.tags ?? []} onChange={onTags} />
-          {entry?.summary && (
-            <div className={styles.summary}>
-              <button type="button" className={styles.summaryToggle} aria-expanded={showSummary} onClick={() => setShowSummary(s => !s)}>
-                <Icon name="sparkle" size={15} /> AI summary{entry.aiStale ? ' (from an earlier version)' : ''}
-              </button>
-              {showSummary && <p className={styles.summaryText}>{entry.summary}</p>}
-            </div>
-          )}
-          {aiBusy && <p className="muted" role="status"><span className="spinner" /> Summarizing…</p>}
-          {entry && !empty && (
-            <p className={styles.meta}>
-              {entry.wordCount.toLocaleString()} {entry.wordCount === 1 ? 'word' : 'words'} · edited {timeAgo(entry.updatedAt)}
-            </p>
-          )}
-        </footer>
-      )}
+      {/* Always shown, so a day can be tagged before (or without) writing in it. */}
+      <footer className={styles.foot}>
+        <TagEditor date={date} tags={entry?.tags ?? []} onChange={onTags} />
+        {entry?.summary && (
+          <div className={styles.summary}>
+            <button type="button" className={styles.summaryToggle} aria-expanded={showSummary} onClick={() => setShowSummary(s => !s)}>
+              <Icon name="sparkle" size={15} /> AI summary{entry.aiStale ? ' (from an earlier version)' : ''}
+            </button>
+            {showSummary && <p className={styles.summaryText}>{entry.summary}</p>}
+          </div>
+        )}
+        {aiBusy && <p className="muted" role="status"><span className="spinner" /> Summarizing…</p>}
+        {entry && !empty && (
+          <p className={styles.meta}>
+            {entry.wordCount.toLocaleString()} {entry.wordCount === 1 ? 'word' : 'words'} · edited {timeAgo(entry.updatedAt)}
+          </p>
+        )}
+      </footer>
 
       {showHistory && <RevisionsDialog date={date} onClose={() => setShowHistory(false)} onRestored={restored}
         beforeRestore={async () => { await saverRef.current?.flush(); }} />}

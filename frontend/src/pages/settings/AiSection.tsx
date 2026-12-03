@@ -23,7 +23,7 @@ export default function AiSection() {
   };
 
   const deleteData = async () => {
-    if (!(await confirmDialog('Delete all AI summaries, AI-added tags and search data?\n\nYour own writing and tags are not touched.'))) return;
+    if (!(await confirmDialog(`Delete all AI summaries, AI-added tags and search data?\n\nYour own writing and tags are not touched.${settings.aiEnabled ? ' AI is still on, so new summaries and tags will be made again over the next few minutes. Turn AI off first to stop that.' : ''}`))) return;
     setBusy(true);
     try {
       const r = await aiApi.deleteData();

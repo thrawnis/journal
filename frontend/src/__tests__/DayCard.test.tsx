@@ -148,6 +148,17 @@ describe('DayCard', () => {
     expect(onChange).toHaveBeenCalled();
   });
 
+  it('lets an unwritten day be tagged', async () => {
+    const user = userEvent.setup();
+    const tagged = makeEntry('2026-12-02', '', 0, { tags: [{ id: 7, name: 'travel', source: 'user' }] });
+    vi.mocked(entriesApi.setTags).mockResolvedValue(tagged);
+    const { onChange } = setup(null);
+    await user.click(screen.getByRole('button', { name: 'Add tags' }));
+    await user.type(screen.getByRole('combobox', { name: 'New tag' }), 'travel{Enter}');
+    expect(entriesApi.setTags).toHaveBeenCalledWith('2026-12-02', ['travel']);
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith('2026-12-02', tagged));
+  });
+
   it('offers "Summarize now" only when AI is on', async () => {
     const user = userEvent.setup();
     const e = makeEntry('2026-12-02', 'Text', 1);
