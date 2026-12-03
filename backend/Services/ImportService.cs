@@ -66,7 +66,7 @@ public class ImportService(AppDbContext db, EntryService entries, TagService tag
 
     private async Task AddTagsAndSummaryAsync(string userId, UserKey key, ImportedEntry item)
     {
-        var entry = await db.Entries.Include(e => e.Tags).FirstOrDefaultAsync(e => e.UserId == userId && e.EntryDate == item.Date);
+        var entry = await db.Entries.Include(e => e.Tags).Include(e => e.Ai).FirstOrDefaultAsync(e => e.UserId == userId && e.EntryDate == item.Date);
         if (entry is null)
         {
             entry = new JournalEntry { UserId = userId, EntryDate = item.Date, ContentHash = EntryService.ContentHash(key, "") };
@@ -77,8 +77,8 @@ public class ImportService(AppDbContext db, EntryService entries, TagService tag
         foreach (var t in found)
             if (entry.Tags.All(x => x.TagId != t.Id) && entry.Tags.Count < TagService.MaxPerEntry)
                 entry.Tags.Add(new EntryTag { EntryId = entry.Id, TagId = t.Id, Source = TagSource.Import });
-        if (item.Summary is not null && entry.SummaryEncrypted is null)
-            entry.SummaryEncrypted = key.Encrypt(item.Summary.Length > 1000 ? item.Summary[..1000] : item.Summary, Purpose.Summary);
+        if (item.Summary is not null && entry.Ai?.SummaryEncrypted is null)
+            EntryService.AiDataFor(entry).SummaryEncrypted = key.Encrypt(item.Summary.Length > 1000 ? item.Summary[..1000] : item.Summary, Purpose.Summary);
         await db.SaveChangesAsync();
     }
 

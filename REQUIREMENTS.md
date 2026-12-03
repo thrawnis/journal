@@ -50,7 +50,8 @@ flexibility, ease of use.**
 ## AI (optional)
 - Works with any OpenAI-compatible server, configured by the server owner.
 - Each user opts in or out at any time, with separate switches for summaries, auto-tags and Ask. They can delete all AI data.
-- Summaries are kept as extra data on each day. Auto-created tags are marked as AI tags, and removed ones aren't re-added.
+- For people who turned them on, summaries and tags are added automatically shortly after writing.
+- AI output is stored separately from the journal entry itself: summaries and search data in their own table, AI tags marked as AI tags. AI work never changes what the person wrote. Removed AI tags aren't re-added.
 
 ## Reminders (optional)
 - When the server owner configures an email (SMTP) server, each person can choose to get an email reminder whenever no entry has been recorded for the previous day.

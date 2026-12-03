@@ -48,32 +48,38 @@ public class AiEntryProcessor(AppDbContext db, IAiClient ai, EntryService entrie
     public static string EmbeddingText(DateOnly date, string plain, string? summary) =>
         $"{JournalExport.LongDate(date)}\n{summary}\n{(plain.Length > 6000 ? plain[..6000] : plain)}";
 
-    /// <summary>Processes one entry. Never throws for AI failures: they're recorded on the entry.</summary>
+    /// <summary>
+    /// Processes one entry. Never throws for AI failures: they're recorded in
+    /// the entry's AI data. Writes only the AI's own table and AI-added tags,
+    /// never the entry row, so it can't disturb what the person wrote.
+    /// </summary>
     public async Task<bool> ProcessAsync(ApplicationUser user, Guid entryId, CancellationToken ct = default)
     {
-        var entry = await db.Entries.Include(e => e.Tags).FirstOrDefaultAsync(e => e.Id == entryId && e.UserId == user.Id, ct);
+        var entry = await db.Entries.Include(e => e.Tags).Include(e => e.Ai)
+            .FirstOrDefaultAsync(e => e.Id == entryId && e.UserId == user.Id, ct);
         if (entry is null || !user.AiEnabled || !ai.IsConfigured) return false;
         var key = await entries.KeyAsync(user.Id);
         var markdown = entries.Decrypt(key, entry);
         var hash = entry.ContentHash;
-        entry.AiAttemptAt = DateTime.UtcNow;
+        var data = EntryService.AiDataFor(entry);
+        data.AttemptAt = DateTime.UtcNow;
 
         if (markdown.Length == 0)
         {
-            entry.SummaryEncrypted = null;
-            entry.EmbeddingEncrypted = null;
+            data.SummaryEncrypted = null;
+            data.EmbeddingEncrypted = null;
+            data.EmbeddingModel = null;
             foreach (var t in entry.Tags.Where(t => t.Source == TagSource.Ai).ToList()) entry.Tags.Remove(t);
-            entry.AiProcessedHash = hash;
-            entry.AiProcessedAt = DateTime.UtcNow;
-            entry.AiError = null;
-            await db.SaveChangesAsync(ct);
-            return true;
+            data.ProcessedHash = hash;
+            data.ProcessedAt = DateTime.UtcNow;
+            data.Error = null;
+            return await SaveAsync(user.Id, ct);
         }
 
         var plain = MarkdownText.ToPlainText(markdown);
         try
         {
-            string? summary = key.DecryptOrNull(entry.SummaryEncrypted, Purpose.Summary);
+            string? summary = key.DecryptOrNull(data.SummaryEncrypted, Purpose.Summary);
             if (user.AiAutoSummary || user.AiAutoTags)
             {
                 var names = await tags.NamesAsync(user.Id, key);
@@ -86,35 +92,47 @@ public class AiEntryProcessor(AppDbContext db, IAiClient ai, EntryService entrie
                 if (user.AiAutoSummary && newSummary is not null)
                 {
                     summary = newSummary;
-                    entry.SummaryEncrypted = key.Encrypt(newSummary, Purpose.Summary);
+                    data.SummaryEncrypted = key.Encrypt(newSummary, Purpose.Summary);
                 }
                 if (user.AiAutoTags) await ApplyAiTagsAsync(user.Id, key, entry, newTags);
             }
             if (user.AiSearch && ai.EmbeddingsConfigured)
             {
                 var vector = (await ai.EmbedAsync([EmbeddingText(entry.EntryDate, plain, summary)], ct))[0];
-                entry.EmbeddingEncrypted = key.EncryptBytes(Vectors.ToBytes(vector), Purpose.Embedding);
-                entry.EmbeddingModel = ai.EmbeddingModel;
+                data.EmbeddingEncrypted = key.EncryptBytes(Vectors.ToBytes(vector), Purpose.Embedding);
+                data.EmbeddingModel = ai.EmbeddingModel;
             }
-            // Only mark done if the text didn't change while the AI was working.
-            entry.AiProcessedHash = hash;
-            entry.AiProcessedAt = DateTime.UtcNow;
-            entry.AiError = null;
+            // Made from the text as it was when this started: if the person
+            // edits meanwhile, the hashes differ and the next pass redoes it.
+            data.ProcessedHash = hash;
+            data.ProcessedAt = DateTime.UtcNow;
+            data.Error = null;
         }
         catch (AiUnavailableException ex)
         {
             log.LogInformation("AI processing failed for an entry: {Message}", ex.Message);
-            entry.AiError = ex.Message;
+            data.Error = ex.Message.Length > 300 ? ex.Message[..300] : ex.Message;
         }
+        var error = data.Error;
+        return await SaveAsync(user.Id, ct) && error is null;
+    }
+
+    private async Task<bool> SaveAsync(string userId, CancellationToken ct)
+    {
         try { await db.SaveChangesAsync(ct); }
-        catch (DbUpdateConcurrencyException) { db.ChangeTracker.Clear(); return false; }   // edited meanwhile: next pass picks it up
-        await tags.DeleteUnusedAsync(user.Id);
-        return entry.AiError is null;
+        catch (DbUpdateException)
+        {
+            // The day was deleted (or its tags changed) meanwhile: the next pass sorts it out.
+            db.ChangeTracker.Clear();
+            return false;
+        }
+        await tags.DeleteUnusedAsync(userId);
+        return true;
     }
 
     private async Task ApplyAiTagsAsync(string userId, UserKey key, JournalEntry entry, List<string> suggested)
     {
-        var rejected = EntryService.RejectedTags(key, entry);
+        var rejected = EntryService.RejectedTags(key, entry.Ai);
         var allowed = suggested.Where(t => !rejected.Contains(t)).ToList();
         var wanted = await tags.GetOrCreateAsync(userId, key, allowed);
         var wantedIds = wanted.Select(t => t.Id).ToHashSet();
@@ -124,19 +142,15 @@ public class AiEntryProcessor(AppDbContext db, IAiClient ai, EntryService entrie
                 entry.Tags.Add(new EntryTag { EntryId = entry.Id, TagId = t.Id, Source = TagSource.Ai });
     }
 
-    /// <summary>Opt-out clean-up: removes every summary, AI tag and embedding the AI made for this user.</summary>
+    /// <summary>
+    /// Opt-out clean-up: removes everything the AI made for this user (every
+    /// summary, search fingerprint and AI-added tag, and the list of tags they
+    /// turned down). Their own writing and tags are untouched.
+    /// </summary>
     public static async Task<int> DeleteAiDataAsync(AppDbContext db, string userId)
     {
         await db.EntryTags.Where(t => t.Source == TagSource.Ai && t.Entry.UserId == userId).ExecuteDeleteAsync();
-        var n = await db.Entries.Where(e => e.UserId == userId).ExecuteUpdateAsync(s => s
-            .SetProperty(e => e.SummaryEncrypted, (string?)null)
-            .SetProperty(e => e.EmbeddingEncrypted, (string?)null)
-            .SetProperty(e => e.EmbeddingModel, (string?)null)
-            .SetProperty(e => e.AiProcessedHash, (string?)null)
-            .SetProperty(e => e.AiProcessedAt, (DateTime?)null)
-            .SetProperty(e => e.AiAttemptAt, (DateTime?)null)
-            .SetProperty(e => e.AiError, (string?)null)
-            .SetProperty(e => e.AiRejectedTagsEncrypted, (string?)null));
+        var n = await db.EntryAiData.Where(a => a.UserId == userId).ExecuteDeleteAsync();
         await db.Tags.Where(t => t.UserId == userId && !t.Entries.Any()).ExecuteDeleteAsync();
         return n;
     }

@@ -205,6 +205,49 @@ namespace Journal.Migrations
                     b.ToTable("AuditEvents");
                 });
 
+            modelBuilder.Entity("Journal.Models.EntryAiData", b =>
+                {
+                    b.Property<Guid>("EntryId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("AttemptAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("EmbeddingEncrypted")
+                        .HasColumnType("text");
+
+                    b.Property<string>("EmbeddingModel")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("Error")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<DateTime?>("ProcessedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ProcessedHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("RejectedTagsEncrypted")
+                        .HasColumnType("text");
+
+                    b.Property<string>("SummaryEncrypted")
+                        .HasColumnType("text");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("EntryId");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("EntryAiData", (string)null);
+                });
+
             modelBuilder.Entity("Journal.Models.EntryRevision", b =>
                 {
                     b.Property<long>("Id")
@@ -266,23 +309,6 @@ namespace Journal.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
-                    b.Property<DateTime?>("AiAttemptAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<string>("AiError")
-                        .HasMaxLength(300)
-                        .HasColumnType("character varying(300)");
-
-                    b.Property<DateTime?>("AiProcessedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<string>("AiProcessedHash")
-                        .HasMaxLength(64)
-                        .HasColumnType("character varying(64)");
-
-                    b.Property<string>("AiRejectedTagsEncrypted")
-                        .HasColumnType("text");
-
                     b.Property<string>("ContentEncrypted")
                         .IsRequired()
                         .HasColumnType("text");
@@ -295,18 +321,8 @@ namespace Journal.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
-                    b.Property<string>("EmbeddingEncrypted")
-                        .HasColumnType("text");
-
-                    b.Property<string>("EmbeddingModel")
-                        .HasMaxLength(200)
-                        .HasColumnType("character varying(200)");
-
                     b.Property<DateOnly>("EntryDate")
                         .HasColumnType("date");
-
-                    b.Property<string>("SummaryEncrypted")
-                        .HasColumnType("text");
 
                     b.Property<DateTime>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
@@ -621,6 +637,17 @@ namespace Journal.Migrations
                     b.ToTable("AspNetUserTokens", (string)null);
                 });
 
+            modelBuilder.Entity("Journal.Models.EntryAiData", b =>
+                {
+                    b.HasOne("Journal.Models.JournalEntry", "Entry")
+                        .WithOne("Ai")
+                        .HasForeignKey("Journal.Models.EntryAiData", "EntryId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Entry");
+                });
+
             modelBuilder.Entity("Journal.Models.EntryRevision", b =>
                 {
                     b.HasOne("Journal.Models.JournalEntry", "Entry")
@@ -762,6 +789,8 @@ namespace Journal.Migrations
 
             modelBuilder.Entity("Journal.Models.JournalEntry", b =>
                 {
+                    b.Navigation("Ai");
+
                     b.Navigation("Revisions");
 
                     b.Navigation("Tags");

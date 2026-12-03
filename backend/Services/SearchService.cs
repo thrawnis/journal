@@ -106,7 +106,7 @@ public partial class SearchService(AppDbContext db, EntryService entries, TagSer
             wantedTagIds.UnionWith(match);
         }
 
-        var candidates = db.Entries.AsNoTracking().Include(e => e.Tags).Where(e => e.UserId == userId);
+        var candidates = db.Entries.AsNoTracking().Include(e => e.Tags).Include(e => e.Ai).Where(e => e.UserId == userId);
         if (from is { } f) candidates = candidates.Where(e => e.EntryDate >= f);
         if (to is { } t) candidates = candidates.Where(e => e.EntryDate <= t);
         foreach (var id in wantedTagIds) candidates = candidates.Where(e => e.Tags.Any(x => x.TagId == id));
@@ -116,7 +116,7 @@ public partial class SearchService(AppDbContext db, EntryService entries, TagSer
         foreach (var e in list)
         {
             var markdown = entries.Decrypt(key, e);
-            var summary = key.DecryptOrNull(e.SummaryEncrypted, Purpose.Summary);
+            var summary = key.DecryptOrNull(e.Ai?.SummaryEncrypted, Purpose.Summary);
             if (markdown.Length == 0 && e.Tags.Count == 0) continue;
             var plain = MarkdownText.ToPlainText(markdown);
             var entryTagNames = e.Tags.Select(x => tagNames.GetValueOrDefault(x.TagId)).OfType<string>().ToList();

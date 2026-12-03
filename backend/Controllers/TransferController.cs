@@ -20,7 +20,7 @@ public class TransferController(AppDbContext db, EntryService entries, TagServic
     public async Task<IActionResult> Export([FromQuery] string format = "md", [FromQuery] string? from = null, [FromQuery] string? to = null,
         [FromQuery(Name = "tags")] bool includeTags = true, [FromQuery] bool summaries = false)
     {
-        var q = db.Entries.AsNoTracking().Include(e => e.Tags).Where(e => e.UserId == UserId && e.ContentEncrypted != "");
+        var q = db.Entries.AsNoTracking().Include(e => e.Tags).Include(e => e.Ai).Where(e => e.UserId == UserId && e.ContentEncrypted != "");
         if (!string.IsNullOrEmpty(from)) { if (!EntriesController.TryDate(from, out var f)) return Problem400("Dates look like 2026-12-02."); q = q.Where(e => e.EntryDate >= f); }
         if (!string.IsNullOrEmpty(to)) { if (!EntriesController.TryDate(to, out var t)) return Problem400("Dates look like 2026-12-02."); q = q.Where(e => e.EntryDate <= t); }
         var list = await q.OrderBy(e => e.EntryDate).ToListAsync();
@@ -28,7 +28,7 @@ public class TransferController(AppDbContext db, EntryService entries, TagServic
         var names = await tags.NamesAsync(UserId, key);
         var items = list.Select(e => new ExportEntry(e.EntryDate, entries.Decrypt(key, e),
             e.Tags.Select(t => names.GetValueOrDefault(t.TagId)).OfType<string>().OrderBy(n => n, StringComparer.OrdinalIgnoreCase).ToList(),
-            key.DecryptOrNull(e.SummaryEncrypted, Journal.Auth.Purpose.Summary), e.CreatedAt, e.UpdatedAt)).ToList();
+            key.DecryptOrNull(e.Ai?.SummaryEncrypted, Journal.Auth.Purpose.Summary), e.CreatedAt, e.UpdatedAt)).ToList();
         var options = new ExportOptions(includeTags, summaries);
         var stamp = DateTime.UtcNow.ToString("yyyy-MM-dd");
         await audit.LogAsync(UserId, "EXPORT", $"{format}, {items.Count} entries");

@@ -62,7 +62,7 @@ Envelope AES-256-GCM (`Auth/EncryptionService.cs`):
 - **Every piece of user content is encrypted with the user's key** (`UserKey`), bound to a `Purpose`:
   - entry content and revisions;
   - tag names;
-  - AI summaries, embeddings and rejected tags.
+  - AI summaries, embeddings and rejected tags (in `EntryAiData`, not on the entry row).
 - Uniqueness and lookup use keyed HMAC blind indexes (`UserKey.Hash`). There are no plaintext columns of content, so DB unique constraints on names are impossible: compare by blind index, or decrypt in memory.
 - Search decrypts in memory after the date/tag filters run in SQL.
 - Server secrets use `ProtectServerSecret`: TOTP secrets, and the data-protection keys (`MasterKeyXmlEncryption`).
@@ -90,7 +90,8 @@ Envelope AES-256-GCM (`Auth/EncryptionService.cs`):
 ### AI
 - `Services/Ai`. The OpenAI-compatible `/chat/completions` (and `/embeddings`) API is configured only in `.env` (`Ai__*`).
 - **Per-user opt-in**: `AiEnabled`, plus `AiAutoSummary`, `AiAutoTags` and `AiSearch`. Nothing is sent for a user who is opted out. Opting out stops processing, and "delete AI data" removes summaries, AI tags and embeddings.
-- `AiBackgroundService` processes changed entries.
+- `AiBackgroundService` processes changed entries, a couple of minutes after the last edit, for users who turned AI on.
+- **AI output lives apart from the writing.** The `Entries` row holds only what the person wrote. Summaries, embeddings, the processed-content hash, errors and rejected tags go in `EntryAiData` (one row per entry, cascade-deleted with it); AI tags are `EntryTags` with `Source = Ai`. `AiEntryProcessor` never writes the entry row, so AI work can't change its `Version` or `UpdatedAt`, or conflict with a save.
 - Ask (`AiAskService`) has three steps: plan, retrieve, answer. It cites `[YYYY-MM-DD]` and stores nothing.
 
 ### Email reminders

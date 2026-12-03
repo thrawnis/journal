@@ -15,6 +15,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
     public DbSet<EntryRevision> EntryRevisions => Set<EntryRevision>();
     public DbSet<Tag> Tags => Set<Tag>();
     public DbSet<EntryTag> EntryTags => Set<EntryTag>();
+    public DbSet<EntryAiData> EntryAiData => Set<EntryAiData>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -57,6 +58,14 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
             e.HasIndex(x => new { x.UserId, x.EntryDate }).IsUnique();
             e.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
             e.Property(x => x.Version).IsConcurrencyToken();
+        });
+
+        // AI output lives apart from the entry, one row per entry, removed with it.
+        b.Entity<EntryAiData>(e =>
+        {
+            e.ToTable("EntryAiData");
+            e.HasOne(a => a.Entry).WithOne(x => x.Ai).HasForeignKey<EntryAiData>(a => a.EntryId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(a => a.UserId);
         });
 
         b.Entity<EntryRevision>(e =>

@@ -57,13 +57,13 @@ public class AiTests(TestApp app)
         Assert.False(app.Ai.SawText(marker));
         Assert.Equal(HttpStatusCode.Forbidden, (await u.Client.PostAsJsonAsync("/api/ai/ask", new { question = marker })).StatusCode);
 
-        var raw = await app.WithDb(db => db.Entries.Where(e => e.UserId == u.UserId).Select(e => e.SummaryEncrypted).SingleAsync());
+        var raw = await app.WithDb(db => db.EntryAiData.Where(a => a.UserId == u.UserId).Select(a => a.SummaryEncrypted).SingleAsync());
         Assert.NotNull(raw);
         Assert.Equal(HttpStatusCode.OK, (await u.Client.DeleteAsync("/api/ai/data")).StatusCode);
         var day = await Json(await u.Client.GetAsync("/api/entries/2026-10-02"));
         Assert.Equal(JsonValueKind.Null, day.GetProperty("summary").ValueKind);
         Assert.DoesNotContain(day.GetProperty("tags").EnumerateArray(), t => t.GetProperty("source").GetString() == "ai");
-        Assert.Equal(0, await app.WithDb(db => db.Entries.CountAsync(e => e.UserId == u.UserId && e.EmbeddingEncrypted != null)));
+        Assert.Equal(0, await app.WithDb(db => db.EntryAiData.CountAsync(a => a.UserId == u.UserId)));
     }
 
     [Fact]
@@ -73,10 +73,40 @@ public class AiTests(TestApp app)
         await u.Client.PutAsJsonAsync("/api/settings", new { aiEnabled = true });
         await u.Client.PutAsJsonAsync("/api/entries/2026-10-03", new { content = "beach day", baseVersion = 0 });
         Assert.Equal(HttpStatusCode.OK, (await u.Client.PostAsync("/api/ai/entries/2026-10-03/process", null)).StatusCode);
-        var e = await app.WithDb(db => db.Entries.Where(x => x.UserId == u.UserId).SingleAsync());
+        var e = await app.WithDb(db => db.EntryAiData.Where(x => x.UserId == u.UserId).SingleAsync());
         Assert.StartsWith("v1.", e.SummaryEncrypted);
         Assert.DoesNotContain("wrote about", e.SummaryEncrypted);
         Assert.StartsWith("v1.", e.EmbeddingEncrypted);
+    }
+
+    [Fact]
+    public async Task AiDataIsKeptApartAndNeverTouchesTheEntry()
+    {
+        var u = await app.NewUserAsync();
+        await u.Client.PutAsJsonAsync("/api/settings", new { aiEnabled = true });
+        await u.Client.PutAsJsonAsync("/api/entries/2026-10-06", new { content = "a walk with Sam", baseVersion = 0 });
+        var before = await app.WithDb(db => db.Entries.AsNoTracking().Where(x => x.UserId == u.UserId).SingleAsync());
+        Assert.Equal(HttpStatusCode.OK, (await u.Client.PostAsync("/api/ai/entries/2026-10-06/process", null)).StatusCode);
+
+        var after = await app.WithDb(db => db.Entries.AsNoTracking().Where(x => x.UserId == u.UserId).SingleAsync());
+        Assert.Equal(before.Version, after.Version);
+        Assert.Equal(before.UpdatedAt, after.UpdatedAt);
+        Assert.Equal(before.ContentEncrypted, after.ContentEncrypted);
+        var data = await app.WithDb(db => db.EntryAiData.AsNoTracking().SingleAsync(a => a.EntryId == after.Id));
+        Assert.Equal(u.UserId, data.UserId);
+        Assert.Equal(after.ContentHash, data.ProcessedHash);
+        Assert.NotNull(data.SummaryEncrypted);
+
+        // The summary and AI tags still show everywhere the day does.
+        var day = await Json(await u.Client.GetAsync("/api/entries/2026-10-06"));
+        Assert.Equal("You wrote about your day.", day.GetProperty("summary").GetString());
+        Assert.Contains(day.GetProperty("tags").EnumerateArray(), t => t.GetProperty("source").GetString() == "ai");
+        var feed = await Json(await u.Client.GetAsync("/api/entries"));
+        Assert.Contains(feed.GetProperty("entries").EnumerateArray(), d => d.GetProperty("summary").GetString() == "You wrote about your day.");
+
+        // Deleting the day removes its AI data too.
+        Assert.Equal(HttpStatusCode.NoContent, (await u.Client.DeleteAsync("/api/entries/2026-10-06")).StatusCode);
+        Assert.False(await app.WithDb(db => db.EntryAiData.AnyAsync(a => a.EntryId == after.Id)));
     }
 
     [Fact]

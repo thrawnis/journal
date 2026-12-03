@@ -3,10 +3,11 @@ using System.ComponentModel.DataAnnotations;
 namespace Journal.Models;
 
 /// <summary>
-/// One day of the journal (one per user per date). The text is Markdown,
-/// encrypted with the user's key; so are the AI summary and embedding.
-/// The date, word count and timestamps are plain so the feed can be ordered
-/// and paged without decrypting everything.
+/// One day of the journal (one per user per date): only what the person wrote.
+/// The text is Markdown, encrypted with the user's key. The date, word count
+/// and timestamps are plain so the feed can be ordered and paged without
+/// decrypting everything. Anything the AI makes for the day is kept separately
+/// in <see cref="EntryAiData"/> (and AI-added tags in EntryTags).
 /// </summary>
 public class JournalEntry
 {
@@ -21,7 +22,7 @@ public class JournalEntry
     /// <summary>Markdown, AES-256-GCM with the user's key.</summary>
     public string ContentEncrypted { get; set; } = string.Empty;
 
-    /// <summary>Keyed hash (HMAC with the user's key) of the content: detects when the AI data is stale without revealing anything.</summary>
+    /// <summary>Keyed hash (HMAC with the user's key) of the content: detects unchanged saves and stale AI data without revealing anything.</summary>
     [MaxLength(64)]
     public string ContentHash { get; set; } = string.Empty;
 
@@ -33,18 +34,8 @@ public class JournalEntry
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
 
-    // ── AI-generated data (encrypted) ──
-    public string? SummaryEncrypted { get; set; }
-    /// <summary>The embedding vector (float32 bytes, encrypted), for semantic search.</summary>
-    public string? EmbeddingEncrypted { get; set; }
-    [MaxLength(200)] public string? EmbeddingModel { get; set; }
-    /// <summary>ContentHash the AI data was made from; differs from ContentHash when it's out of date.</summary>
-    [MaxLength(64)] public string? AiProcessedHash { get; set; }
-    public DateTime? AiProcessedAt { get; set; }
-    public DateTime? AiAttemptAt { get; set; }
-    [MaxLength(300)] public string? AiError { get; set; }
-    /// <summary>JSON list of tag names the user removed after the AI added them (encrypted), so they don't come back.</summary>
-    public string? AiRejectedTagsEncrypted { get; set; }
+    /// <summary>The AI's summary, search fingerprint and bookkeeping for this day, in their own table (null until there's any).</summary>
+    public EntryAiData? Ai { get; set; }
 
     public ICollection<EntryTag> Tags { get; set; } = [];
     public ICollection<EntryRevision> Revisions { get; set; } = [];

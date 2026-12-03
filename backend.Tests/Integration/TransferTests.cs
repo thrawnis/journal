@@ -106,6 +106,18 @@ public class TransferTests(TestApp app)
     }
 
     [Fact]
+    public async Task ImportedSummariesGoWithTheAiDataNotTheEntry()
+    {
+        var u = await app.NewUserAsync();
+        var json = """{"format":"journal-export","version":1,"exportedAt":"2026-07-11T00:00:00Z","entries":[{"date":"2026-07-10","content":"Picnic.","tags":[],"summary":"You had a picnic."}]}""";
+        Assert.Equal(HttpStatusCode.OK, (await Import(u, "j.json", Encoding.UTF8.GetBytes(json), preview: false)).StatusCode);
+        var day = await Json(await u.Client.GetAsync("/api/entries/2026-07-10"));
+        Assert.Equal("You had a picnic.", day.GetProperty("summary").GetString());
+        var data = await app.WithDb(db => Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.SingleAsync(db.EntryAiData, a => a.UserId == u.UserId));
+        Assert.StartsWith("v1.", data.SummaryEncrypted);
+    }
+
+    [Fact]
     public async Task ExportCanBeLimitedToADateRange()
     {
         var u = await app.NewUserAsync();

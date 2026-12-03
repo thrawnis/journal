@@ -48,20 +48,23 @@ public class EntryService(AppDbContext db, EncryptionService encryption, TagServ
     public async Task<EntryDto> ToDtoAsync(UserKey key, JournalEntry e, Dictionary<int, string>? tagNames = null)
     {
         tagNames ??= await tags.NamesAsync(e.UserId, key);
-        var entryTags = e.Tags.Count > 0 || db.Entry(e).Collection(x => x.Tags).IsLoaded
-            ? e.Tags.ToList()
-            : await db.EntryTags.AsNoTracking().Where(t => t.EntryId == e.Id).ToListAsync();
-        return ToDto(key, e, entryTags, tagNames);
+        var entryTags = await db.EntryTags.AsNoTracking().Where(t => t.EntryId == e.Id).ToListAsync();
+        return ToDto(key, e, entryTags, tagNames, await AiDataAsync(e.Id));
     }
 
-    public EntryDto ToDto(UserKey key, JournalEntry e, IEnumerable<EntryTag> entryTags, Dictionary<int, string> tagNames) => new(
+    /// <summary>The AI's data for an entry (its own table), or null.</summary>
+    public Task<EntryAiData?> AiDataAsync(Guid entryId) =>
+        db.EntryAiData.AsNoTracking().FirstOrDefaultAsync(a => a.EntryId == entryId);
+
+    /// <summary>The day as the app shows it. <paramref name="ai"/> is the entry's AI data (pass it explicitly so it's never left out by accident).</summary>
+    public EntryDto ToDto(UserKey key, JournalEntry e, IEnumerable<EntryTag> entryTags, Dictionary<int, string> tagNames, EntryAiData? ai) => new(
         e.Id, e.EntryDate.ToString("yyyy-MM-dd"), Decrypt(key, e), e.Version, e.WordCount, e.CreatedAt, e.UpdatedAt,
         entryTags.Where(t => tagNames.ContainsKey(t.TagId))
             .Select(t => new TagDto(t.TagId, tagNames[t.TagId], t.Source.ToString().ToLowerInvariant()))
             .OrderBy(t => t.Name, StringComparer.OrdinalIgnoreCase).ToList(),
-        key.DecryptOrNull(e.SummaryEncrypted, Purpose.Summary),
-        e.ContentEncrypted.Length > 0 && e.AiProcessedHash != e.ContentHash,
-        e.AiProcessedAt, e.AiError);
+        key.DecryptOrNull(ai?.SummaryEncrypted, Purpose.Summary),
+        e.ContentEncrypted.Length > 0 && ai?.ProcessedHash != e.ContentHash,
+        ai?.ProcessedAt, ai?.Error);
 
     /// <summary>Saves the day's text. <paramref name="baseVersion"/> is the version the edit started from (0 for a new day).</summary>
     public async Task<SaveResult> SaveAsync(string userId, DateOnly date, string? content, int baseVersion, string reason = "edit")
@@ -140,7 +143,7 @@ public class EntryService(AppDbContext db, EncryptionService encryption, TagServ
     public async Task<JournalEntry> SetTagsAsync(string userId, DateOnly date, IEnumerable<string> names)
     {
         var key = await KeyAsync(userId);
-        var entry = await db.Entries.Include(e => e.Tags).FirstOrDefaultAsync(e => e.UserId == userId && e.EntryDate == date);
+        var entry = await db.Entries.Include(e => e.Tags).Include(e => e.Ai).FirstOrDefaultAsync(e => e.UserId == userId && e.EntryDate == date);
         if (entry is null)
         {
             // Tagging a day before writing in it creates the (empty) day.
@@ -155,9 +158,9 @@ public class EntryService(AppDbContext db, EncryptionService encryption, TagServ
         var removedAi = entry.Tags.Where(t => t.Source == TagSource.Ai && !wantedIds.Contains(t.TagId)).Select(t => names2.GetValueOrDefault(t.TagId)).OfType<string>().ToList();
         if (removedAi.Count > 0)
         {
-            var rejected = RejectedTags(key, entry);
+            var rejected = RejectedTags(key, entry.Ai);
             rejected.UnionWith(removedAi.Select(n => n.ToLowerInvariant()));
-            entry.AiRejectedTagsEncrypted = key.Encrypt(JsonSerializer.Serialize(rejected.Take(200)), Purpose.RejectedTags);
+            AiDataFor(entry).RejectedTagsEncrypted = key.Encrypt(JsonSerializer.Serialize(rejected.Take(200)), Purpose.RejectedTags);
         }
         foreach (var t in entry.Tags.Where(t => !wantedIds.Contains(t.TagId)).ToList()) entry.Tags.Remove(t);
         foreach (var t in wanted.Where(t => entry.Tags.All(x => x.TagId != t.Id)))
@@ -168,9 +171,13 @@ public class EntryService(AppDbContext db, EncryptionService encryption, TagServ
         return entry;
     }
 
-    public static HashSet<string> RejectedTags(UserKey key, JournalEntry e)
+    /// <summary>The entry's AI data row (tracked), created if it doesn't exist yet. The entry must be loaded with Include(e => e.Ai).</summary>
+    public static EntryAiData AiDataFor(JournalEntry entry) =>
+        entry.Ai ??= new EntryAiData { EntryId = entry.Id, UserId = entry.UserId };
+
+    public static HashSet<string> RejectedTags(UserKey key, EntryAiData? ai)
     {
-        var json = key.DecryptOrNull(e.AiRejectedTagsEncrypted, Purpose.RejectedTags);
+        var json = key.DecryptOrNull(ai?.RejectedTagsEncrypted, Purpose.RejectedTags);
         if (json is null) return new(StringComparer.OrdinalIgnoreCase);
         try { return new(JsonSerializer.Deserialize<List<string>>(json) ?? [], StringComparer.OrdinalIgnoreCase); }
         catch (JsonException) { return new(StringComparer.OrdinalIgnoreCase); }

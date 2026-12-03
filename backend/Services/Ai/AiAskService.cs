@@ -105,13 +105,13 @@ public partial class AiAskService(AppDbContext db, IAiClient ai, EntryService en
         var docs = candidates.Select(e =>
         {
             var plain = MarkdownText.ToPlainText(entries.Decrypt(key, e));
-            var summary = key.DecryptOrNull(e.SummaryEncrypted, Purpose.Summary);
+            var summary = key.DecryptOrNull(e.Ai?.SummaryEncrypted, Purpose.Summary);
             var tagText = string.Join(" ", e.Tags.Select(t => tagNames.GetValueOrDefault(t.TagId)));
             return new Doc(e, plain, summary, SearchService.Fold(plain + " " + summary + " " + tagText));
         }).Where(d => d.Plain.Length > 0).ToList();
 
         float[]? qv = null;
-        if (user.AiSearch && ai.EmbeddingsConfigured && docs.Any(d => d.Entry.EmbeddingEncrypted is not null))
+        if (user.AiSearch && ai.EmbeddingsConfigured && docs.Any(d => d.Entry.Ai?.EmbeddingEncrypted is not null))
         {
             try { qv = (await ai.EmbedAsync([question], ct))[0]; method = "semantic"; }
             catch (AiUnavailableException) { qv = null; }
@@ -164,7 +164,7 @@ public partial class AiAskService(AppDbContext db, IAiClient ai, EntryService en
 
     private Task<List<JournalEntry>> Candidates(string userId, DateOnly? from, DateOnly? to, CancellationToken ct)
     {
-        var q = db.Entries.AsNoTracking().Include(e => e.Tags).Where(e => e.UserId == userId && e.ContentEncrypted != "");
+        var q = db.Entries.AsNoTracking().Include(e => e.Tags).Include(e => e.Ai).Where(e => e.UserId == userId && e.ContentEncrypted != "");
         if (from is { } f) q = q.Where(e => e.EntryDate >= f);
         if (to is { } t) q = q.Where(e => e.EntryDate <= t);
         return q.OrderByDescending(e => e.EntryDate).Take(20_000).ToListAsync(ct);
@@ -185,9 +185,9 @@ public partial class AiAskService(AppDbContext db, IAiClient ai, EntryService en
             keywordScore = terms.Count == 0 ? 0 : keywordScore / terms.Count;
 
             double semantic = 0;
-            if (qv is not null && d.Entry.EmbeddingEncrypted is not null)
+            if (qv is not null && d.Entry.Ai?.EmbeddingEncrypted is string embedding)
             {
-                try { semantic = Vectors.Cosine(qv, Vectors.FromBytes(key.DecryptBytes(d.Entry.EmbeddingEncrypted, Purpose.Embedding))); }
+                try { semantic = Vectors.Cosine(qv, Vectors.FromBytes(key.DecryptBytes(embedding, Purpose.Embedding))); }
                 catch (System.Security.Cryptography.CryptographicException) { semantic = 0; }
             }
             var ageDays = Math.Max(0, today.DayNumber - d.Entry.EntryDate.DayNumber);

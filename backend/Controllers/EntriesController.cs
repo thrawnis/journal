@@ -27,7 +27,7 @@ public class EntriesController(AppDbContext db, EntryService entries, TagService
     {
         limit = Math.Clamp(limit, 1, 100);
         var key = await entries.KeyAsync(UserId);
-        var q = db.Entries.AsNoTracking().Include(e => e.Tags).Where(e => e.UserId == UserId && (e.ContentEncrypted != "" || e.Tags.Any()));
+        var q = db.Entries.AsNoTracking().Include(e => e.Tags).Include(e => e.Ai).Where(e => e.UserId == UserId && (e.ContentEncrypted != "" || e.Tags.Any()));
         if (before is not null)
         {
             if (!TryDate(before, out var b)) return BadDate();
@@ -36,7 +36,7 @@ public class EntriesController(AppDbContext db, EntryService entries, TagService
         if (tagId is { } tid) q = q.Where(e => e.Tags.Any(t => t.TagId == tid));
         var page = await q.OrderByDescending(e => e.EntryDate).Take(limit + 1).ToListAsync();
         var names = await tags.NamesAsync(UserId, key);
-        var items = page.Take(limit).Select(e => entries.ToDto(key, e, e.Tags, names)).ToList();
+        var items = page.Take(limit).Select(e => entries.ToDto(key, e, e.Tags, names, e.Ai)).ToList();
         return Ok(new { entries = items, hasMore = page.Count > limit, nextBefore = items.LastOrDefault()?.Date });
     }
 
@@ -44,10 +44,10 @@ public class EntriesController(AppDbContext db, EntryService entries, TagService
     public async Task<IActionResult> Get(string date)
     {
         if (!TryDate(date, out var d)) return BadDate();
-        var e = await db.Entries.AsNoTracking().Include(x => x.Tags).FirstOrDefaultAsync(x => x.UserId == UserId && x.EntryDate == d);
+        var e = await db.Entries.AsNoTracking().Include(x => x.Tags).Include(x => x.Ai).FirstOrDefaultAsync(x => x.UserId == UserId && x.EntryDate == d);
         if (e is null) return NotFound(new { message = "Nothing written for this day yet." });
         var key = await entries.KeyAsync(UserId);
-        return Ok(entries.ToDto(key, e, e.Tags, await tags.NamesAsync(UserId, key)));
+        return Ok(entries.ToDto(key, e, e.Tags, await tags.NamesAsync(UserId, key), e.Ai));
     }
 
     /// <summary>Autosave. 409 with the current version when another device saved first.</summary>
@@ -65,7 +65,7 @@ public class EntriesController(AppDbContext db, EntryService entries, TagService
         {
             if (e is null) return null;
             var t = await db.EntryTags.AsNoTracking().Where(x => x.EntryId == e.Id).ToListAsync();
-            return entries.ToDto(key, e, t, names);
+            return entries.ToDto(key, e, t, names, await entries.AiDataAsync(e.Id));
         }
         if (result.Status == SaveStatus.Conflict)
             return Conflict(new { message = "This day was changed on another device.", current = await Dto(result.Entry) });
@@ -90,7 +90,7 @@ public class EntriesController(AppDbContext db, EntryService entries, TagService
         var e = await entries.SetTagsAsync(UserId, d, request.Names ?? []);
         var key = await entries.KeyAsync(UserId);
         var t = await db.EntryTags.AsNoTracking().Where(x => x.EntryId == e.Id).ToListAsync();
-        return Ok(entries.ToDto(key, e, t, await tags.NamesAsync(UserId, key)));
+        return Ok(entries.ToDto(key, e, t, await tags.NamesAsync(UserId, key), await entries.AiDataAsync(e.Id)));
     }
 
     // ── Earlier versions ─────────────────────────────────────────────────────
@@ -131,7 +131,7 @@ public class EntriesController(AppDbContext db, EntryService entries, TagService
         if (result.Status == SaveStatus.Conflict) return Conflict(new { message = "This day changed meanwhile. Please try again." });
         var e = result.Entry!;
         var t = await db.EntryTags.AsNoTracking().Where(x => x.EntryId == e.Id).ToListAsync();
-        return Ok(entries.ToDto(key, e, t, await tags.NamesAsync(UserId, key)));
+        return Ok(entries.ToDto(key, e, t, await tags.NamesAsync(UserId, key), await entries.AiDataAsync(e.Id)));
     }
 
     // ── Calendar, "on this day", stats ───────────────────────────────────────
@@ -150,11 +150,11 @@ public class EntriesController(AppDbContext db, EntryService entries, TagService
     {
         if (!TryDate(date, out var d)) return BadDate();
         var key = await entries.KeyAsync(UserId);
-        var list = await db.Entries.AsNoTracking().Include(e => e.Tags)
+        var list = await db.Entries.AsNoTracking().Include(e => e.Tags).Include(e => e.Ai)
             .Where(e => e.UserId == UserId && e.ContentEncrypted != "" && e.EntryDate.Month == d.Month && e.EntryDate.Day == d.Day && e.EntryDate.Year < d.Year)
             .OrderByDescending(e => e.EntryDate).Take(20).ToListAsync();
         var names = await tags.NamesAsync(UserId, key);
-        return Ok(list.Select(e => entries.ToDto(key, e, e.Tags, names)));
+        return Ok(list.Select(e => entries.ToDto(key, e, e.Tags, names, e.Ai)));
     }
 
     [HttpGet("stats")]

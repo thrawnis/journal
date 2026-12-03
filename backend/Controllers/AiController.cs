@@ -33,8 +33,8 @@ public class AiController(AppDbContext db, IAiClient ai, AiEntryProcessor proces
         var user = await db.Users.AsNoTracking().FirstAsync(u => u.Id == UserId);
         var q = db.Entries.AsNoTracking().Where(e => e.UserId == UserId && e.ContentEncrypted != "");
         var total = await q.CountAsync();
-        var done = await q.CountAsync(e => e.AiProcessedHash == e.ContentHash);
-        var failed = await q.CountAsync(e => e.AiError != null);
+        var done = await q.CountAsync(e => e.Ai != null && e.Ai.ProcessedHash == e.ContentHash);
+        var failed = await q.CountAsync(e => e.Ai != null && e.Ai.Error != null);
         return Ok(new
         {
             serverConfigured = ai.IsConfigured,
@@ -56,7 +56,7 @@ public class AiController(AppDbContext db, IAiClient ai, AiEntryProcessor proces
         if (id is null) return NotFound();
         using var _ = busy.Ai();
         var ok = await processor.ProcessAsync(user!, id.Value, ct);
-        var error = await db.Entries.Where(e => e.Id == id).Select(e => e.AiError).FirstAsync(ct);
+        var error = await db.EntryAiData.Where(a => a.EntryId == id && a.UserId == UserId).Select(a => a.Error).FirstOrDefaultAsync(ct);
         return ok ? Ok(new { ok }) : StatusCode(502, new { message = error ?? "The AI couldn't process this entry." });
     }
 

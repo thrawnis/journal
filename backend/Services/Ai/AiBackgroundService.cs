@@ -38,9 +38,9 @@ public class AiBackgroundService(IServiceScopeFactory scopes, IAiClient ai, Busy
         var work = await db.Entries.AsNoTracking()
             .Where(e => e.User.AiEnabled && (e.User.AiAutoSummary || e.User.AiAutoTags || (e.User.AiSearch && embeddings)))
             .Where(e => e.UpdatedAt < settled)
-            .Where(e => e.AiProcessedHash == null || e.AiProcessedHash != e.ContentHash
-                        || (embeddings && e.User.AiSearch && e.EmbeddingEncrypted == null && e.ContentEncrypted != ""))
-            .Where(e => e.AiAttemptAt == null || e.AiAttemptAt < retry || (e.AiError == null && e.AiAttemptAt < e.UpdatedAt))
+            .Where(e => e.Ai == null || e.Ai.ProcessedHash == null || e.Ai.ProcessedHash != e.ContentHash
+                        || (embeddings && e.User.AiSearch && e.Ai.EmbeddingEncrypted == null && e.ContentEncrypted != ""))
+            .Where(e => e.Ai == null || e.Ai.AttemptAt == null || e.Ai.AttemptAt < retry || (e.Ai.Error == null && e.Ai.AttemptAt < e.UpdatedAt))
             .OrderByDescending(e => e.EntryDate)
             .Select(e => new { e.Id, e.UserId })
             .Take(BatchSize).ToListAsync(ct);
