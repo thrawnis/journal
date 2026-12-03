@@ -94,7 +94,32 @@ for key in DB_PASSWORD JWT_KEY ENCRYPTION_KEY BACKUP_PASSPHRASE; do
 done
 if [ "${#missing[@]}" -gt 0 ]; then
   echo "ERROR: set these in .env first: ${missing[*]}" >&2
-  echo "       Generate values with: openssl rand -base64 32" >&2
+  echo "       See .env.example for the command that generates each one." >&2
+  exit 1
+fi
+# The api refuses to start with a badly sized key, so catch it here, before
+# stopping anything that's running.
+problems=()
+for key in ENCRYPTION_KEY ENCRYPTION_KEY_PREVIOUS; do
+  value="$(_env_get "$key")"
+  [ -n "$value" ] || continue
+  bytes="$(printf '%s' "$value" | base64 -d 2>/dev/null | wc -c | tr -d ' ')" || bytes=0
+  if ! printf '%s' "$value" | base64 -d >/dev/null 2>&1 || [ "$bytes" != "32" ]; then
+    problems+=("$key must be exactly 32 bytes of base64 (it decodes to ${bytes:-0}). Generate one with: openssl rand -base64 32")
+  fi
+done
+if [ "${#problems[@]}" -gt 0 ]; then
+  for p in "${problems[@]}"; do echo "ERROR: $p" >&2; done
+  echo "       Only replace ENCRYPTION_KEY if no journal has been written with it yet;" >&2
+  echo "       otherwise see \"Rotating the master key\" in README.md." >&2
+  exit 1
+fi
+if [ "$(_env_get JWT_KEY | wc -c)" -le 32 ]; then
+  echo "ERROR: JWT_KEY must be at least 32 characters. Generate one with: openssl rand -base64 48" >&2
+  exit 1
+fi
+if [ "$(_env_get BACKUP_PASSPHRASE | wc -c)" -le 16 ]; then
+  echo "ERROR: BACKUP_PASSPHRASE must be at least 16 characters. Generate one with: openssl rand -hex 24" >&2
   exit 1
 fi
 
@@ -242,7 +267,9 @@ done
 if [ "$healthy" -eq 1 ]; then
   echo "    api is healthy"
 else
-  echo "WARNING: the api didn't report healthy within a minute. Check: docker compose logs api" >&2
+  echo "WARNING: the api didn't report healthy within a minute. Its latest log lines:" >&2
+  docker compose logs --no-log-prefix --tail=15 api 2>&1 | sed 's/^/    /' >&2 || true
+  echo "    (full log: docker compose logs api)" >&2
 fi
 
 if all_current; then

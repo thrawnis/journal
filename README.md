@@ -35,7 +35,8 @@ You need a server with Docker (with Compose and buildx) and git.
 ```bash
 git clone https://github.com/thrawnis/journal.git journal && cd journal
 cp .env.example .env
-# Fill in .env. Generate each secret with:  openssl rand -base64 32
+# Fill in .env, generating each secret with the command shown next to it there.
+# ENCRYPTION_KEY must be exactly 32 bytes:  openssl rand -base64 32
 nano .env
 ./rebuild.sh
 ```
