@@ -50,6 +50,14 @@ export interface AskSource { date: string; snippet: string; summary: string | nu
 export interface AskResponse { answer: string; sources: AskSource[]; from: string | null; to: string | null; method: string }
 export interface AiStatus { serverConfigured: boolean; semanticSearch: boolean; enabled: boolean; entries: number; processed: number; failed: number }
 
+/** A day read from an import file, as the review screen shows and edits it. */
+export interface ParsedDay { date: string; content: string; tags: string[]; summary?: string | null; words: number }
+export interface ParsedImport { days: ParsedDay[]; warnings: string[]; undated: string | null }
+export type AiImportStatus =
+  | { status: 'running'; done: number; total: number }
+  | { status: 'failed'; error: string }
+  | ({ status: 'done' } & ParsedImport);
+
 export interface ImportDay { date: string; words: number; action: string; tags: number; preview: string }
 export interface ImportResult {
   created: number; appended: number; replaced: number; skipped: number; unchanged: number;

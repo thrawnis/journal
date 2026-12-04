@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import Ask from '../pages/Ask';
 import Search from '../pages/Search';
 import AiSection from '../pages/settings/AiSection';
+import Import from '../pages/Import';
 import TransferSection from '../pages/settings/TransferSection';
 import RecoveryCodes from '../components/RecoveryCodes';
 import { aiApi, searchApi, settingsApi, transferApi } from '../api/journal';
@@ -16,7 +17,7 @@ vi.mock('../api/journal', () => ({
   searchApi: { search: vi.fn() },
   settingsApi: { update: vi.fn() },
   tagsApi: { list: vi.fn(async () => [{ id: 7, name: 'travel', count: 3, aiCount: 0 }]) },
-  transferApi: { export: vi.fn(), import: vi.fn() },
+  transferApi: { export: vi.fn(), import: vi.fn(), template: vi.fn(), parse: vi.fn(), aiStart: vi.fn(), aiStatus: vi.fn(), aiCancel: vi.fn(async () => undefined) },
   entriesApi: {},
 }));
 
@@ -132,34 +133,154 @@ describe('AI settings', () => {
   });
 });
 
-describe('Import', () => {
-  it('previews first, then imports', async () => {
+describe('Export', () => {
+  it('includes tags and AI summaries unless they are unticked', async () => {
     const user = userEvent.setup();
-    const preview = { created: 2, appended: 0, replaced: 1, skipped: 0, unchanged: 0, warnings: [], dryRun: true,
-      days: [{ date: '2026-06-01', words: 3, action: 'create', tags: 0, preview: 'Up the mountain' }, { date: '2026-06-02', words: 2, action: 'create', tags: 0, preview: 'Rest' }, { date: '2026-06-03', words: 1, action: 'replace', tags: 0, preview: 'x' }] };
-    vi.mocked(transferApi.import).mockResolvedValueOnce(preview).mockResolvedValueOnce({ ...preview, dryRun: false });
+    vi.mocked(transferApi.export).mockResolvedValue({ blob: new Blob(['x']), fileName: 'journal.docx' });
     renderApp(<TransferSection />);
-    const file = new File(['# 2026-06-01\n\nUp the mountain'], 'journal.md', { type: 'text/markdown' });
+    expect(screen.getByLabelText('Include AI summaries')).toBeChecked();
+    await user.click(screen.getByRole('button', { name: 'Download' }));
+    expect(transferApi.export).toHaveBeenLastCalledWith(expect.objectContaining({ tags: true, summaries: true }));
+    await user.click(screen.getByLabelText('Include AI summaries'));
+    await user.click(screen.getByRole('button', { name: 'Download' }));
+    await waitFor(() => expect(transferApi.export).toHaveBeenLastCalledWith(expect.objectContaining({ summaries: false })));
+  });
+});
+
+describe('Import', () => {
+  const parsed = {
+    days: [
+      { date: '2026-06-01', content: 'Up the mountain\n', tags: ['travel'], summary: null, words: 3 },
+      { date: '2026-06-02', content: 'Rest day\n', tags: [], summary: null, words: 2 },
+    ],
+    warnings: [], undated: null,
+  };
+  const result = (over: object = {}) => ({ created: 2, appended: 0, replaced: 0, skipped: 0, unchanged: 0, warnings: [], dryRun: true, days: [], ...over });
+  const sentJson = async (call: number) => JSON.parse(await (vi.mocked(transferApi.import).mock.calls[call][0] as File).text());
+
+  it('reads a file, lets each day be fixed, then imports exactly what was reviewed', async () => {
+    const user = userEvent.setup();
+    vi.mocked(transferApi.parse).mockResolvedValue(parsed);
+    vi.mocked(transferApi.import).mockResolvedValueOnce(result()).mockResolvedValueOnce(result({ dryRun: false }));
+    renderApp(<Import />);
+    const file = new File(['# 2026-06-01'], 'journal.docx');
     await user.upload(screen.getByLabelText('File'), file);
+    await user.click(screen.getByRole('button', { name: 'Read the file' }));
+    expect(transferApi.parse).toHaveBeenCalledWith(file, undefined);
+    expect(await screen.findByText('Review before importing')).toBeInTheDocument();
+    expect(screen.getByText('Up the mountain')).toBeInTheDocument();
+    expect(transferApi.import).not.toHaveBeenCalled();
+
+    const second = screen.getByRole('listitem', { name: /June 2, 2026/ });
+    const date = within(second).getByLabelText('Date');
+    await user.clear(date);
+    await user.type(date, '2026-06-03');
+    await user.click(within(second).getByRole('button', { name: 'Edit text' }));
+    const text = within(second).getByLabelText('Text');
+    await user.clear(text);
+    await user.type(text, 'Rested well');
+    await user.click(within(second).getByRole('button', { name: 'Done editing' }));
+    const tags = within(second).getByLabelText('Tags');
+    await user.type(tags, 'home, Home');
+    await user.tab();
+    expect(tags).toHaveValue('home');
+
+    await user.click(screen.getByRole('button', { name: 'Import 2 days' }));
+    await waitFor(() => expect(transferApi.import).toHaveBeenCalledTimes(2));
+    expect(vi.mocked(transferApi.import).mock.calls[0].slice(1)).toEqual(['append', true]);
+    expect(vi.mocked(transferApi.import).mock.calls[1].slice(1)).toEqual(['append', false]);
+    const body = await sentJson(1);
+    expect(body.format).toBe('journal-export');
+    expect(body.entries).toEqual([
+      { date: '2026-06-01', content: 'Up the mountain\n', tags: ['travel'], summary: null },
+      { date: '2026-06-03', content: 'Rested well', tags: ['home'], summary: null },
+    ]);
+    expect(await screen.findByText('Import finished')).toBeInTheDocument();
+  });
+
+  it('leaves out unticked days and asks before replacing', async () => {
+    const user = userEvent.setup();
+    vi.mocked(transferApi.parse).mockResolvedValue(parsed);
+    vi.mocked(transferApi.import).mockResolvedValueOnce(result({ created: 0, replaced: 1 })).mockResolvedValueOnce(result({ dryRun: false }));
+    renderApp(<Import />);
+    await user.upload(screen.getByLabelText('File'), new File(['x'], 'j.md'));
+    await user.click(screen.getByRole('button', { name: 'Read the file' }));
+    await screen.findByText('Review before importing');
+    await user.click(within(screen.getByRole('listitem', { name: /June 2, 2026/ })).getByLabelText('Include'));
     await user.selectOptions(screen.getByLabelText(/already has writing/), 'replace');
-    await user.click(screen.getByRole('button', { name: 'Preview' }));
-    expect(transferApi.import).toHaveBeenCalledWith(file, 'replace', true, undefined);
-    expect(await screen.findByText('Up the mountain')).toBeInTheDocument();
-    expect(screen.getByText(/Nothing has changed yet/)).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Import 3 days' }));
-    // Replacing asks first.
-    await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Replace' }));
-    await waitFor(() => expect(transferApi.import).toHaveBeenLastCalledWith(file, 'replace', false, undefined));
-    expect(await screen.findByText(/Imported: 2 new days/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Import 1 day' }));
+    const dialog = await screen.findByRole('alertdialog');
+    expect(dialog).toHaveTextContent('Replace what\'s written on 1 day?');
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(transferApi.import).toHaveBeenCalledTimes(1);
+    expect((await sentJson(0)).entries.map((e: { date: string }) => e.date)).toEqual(['2026-06-01']);
+    expect(screen.getByText('Review before importing')).toBeInTheDocument();
+  });
+
+  it('keeps text without a date out until it is given a day', async () => {
+    const user = userEvent.setup();
+    vi.mocked(transferApi.parse).mockResolvedValue({ ...parsed, undated: 'A preface\n' });
+    renderApp(<Import />);
+    await user.upload(screen.getByLabelText('File'), new File(['x'], 'j.md'));
+    await user.click(screen.getByRole('button', { name: 'Read the file' }));
+    const row = await screen.findByRole('listitem', { name: 'Text without a date' });
+    expect(within(row).getByLabelText('Include')).not.toBeChecked();
+    await user.click(within(row).getByLabelText('Include'));
+    expect(within(row).getByRole('alert')).toHaveTextContent('Choose the day');
+    expect(screen.getByRole('button', { name: 'Import 3 days' })).toBeDisabled();
+    await user.type(within(row).getByLabelText('Date'), '2026-05-31');
+    expect(screen.getByRole('button', { name: 'Import 3 days' })).toBeEnabled();
   });
 
   it('shows why a file was refused', async () => {
     const user = userEvent.setup();
-    vi.mocked(transferApi.import).mockRejectedValue(httpError(400, { message: 'No dates were found. Choose a day for text without a date.' }));
-    renderApp(<TransferSection />);
+    vi.mocked(transferApi.parse).mockRejectedValue(httpError(400, { message: 'No dates were found. Choose a day for text without a date.' }));
+    renderApp(<Import />);
     await user.upload(screen.getByLabelText('File'), new File(['hi'], 'notes.txt', { type: 'text/plain' }));
-    await user.click(screen.getByRole('button', { name: 'Preview' }));
+    await user.click(screen.getByRole('button', { name: 'Read the file' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('No dates were found');
+  });
+
+  it('offers the AI only to people who turned it on', () => {
+    renderApp(<Import />, { auth: fakeAuth({}, { aiServerConfigured: true, aiEnabled: false }) });
+    expect(screen.getByLabelText(/Let the AI find the days/)).toBeDisabled();
+    expect(screen.getByText(/Turn on AI in Settings/)).toBeInTheDocument();
+  });
+
+  it('asks before sending to the AI, shows progress, then reviews what it found', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      vi.mocked(transferApi.aiStart).mockResolvedValue({ id: 'job1' });
+      vi.mocked(transferApi.aiStatus)
+        .mockResolvedValueOnce({ status: 'running', done: 1, total: 3 })
+        .mockResolvedValueOnce({ status: 'done', ...parsed, warnings: ['Check June 2.'] });
+      renderApp(<Import />, { auth: fakeAuth({}, { aiServerConfigured: true, aiEnabled: true }) });
+      const file = new File(['Monday the 1st...'], 'diary.docx');
+      await user.upload(screen.getByLabelText('File'), file);
+      await user.click(screen.getByLabelText(/Let the AI find the days/));
+      await user.type(screen.getByLabelText(/Year/), '2026');
+      await user.click(screen.getByRole('button', { name: 'Read the file' }));
+      const dialog = await screen.findByRole('alertdialog');
+      expect(dialog).toHaveTextContent('diary.docx');
+      expect(transferApi.aiStart).not.toHaveBeenCalled();
+      await user.click(within(dialog).getByRole('button', { name: 'Use AI' }));
+      await waitFor(() => expect(transferApi.aiStart).toHaveBeenCalledWith(file, 2026));
+      await vi.advanceTimersByTimeAsync(1600);
+      expect(await screen.findByText(/Part 2 of 3/)).toBeInTheDocument();
+      await vi.advanceTimersByTimeAsync(1600);
+      expect(await screen.findByText('Review before importing')).toBeInTheDocument();
+      expect(screen.getByText('Check June 2.')).toBeInTheDocument();
+      expect(transferApi.aiStatus).toHaveBeenCalledWith('job1');
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('downloads templates', async () => {
+    const user = userEvent.setup();
+    vi.mocked(transferApi.template).mockResolvedValue({ blob: new Blob(['x']), fileName: 'journal-import-template.docx' });
+    renderApp(<Import />);
+    await user.click(screen.getByRole('button', { name: 'Word template' }));
+    expect(transferApi.template).toHaveBeenCalledWith('docx');
   });
 });
 

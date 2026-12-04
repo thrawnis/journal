@@ -61,8 +61,11 @@ flexibility, ease of use.**
 - A test email can be sent from Settings, and sending problems are shown there.
 
 ## Portability
-- Each user can export their own journal as Word, Markdown, plain text, a zip of Markdown files, or JSON, with an optional date range.
-- They can import those formats, with a preview and a choice for days that already exist: merge, skip or replace.
+- Each user can export their own journal as Word, Markdown, plain text, a zip of Markdown files, or JSON, with an optional date range. Tags and AI summaries are included by default; either can be left out.
+- They can import those formats, with a choice for days that already exist: merge, skip or replace.
+- Downloadable templates (Word, Markdown, JSON) show the structure imports read.
+- Import has a review screen: every day found is shown before anything is saved, and its date, text and tags can be edited, or the day left out. Text before the first date is shown too, left out until it's given a day. A check against the journal shows what each day would do.
+- For loosely structured documents, a person who turned AI on can let the AI find the days. The AI is only asked where each day starts and its date (they confirm before the text is sent); the text itself is cut from the original document, so the AI can't change it. The result is kept in server memory only, for that person, until collected or 30 minutes pass.
 
 ## Devices
 - Excellent on phones, tablets and computers:

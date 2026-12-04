@@ -1,0 +1,47 @@
+namespace Journal.Services.Formats;
+
+/// <summary>
+/// Downloadable examples of the structure the importer reads. They're made by
+/// the exporter itself, so a template always imports back; the example days
+/// explain the format in their own text.
+/// </summary>
+public static class ImportTemplate
+{
+    public static IReadOnlyList<ExportEntry> Entries()
+    {
+        var at = new DateTime(2026, 1, 1, 12, 0, 0, DateTimeKind.Utc);
+        return
+        [
+            new(new DateOnly(2026, 1, 1),
+                "This is an example day. Replace these example days with your own, or delete them.\n\n" +
+                "**How it works:** each day starts with a heading that is just its date, like the one above. " +
+                "Everything under it, up to the next date heading, is that day's entry.\n\n" +
+                "Dates can be written like *Thursday, January 1, 2026*, *January 1, 2026*, *1 January 2026* or *2026-01-01*.\n",
+                ["example"], null, at, at),
+            new(new DateOnly(2026, 1, 2),
+                "The line just under a date can list the day's tags, like *Tags: example, family* above. It's optional.\n\n" +
+                "Formatting comes across too:\n\n" +
+                "- **bold**, *italic*, <u>underline</u> and ~~strike~~\n- bulleted and numbered lists\n- [x] checklists\n\n" +
+                "> Quotes, and [links](https://example.com).\n",
+                ["example", "family"], null, at, at),
+            new(new DateOnly(2026, 1, 3),
+                "Days can be in any order. If the same date appears twice, both parts are joined into one day.\n\n" +
+                "When you import, you'll see every day first and can fix anything before it's saved.\n",
+                [], null, at, at),
+        ];
+    }
+
+    public static (byte[] bytes, string contentType, string fileName)? Make(string format)
+    {
+        var entries = Entries();
+        var options = new ExportOptions(IncludeTags: true, IncludeSummaries: false);
+        return format.ToLowerInvariant() switch
+        {
+            "md" or "markdown" => (System.Text.Encoding.UTF8.GetBytes(JournalExport.Markdown(entries, options)), "text/markdown; charset=utf-8", "journal-import-template.md"),
+            "docx" or "word" => (JournalExport.Docx(entries, options), "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "journal-import-template.docx"),
+            "txt" => (System.Text.Encoding.UTF8.GetBytes(JournalExport.PlainText(entries, options)), "text/plain; charset=utf-8", "journal-import-template.txt"),
+            "json" => (JournalExport.Json(entries, options), "application/json", "journal-import-template.json"),
+            _ => null,
+        };
+    }
+}

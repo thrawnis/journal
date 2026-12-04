@@ -126,6 +126,12 @@ public class TransferTests(TestApp app)
         Assert.False(day.GetProperty("aiStale").GetBoolean());   // it describes exactly this text
         var data = await app.WithDb(db => Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.SingleAsync(db.EntryAiData, a => a.UserId == u.UserId));
         Assert.StartsWith("v1.", data.SummaryEncrypted);
+
+        // Exports include AI summaries unless asked not to.
+        var exported = await (await u.Client.GetAsync("/api/export?format=json")).Content.ReadAsStringAsync();
+        Assert.Contains("You had a picnic.", exported);
+        var without = await (await u.Client.GetAsync("/api/export?format=json&summaries=false")).Content.ReadAsStringAsync();
+        Assert.DoesNotContain("You had a picnic.", without);
     }
 
     [Fact]

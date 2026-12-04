@@ -218,6 +218,13 @@ public static partial class JournalImport
     [GeneratedRegex(@"^\s*[*_]?\s*Tags:\s*(.+?)\s*[*_]?\s*$", RegexOptions.IgnoreCase)] private static partial Regex TagsLine();
     [GeneratedRegex(@"^\s*(?:>\s*)?[*_]{0,2}\s*(?:AI\s+)?Summary:?\s*[*_]{0,2}:?\s*(.+?)\s*[*_]?\s*$", RegexOptions.IgnoreCase)] private static partial Regex SummaryLine();
 
+    /// <summary>One day from its Markdown lines (with any "Tags:" / "Summary:" lines at the top read as such).</summary>
+    public static ImportedEntry Day(DateOnly date, List<string> lines)
+    {
+        var (tags, summary, content) = SectionMeta(lines);
+        return new ImportedEntry(date, content, tags, summary);
+    }
+
     /// <summary>Reads the labelled "Tags:" / "Summary:" lines at the top of a day, returning the rest as Markdown.</summary>
     private static (List<string> tags, string? summary, string content) SectionMeta(List<string> lines, bool plain = false)
     {
@@ -355,7 +362,7 @@ public static partial class JournalImport
     }
 
     /// <summary>Joins entries for the same day (in file order) and sorts by date.</summary>
-    private static List<ImportedEntry> Merge(List<ImportedEntry> entries)
+    public static List<ImportedEntry> Merge(List<ImportedEntry> entries)
     {
         if (entries.Count > MaxEntries) throw new ImportFormatException($"That import has more than {MaxEntries:N0} days.");
         return entries.GroupBy(e => e.Date).OrderBy(g => g.Key).Select(g =>

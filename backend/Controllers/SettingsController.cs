@@ -19,7 +19,7 @@ public record DeleteAccountRequest(string? ReauthToken, string? ConfirmUserName)
 [ApiController]
 [Authorize]
 [Route("api")]
-public class SettingsController(AppDbContext db, UserManager<ApplicationUser> users, AuthSessions sessions, IAiClient ai, AuditService audit) : ApiControllerBase
+public class SettingsController(AppDbContext db, UserManager<ApplicationUser> users, AuthSessions sessions, IAiClient ai, AuditService audit, AiImportJobs aiImports) : ApiControllerBase
 {
     private async Task<SettingsDto> DtoAsync(ApplicationUser u) => new(
         u.UserName!, await sessions.RoleOf(u), u.Theme, u.FontSize, u.WeekStartsOn, u.TimeZoneId,
@@ -40,6 +40,7 @@ public class SettingsController(AppDbContext db, UserManager<ApplicationUser> us
         {
             u.AiEnabled = r.AiEnabled.Value;
             await audit.LogAsync(u.Id, u.AiEnabled ? "AI_ON" : "AI_OFF");
+            if (!u.AiEnabled) aiImports.RemoveAllFor(u.Id);   // stop anything still being read
         }
         if (r.AiAutoSummary is not null) u.AiAutoSummary = r.AiAutoSummary.Value;
         if (r.AiAutoTags is not null) u.AiAutoTags = r.AiAutoTags.Value;
@@ -61,6 +62,7 @@ public class SettingsController(AppDbContext db, UserManager<ApplicationUser> us
         if (!string.Equals(r.ConfirmUserName?.Trim(), u.UserName, StringComparison.Ordinal))
             return Problem400("Type your username exactly to confirm.");
         if (!await sessions.ConsumeReauthAsync(u.Id, r.ReauthToken)) return Unauthorized(new { message = "Please confirm it's you first." });
+        aiImports.RemoveAllFor(u.Id);
         await db.AuditEvents.Where(a => a.UserId == u.Id).ExecuteDeleteAsync();
         var result = await users.DeleteAsync(u);   // entries, revisions, tags, passkeys and sessions cascade
         if (!result.Succeeded) return StatusCode(500, new { message = "The account couldn't be deleted." });

@@ -1,6 +1,7 @@
 using Journal.Data;
 using Journal.Models;
 using Journal.Services;
+using Journal.Services.Ai;
 using Journal.Services.Formats;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -13,12 +14,111 @@ namespace Journal.Controllers;
 [ApiController]
 [Authorize]
 [Route("api")]
-public class TransferController(AppDbContext db, EntryService entries, TagService tags, ImportService importer, BusyTracker busy, AuditService audit) : ApiControllerBase
+public class TransferController(AppDbContext db, EntryService entries, TagService tags, ImportService importer, BusyTracker busy, AuditService audit,
+    IAiClient ai, AiImportJobs aiJobs) : ApiControllerBase
 {
+    /// <summary>A day as the import review screen shows it (and sends back, edited, as a JSON import).</summary>
+    public record ParsedDay(string Date, string Content, List<string> Tags, string? Summary, int Words);
+    private static List<ParsedDay> Days(IEnumerable<ImportedEntry> entries) => entries
+        .Select(e => new ParsedDay(e.Date.ToString("yyyy-MM-dd"), EntryService.Normalize(e.Markdown), e.Tags, e.Summary, MarkdownText.WordCount(e.Markdown)))
+        .ToList();
+
+    /// <summary>An example file in the structure the importer reads.</summary>
+    [HttpGet("import/template")]
+    public IActionResult Template([FromQuery] string format = "md") =>
+        ImportTemplate.Make(format) is { } t ? File(t.bytes, t.contentType, t.fileName) : Problem400("Choose md, docx, txt or json.");
+
+    private static async Task<MemoryStream> BufferAsync(IFormFile file)
+    {
+        var buffer = new MemoryStream();
+        await using var stream = file.OpenReadStream();
+        await stream.CopyToAsync(buffer);
+        buffer.Position = 0;
+        return buffer;
+    }
+
+    /// <summary>Reads a file into days for the review screen. Changes nothing.</summary>
+    [HttpPost("import/parse")]
+    [RequestSizeLimit(60_000_000)]
+    [RequestFormLimits(MultipartBodyLengthLimit = 60_000_000)]
+    public async Task<IActionResult> Parse([FromForm] IFormFile file, [FromForm] string? defaultDate = null)
+    {
+        if (file is null || file.Length == 0) return Problem400("Choose a file to import.");
+        DateOnly? fallback = null;
+        if (!string.IsNullOrEmpty(defaultDate)) { if (!EntriesController.TryDate(defaultDate, out var d)) return Problem400("Dates look like 2026-12-02."); fallback = d; }
+        using var _ = busy.Import();
+        try
+        {
+            using var buffer = await BufferAsync(file);
+            var parsed = JournalImport.Parse(file.FileName, buffer, fallback);
+            return Ok(new { days = Days(parsed.Entries), warnings = parsed.Warnings, undated = (string?)null });
+        }
+        catch (ImportFormatException ex) { return Problem400(ex.Message); }
+    }
+
+    /// <summary>
+    /// Starts the AI reading a loosely structured document (Word, Markdown or text) to find its days.
+    /// Only for people who turned AI on; the document's text goes to the server's AI service.
+    /// </summary>
+    [HttpPost("import/ai")]
+    [EnableRateLimiting("ai")]
+    [RequestSizeLimit(30_000_000)]
+    [RequestFormLimits(MultipartBodyLengthLimit = 30_000_000)]
+    public async Task<IActionResult> AiStart([FromForm] IFormFile file, [FromForm] int? year = null)
+    {
+        if (!ai.IsConfigured) return StatusCode(503, new { message = "AI isn't set up on this server." });
+        if (!await db.Users.AnyAsync(u => u.Id == UserId && u.AiEnabled))
+            return StatusCode(403, new { message = "AI is turned off for your account. Turn it on in Settings → AI to use it for imports." });
+        if (file is null || file.Length == 0) return Problem400("Choose a file to import.");
+        if (year is not null && (year < 1800 || year > 2299)) return Problem400("That year doesn't look right.");
+        string text;
+        try
+        {
+            using var buffer = await BufferAsync(file);
+            text = Path.GetExtension(file.FileName).ToLowerInvariant() switch
+            {
+                ".docx" => DocxReader.ToMarkdown(buffer),
+                ".md" or ".markdown" or ".txt" or ".text" => await new StreamReader(buffer, System.Text.Encoding.UTF8, true).ReadToEndAsync(),
+                _ => throw new ImportFormatException("The AI can read Word (.docx), Markdown (.md) and text (.txt) files. Zip and JSON files are already structured: import them directly."),
+            };
+        }
+        catch (ImportFormatException ex) { return Problem400(ex.Message); }
+        catch (Exception ex) when (ex is InvalidDataException or System.IO.FileFormatException or DocumentFormat.OpenXml.Packaging.OpenXmlPackageException or System.Xml.XmlException)
+        {
+            return Problem400("That file couldn't be read as a Word document.");
+        }
+        if (text.Length > AiImportStructurer.MaxChars)
+            return Problem400($"That document is too long for the AI to sort out in one go (over {AiImportStructurer.MaxChars:N0} characters). Split it into smaller files.");
+        if (text.Trim().Length == 0) return Problem400("That document has no text in it.");
+        var job = aiJobs.Start(UserId, text, year);
+        await audit.LogAsync(UserId, "AI_IMPORT", Path.GetExtension(file.FileName));
+        return Ok(new { id = job.Id });
+    }
+
+    /// <summary>How the AI reading is going; once finished, returns the days (once) and forgets them.</summary>
+    [HttpGet("import/ai/{id:guid}")]
+    public IActionResult AiStatus(Guid id)
+    {
+        var job = aiJobs.Get(UserId, id);
+        if (job is null) return NotFound(new { message = "That AI import isn't running any more. Please start again." });
+        if (!job.Finished) return Ok(new { status = "running", done = job.Done, total = job.Total });
+        aiJobs.Remove(job);
+        if (job.Error is not null) return Ok(new { status = "failed", error = job.Error });
+        var r = job.Result!;
+        return Ok(new { status = "done", days = Days(r.Entries), warnings = r.Warnings, undated = r.Undated });
+    }
+
+    [HttpDelete("import/ai/{id:guid}")]
+    public IActionResult AiCancel(Guid id)
+    {
+        if (aiJobs.Get(UserId, id) is { } job) aiJobs.Remove(job);
+        return NoContent();
+    }
+
     [HttpGet("export")]
     [EnableRateLimiting("export")]
     public async Task<IActionResult> Export([FromQuery] string format = "md", [FromQuery] string? from = null, [FromQuery] string? to = null,
-        [FromQuery(Name = "tags")] bool includeTags = true, [FromQuery] bool summaries = false)
+        [FromQuery(Name = "tags")] bool includeTags = true, [FromQuery] bool summaries = true)
     {
         format = format.ToLowerInvariant() switch { "markdown" => "md", "word" => "docx", var f => f };
         if (format is not ("md" or "txt" or "docx" or "zip" or "json")) return Problem400("Choose md, txt, docx, zip or json.");

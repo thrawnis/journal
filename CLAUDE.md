@@ -113,7 +113,10 @@ Envelope AES-256-GCM (`Auth/EncryptionService.cs`):
 - `Services/Formats`:
   - export: Markdown, txt, docx, a zip of per-day .md files with front matter, and JSON;
   - import: all of these, finding days from date headings, front matter or file names.
-- Each export format must import back losslessly; round-trip tests cover this.
+- Each export format must import back losslessly; round-trip tests cover this. `ImportTemplate` makes the downloadable templates with `JournalExport`, so they import back too.
+- Exports include tags and AI summaries by default (`tags`/`summaries` query flags turn them off).
+- The `/import` page reads a file into days (`POST /api/import/parse`, changes nothing), shows them for review and editing (`utils/importReview.ts`, memory only), then sends the reviewed days as a journal-export JSON file through the normal `POST /api/import` (dry run, then apply).
+- AI import: `AiImportStructurer` sends the document as numbered lines (in parts) and asks only where each day starts and its date; the days' text is sliced from the original lines, so the AI can't alter it. `AiImportJobs` runs it in the background, in memory, per user, one at a time (result handed over once, dropped after 30 min, cleared when AI is turned off or the account deleted). Requires `AiEnabled`.
 
 ### Backups
 - `backup/backup.sh`: a pg_dump encrypted with GnuPG AES-256 (`BACKUP_PASSPHRASE`), taken daily at 02:00 `BACKUP_TZ`.

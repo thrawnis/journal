@@ -16,6 +16,10 @@ export const WHATS_NEW: WhatsNewEntry[] = [
   {
     date: '2026-12-04',
     items: [
+      'Importing now has a review screen: you see every day found in your file and can fix its date, text or tags, or leave it out, before anything is added to your journal.',
+      'Download a Word, Markdown or JSON template that shows how to lay out a file for importing.',
+      'If you\'ve turned on AI, it can find the days in a loosely structured document, like a Word diary where dates are written in different ways. It only marks where each day starts; your words are kept exactly as written.',
+      'Exports now include AI summaries unless you untick them.',
       'Passkeys now work when the journal is reached through Nginx Proxy Manager, a Cloudflare Tunnel or both, at every address the server\'s owner lists. If passkeys can\'t work at the address you\'re using, the sign-in page and Settings now say why instead of failing.',
     ],
   },

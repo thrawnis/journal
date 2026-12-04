@@ -1,6 +1,6 @@
 import api from './client';
 import type {
-  ActivityItem, AiStatus, AskResponse, AskTurn, Entry, FeedPage, ImportResult, ReminderStatus, Revision, SearchResponse, Settings, TagSummary,
+  ActivityItem, AiImportStatus, AiStatus, AskResponse, AskTurn, Entry, FeedPage, ImportResult, ParsedImport, ReminderStatus, Revision, SearchResponse, Settings, TagSummary,
 } from './types';
 
 export type SaveResponse = { status: 'saved' | 'unchanged'; entry: Entry | null };
@@ -74,6 +74,27 @@ export const transferApi = {
     if (defaultDate) form.append('defaultDate', defaultDate);
     return api.post<ImportResult>('/import', form).then(r => r.data);
   },
+  /** An example file in the structure imports read. */
+  template: async (format: 'md' | 'docx' | 'json') => {
+    const r = await api.get<Blob>('/import/template', { params: { format }, responseType: 'blob' });
+    return { blob: r.data, fileName: `journal-import-template.${format}` };
+  },
+  /** Reads a file into days for review. Changes nothing. */
+  parse: (file: File, defaultDate?: string) => {
+    const form = new FormData();
+    form.append('file', file);
+    if (defaultDate) form.append('defaultDate', defaultDate);
+    return api.post<ParsedImport>('/import/parse', form).then(r => r.data);
+  },
+  /** Starts the AI finding the days in a loosely structured document. */
+  aiStart: (file: File, year?: number) => {
+    const form = new FormData();
+    form.append('file', file);
+    if (year) form.append('year', String(year));
+    return api.post<{ id: string }>('/import/ai', form).then(r => r.data);
+  },
+  aiStatus: (id: string) => api.get<AiImportStatus>(`/import/ai/${id}`).then(r => r.data),
+  aiCancel: (id: string) => api.delete(`/import/ai/${id}`).then(() => undefined),
 };
 
 export const remindersApi = {

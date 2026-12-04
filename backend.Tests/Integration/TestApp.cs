@@ -138,6 +138,13 @@ public class FakeAi : IAiClient
         var user = messages[^1].Content;
         if (system.Contains("search plan"))
             return Task.FromResult(user.Contains("beach") ? "{\"from\":null,\"to\":null,\"keywords\":[\"beach\",\"ocean\"]}" : "{\"keywords\":[]}");
+        if (system.Contains("find where each day's entry begins"))
+        {
+            // "12| Day 2026-03-01" is a heading line; "15| On 2026-03-02 we…" starts a day mid-sentence.
+            var days = System.Text.RegularExpressions.Regex.Matches(user, @"^(\d+)\| (Day|On) (\d{4}-\d{2}-\d{2})", System.Text.RegularExpressions.RegexOptions.Multiline)
+                .Select(m => $"{{\"line\":{m.Groups[1].Value},\"date\":\"{m.Groups[3].Value}\",\"heading\":{(m.Groups[2].Value == "Day" ? "true" : "false")}}}");
+            return Task.FromResult("{\"days\":[" + string.Join(",", days) + "]}");
+        }
         if (system.Contains("organise their private journal") && FailSummaries is not null)
             throw new AiUnavailableException(FailSummaries);
         if (system.Contains("organise their private journal"))
