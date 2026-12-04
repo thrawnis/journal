@@ -214,6 +214,20 @@ public class EntriesController(AppDbContext db, EntryService entries, TagService
         return Ok(dates.Select(x => new { date = x.EntryDate.ToString("yyyy-MM-dd"), words = x.WordCount }));
     }
 
+    /// <summary>
+    /// How many month and year entries each month and year has, for the calendar's markers.
+    /// Dates and counts only: no titles or text, so nothing needs decrypting.
+    /// </summary>
+    [HttpGet("period-dates")]
+    public async Task<IActionResult> PeriodDates()
+    {
+        var rows = await db.Entries.AsNoTracking().Where(e => e.UserId == UserId && e.Precision != DatePrecision.Day)
+            .GroupBy(e => new { e.EntryDate, e.Precision }).Select(g => new { g.Key.EntryDate, g.Key.Precision, Count = g.Count() })
+            .ToListAsync();
+        return Ok(rows.OrderBy(r => r.EntryDate).ThenBy(r => r.Precision)
+            .Select(r => new { period = new Period(r.EntryDate, r.Precision).Key, precision = r.Precision.ToString().ToLowerInvariant(), count = r.Count }));
+    }
+
     [HttpGet("on-this-day")]
     public async Task<IActionResult> OnThisDay([FromQuery] string date)
     {

@@ -170,7 +170,7 @@ export default function DayCard({ date, entry, today, onEntryChange, startEditin
 
   const status = editing ? stateText[saveState] : '';
   return (
-    <article className={`card ${styles.card} ${highlightToday && isToday ? styles.today : ''}`} aria-label={name} data-date={date}>
+    <article className={`card ${styles.card} ${highlightToday && isToday ? styles.today : ''}`} aria-label={name} data-date={date} data-precision={entry?.precision ?? 'day'} data-key={key}>
       <header className={styles.head}>
         <div className={styles.titles}>
           {rel && <span className={styles.rel}>{rel}</span>}

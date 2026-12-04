@@ -19,6 +19,9 @@ Entries are stored as Markdown, so they stay portable.
   part of a date, or a range of dates, for review. Templates show the structure imports read, every day can be
   reviewed and edited before it's saved, and (with AI on) the AI can find the
   days in a loosely structured document without changing its text.
+- **A calendar beside the journal** on large screens follows along as you
+  scroll, highlighting the days on screen and marking the days, months and
+  years you wrote about.
 - **Search** by words, "exact phrases", `-excluded` words, `*`/`?` wildcards,
   `#tags`, and date ranges. Or jump to any day from the calendar.
 - **Optional AI** through any OpenAI-compatible server: a summary of each entry,

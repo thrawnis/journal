@@ -46,6 +46,7 @@ flexibility, ease of use.**
   - They sit in the feed at the start of their month or year (below its days), and have their own page listing them all by year.
   - They can be moved to another month or year and retitled, and are edited, tagged, versioned, searched, asked about, exported and imported like days.
   - They don't count towards streaks, the calendar or "On this day", and don't affect reminders. Date-range filters include those whose month or year overlaps the range.
+- On large screens, a calendar floats beside the feed and follows the scroll: it shows the month (or, for a year entry, the year) at the top of the screen and highlights the days on screen. Written days are marked, as are months and years that have their own entries; a year view shows which months have writing. Choosing a day scrolls to it (or opens it if it isn't loaded).
 - Extras: "On this day", streaks and word counts.
 
 ## Search

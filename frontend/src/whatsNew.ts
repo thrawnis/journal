@@ -16,6 +16,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
   {
     date: '2026-12-04',
     items: [
+      'On a large screen, a calendar now sits beside your journal and follows along as you scroll, highlighting the days you\'re looking at. A dot marks each day you wrote, and a small diamond marks months and years that have their own entries. Click a day to jump to it, or the month\'s name to see the whole year.',
       'Importing now has a review screen: you see every day found in your file and can fix its date, text or tags, or leave it out, before anything is added to your journal.',
       'Download a Word, Markdown or JSON template that shows how to lay out a file for importing.',
       'If you\'ve turned on AI, it can find the days in a loosely structured document, like a Word diary where dates are written in different ways. It only marks where each day starts; your words are kept exactly as written.',

@@ -7,6 +7,7 @@ import { passwordProblem, USERNAME } from '../utils/passwords';
 import { askStore, clearAskHistory, historyFor } from '../utils/askStore';
 import type { Entry } from '../api/types';
 import { entryKey, entryName, periodKey, periodLabel, periodStart } from '../utils/period';
+import { daysPerMonth, stepView, viewFor, visibleCards, withDay } from '../utils/feedCalendar';
 
 const e = (date: string, content = 'x'): Entry => ({
   id: date, date, content, version: 1, wordCount: 1, createdAt: '', updatedAt: '', tags: [], summary: null, aiStale: false, aiProcessedAt: null, aiError: null, precision: 'day', period: '2026-12-02', title: null,
@@ -153,3 +154,29 @@ describe('periods', () => {
   });
 });
 
+describe('feed calendar', () => {
+  const card = (key: string, top: number, bottom: number) => ({ key, date: key, precision: 'day' as const, top, bottom });
+  it('finds the cards on screen, ignoring slivers', () => {
+    const cards = [card('a', -500, 70), card('b', 70, 400), card('c', 400, 790), card('d', 790, 1200), card('e', 1200, 1500)];
+    // a shows 14px under the 56px bar, d shows 10px above the bottom: neither counts.
+    expect(visibleCards(cards, 56, 800).map(c => c.key)).toEqual(['b', 'c']);
+    expect(visibleCards([card('x', -100, 900)], 56, 800).map(c => c.key)).toEqual(['x']);
+    expect(visibleCards([card('tiny', 100, 110)], 56, 800).map(c => c.key)).toEqual(['tiny']);
+  });
+  it('picks the view for a card and steps through months and years', () => {
+    expect(viewFor({ date: '2019-06-10', precision: 'day' }, '2026-12-04')).toEqual({ mode: 'month', y: 2019, m: 6 });
+    expect(viewFor({ date: '2019-01-01', precision: 'year' }, '2026-12-04')).toEqual({ mode: 'year', y: 2019 });
+    expect(viewFor(undefined, '2026-12-04')).toEqual({ mode: 'month', y: 2026, m: 12 });
+    expect(stepView({ mode: 'month', y: 2019, m: 12 }, 1)).toEqual({ mode: 'month', y: 2020, m: 1 });
+    expect(stepView({ mode: 'month', y: 2019, m: 1 }, -1)).toEqual({ mode: 'month', y: 2018, m: 12 });
+    expect(stepView({ mode: 'year', y: 2019 }, -1)).toEqual({ mode: 'year', y: 2018 });
+  });
+  it('keeps the marks up to date as days are written or emptied', () => {
+    const days = new Map([['2019-06-10', 5]]);
+    expect(withDay(days, '2019-06-10', 5)).toBe(days);
+    expect(withDay(days, '2019-06-11', null)).toBe(days);
+    expect([...withDay(days, '2019-06-11', 3).keys()]).toEqual(['2019-06-10', '2019-06-11']);
+    expect(withDay(days, '2019-06-10', null).size).toBe(0);
+    expect(daysPerMonth(new Map([['2019-06-10', 1], ['2019-06-11', 1], ['2019-07-01', 1]]))).toEqual(new Map([['2019-06', 2], ['2019-07', 1]]));
+  });
+});

@@ -11,3 +11,12 @@
 .gap { text-align: center; color: var(--muted); font-size: 0.8125rem; margin: -4px 0 12px; }
 .gap::before, .gap::after { content: '·'; margin: 0 8px; }
 .sentinel { min-height: 60px; display: flex; align-items: center; justify-content: center; text-align: center; padding: 8px; }
+/* Large screens: the calendar floats beside the feed. */
+.side { display: none; }
+@media (min-width: 1100px) {
+  .layout {
+    display: grid; grid-template-columns: minmax(0, var(--content-width)) 264px; gap: 24px; justify-content: center; align-items: start;
+  }
+  .layout .feed { margin: 0; max-width: none; }
+  .side { display: block; position: sticky; top: calc(var(--nav-height) + env(safe-area-inset-top) + 16px); }
+}

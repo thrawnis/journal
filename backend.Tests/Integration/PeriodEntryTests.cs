@@ -57,6 +57,26 @@ public class PeriodEntryTests(TestApp app)
     }
 
     [Fact]
+    public async Task PeriodDatesCountMonthAndYearEntriesForTheCalendar()
+    {
+        var u = await app.NewUserAsync();
+        await Create(u, "2019-06", "Moving house", "Boxes.");
+        await Create(u, "2019-06", null, null);
+        await Create(u, "2019", "The whole year", null);
+        await SaveDay(u, "2019-06-10", "A day.");
+        var other = await app.NewUserAsync();
+        await Create(other, "2019-06", "Someone else's", null);
+        await Create(other, "2020-02", null, null);
+
+        var marks = await Json(await u.Client.GetAsync("/api/entries/period-dates"));
+        Assert.Equal(
+            [("2019", "year", 1), ("2019-06", "month", 2)],
+            marks.EnumerateArray().Select(m => (m.GetProperty("period").GetString(), m.GetProperty("precision").GetString(), m.GetProperty("count").GetInt32())));
+        // Dates and counts only: no titles.
+        Assert.DoesNotContain("Moving", marks.GetRawText());
+    }
+
+    [Fact]
     public async Task TitlesAreEncryptedAndEntriesCanBeMovedTaggedAndDeleted()
     {
         var u = await app.NewUserAsync();

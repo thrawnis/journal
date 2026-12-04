@@ -23,6 +23,8 @@ export const entriesApi = {
   periods: () => api.get<Entry[]>('/entries/periods').then(r => r.data),
   /** Moves a month or year entry to another month or year, and sets its title. */
   setPeriod: (id: string, period: string, title: string) => api.put<Entry>(`/entries/${id}/period`, { period, title }).then(r => r.data),
+  /** How many month and year entries each month and year has ("2019-06" / "2019"), for the calendar. */
+  periodDates: () => api.get<{ period: string; precision: 'month' | 'year'; count: number }[]>('/entries/period-dates').then(r => r.data),
   dates: () => api.get<{ date: string; words: number }[]>('/entries/dates').then(r => r.data),
   onThisDay: (date: string) => api.get<Entry[]>('/entries/on-this-day', { params: { date } }).then(r => r.data),
   stats: (today: string) => api.get<{ entries: number; words: number; streak: number; first: string | null }>('/entries/stats', { params: { today } }).then(r => r.data),
