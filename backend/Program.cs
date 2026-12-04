@@ -193,9 +193,10 @@ app.Use(async (ctx, next) =>
     if (ctx.Request.Path.StartsWithSegments("/api")) h.CacheControl = "no-store";
     await next();
 });
-app.UseRateLimiter();
 app.UseSession();
 app.UseAuthentication();
+// After authentication, so per-user limits see who the user is (before it, they fell back to the IP address).
+app.UseRateLimiter();
 app.UseAuthorization();
 app.MapControllers();
 app.Run();

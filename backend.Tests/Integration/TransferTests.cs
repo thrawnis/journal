@@ -106,6 +106,18 @@ public class TransferTests(TestApp app)
     }
 
     [Fact]
+    public async Task ExportLimitIsPerPerson()
+    {
+        var a = await app.NewUserAsync();
+        var b = await app.NewUserAsync();
+        HttpStatusCode last = HttpStatusCode.OK;
+        for (var i = 0; i < 11 && last != HttpStatusCode.TooManyRequests; i++)
+            last = (await a.Client.GetAsync("/api/export?format=txt")).StatusCode;
+        Assert.Equal(HttpStatusCode.TooManyRequests, last);
+        Assert.Equal(HttpStatusCode.OK, (await b.Client.GetAsync("/api/export?format=txt")).StatusCode);   // same address, different person
+    }
+
+    [Fact]
     public async Task ExportRefusesUnknownFormatsWithoutLoggingAnExport()
     {
         var u = await app.NewUserAsync();
