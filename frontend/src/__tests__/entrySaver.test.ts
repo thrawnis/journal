@@ -4,7 +4,7 @@ import type { Entry } from '../api/types';
 
 const entry = (content: string, version: number): Entry => ({
   id: 'e', date: '2026-12-02', content, version, wordCount: 1, createdAt: '', updatedAt: '', tags: [],
-  summary: null, aiStale: false, aiProcessedAt: null, aiError: null,
+  summary: null, aiStale: false, aiProcessedAt: null, aiError: null, precision: 'day', period: '2026-12-02', title: null,
 });
 
 /** A fake server that remembers versions like the real one. */

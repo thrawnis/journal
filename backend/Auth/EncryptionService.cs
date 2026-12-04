@@ -153,6 +153,7 @@ public sealed class UserKey
 public static class Purpose
 {
     public const string EntryContent = "entry.content";
+    public const string EntryTitle = "entry.title";
     public const string RevisionContent = "entry.revision";
     public const string Summary = "entry.summary";
     public const string Embedding = "entry.embedding";

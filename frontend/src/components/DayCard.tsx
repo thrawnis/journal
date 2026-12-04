@@ -14,14 +14,19 @@ import type { EditorMode } from './Editor';
 import MarkdownView from './MarkdownView';
 import TagEditor from './TagEditor';
 import RevisionsDialog from './RevisionsDialog';
+import PeriodDialog from './PeriodDialog';
+import { entryName, isPeriodEntry, periodLabel } from '../utils/period';
 import Icon from './Icon';
 import styles from './DayCard.module.css';
 
 interface Props {
+  /** The day; for a month or year entry, its first day. */
   date: string;
+  /** The entry. A month or year entry is always passed in (a day can be null before it's written). */
   entry: Entry | null;
   today: string;
-  onEntryChange: (date: string, entry: Entry | null) => void;
+  /** Called with the entry's key (a day's date, or a month or year entry's id). */
+  onEntryChange: (key: string, entry: Entry | null) => void;
   /** Open in the editor straight away. */
   startEditing?: boolean;
   /** Link the date to the day page (in the feed). */
@@ -47,6 +52,7 @@ export default function DayCard({ date, entry, today, onEntryChange, startEditin
   const [menuOpen, setMenuOpen] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
   const [showSummary, setShowSummary] = useState(false);
+  const [showPeriod, setShowPeriod] = useState(false);
   const [aiBusy, setAiBusy] = useState(false);
   const saverRef = useRef<EntrySaver | null>(null);
   const entryRef = useRef(entry);
@@ -56,8 +62,13 @@ export default function DayCard({ date, entry, today, onEntryChange, startEditin
 
   const content = entry?.content ?? '';
   const empty = !content.trim();
-  const rel = relativeDay(date, today);
-  const isToday = date === today;
+  // A month or year entry is addressed by its id; a day by its date.
+  const isPeriod = isPeriodEntry(entry);
+  const key = isPeriod ? entry!.id : date;
+  const label = isPeriod ? periodLabel(entry!.precision, entry!.date) : longDate(date);
+  const name = isPeriod ? entryName(entry!) : label;
+  const rel = isPeriod ? (entry!.title?.trim() ? `${label} · no exact day` : 'No exact day') : relativeDay(date, today);
+  const isToday = !isPeriod && date === today;
   const aiOn = !!settings?.aiEnabled && !!settings?.aiServerConfigured;
 
   // One saver per editing session.
@@ -65,9 +76,9 @@ export default function DayCard({ date, entry, today, onEntryChange, startEditin
     if (!editing) return;
     const current = entryRef.current;
     const saver = new EntrySaver({
-      save: (text, base) => saveEntry(date, text, base),
+      save: (text, base) => saveEntry(key, text, base),
       onState: (s, d) => { setSaveState(s); setSaveDetail(d); },
-      onSaved: e => { if (e) changeRef.current(date, e); },
+      onSaved: e => { if (e) changeRef.current(key, e); },
       onConflict: cur => setConflict({ current: cur }),
     }, { version: current?.version ?? 0, content: current?.content ?? '' });
     saverRef.current = saver;
@@ -76,7 +87,7 @@ export default function DayCard({ date, entry, today, onEntryChange, startEditin
       void saver.flush().finally(() => { saver.dispose(); off(); });
       if (saverRef.current === saver) saverRef.current = null;
     };
-  }, [editing, editorKey, date]);
+  }, [editing, editorKey, key]);
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -111,22 +122,23 @@ export default function DayCard({ date, entry, today, onEntryChange, startEditin
     if (keepMine) s.keepMine(cur);
     else {
       s.useTheirs(cur);
-      onEntryChange(date, cur);
+      onEntryChange(key, cur);
       setEditorKey(k => k + 1);
     }
   };
 
   const remove = async () => {
     setMenuOpen(false);
-    if (!(await confirmDialog(`Delete everything written on ${longDate(date)}?\n\nIts earlier versions are deleted too. This can't be undone.`))) return;
+    const question = isPeriod ? `Delete “${name}”?` : `Delete everything written on ${label}?`;
+    if (!(await confirmDialog(`${question}\n\nIts earlier versions are deleted too. This can't be undone.`))) return;
     saverRef.current?.dispose();
     try {
-      await entriesApi.remove(date);
+      await entriesApi.remove(key);
     } catch (err) {
-      if (statusOf(err) !== 404) { await alertDialog(errorMessage(err, "The day couldn't be deleted.")); return; }
+      if (statusOf(err) !== 404) { await alertDialog(errorMessage(err, isPeriod ? "The entry couldn't be deleted." : "The day couldn't be deleted.")); return; }
     }
     setEditing(false);
-    onEntryChange(date, null);
+    onEntryChange(key, null);
   };
 
   const summarize = async () => {
@@ -134,31 +146,31 @@ export default function DayCard({ date, entry, today, onEntryChange, startEditin
     await saverRef.current?.flush();
     setAiBusy(true);
     try {
-      await aiApi.process(date);
-      onEntryChange(date, await entriesApi.get(date));
+      await aiApi.process(key);
+      onEntryChange(key, await entriesApi.get(key));
       setShowSummary(true);
     } catch (err) {
-      await alertDialog(errorMessage(err, "The AI couldn't summarize this day."));
+      await alertDialog(errorMessage(err, isPeriod ? "The AI couldn't summarize this entry." : "The AI couldn't summarize this day."));
     } finally { setAiBusy(false); }
   };
 
-  const onTags = useCallback((e: Entry) => { saverRef.current?.adopt(e); onEntryChange(date, e); }, [date, onEntryChange]);
+  const onTags = useCallback((e: Entry) => { saverRef.current?.adopt(e); onEntryChange(key, e); }, [key, onEntryChange]);
 
   const restored = useCallback((e: Entry) => {
     setShowHistory(false);
-    onEntryChange(date, e);
+    onEntryChange(key, e);
     setEditorKey(k => k + 1);
-  }, [date, onEntryChange]);
+  }, [key, onEntryChange]);
 
   const heading = useMemo(() => (
     <h2 className={styles.date}>
-      {linkDate ? <Link to={`/day/${date}`}>{longDate(date)}</Link> : longDate(date)}
+      {linkDate ? <Link to={isPeriod ? `/entry/${key}` : `/day/${date}`}>{name}</Link> : name}
     </h2>
-  ), [date, linkDate]);
+  ), [date, key, isPeriod, name, linkDate]);
 
   const status = editing ? stateText[saveState] : '';
   return (
-    <article className={`card ${styles.card} ${highlightToday && isToday ? styles.today : ''}`} aria-label={longDate(date)} data-date={date}>
+    <article className={`card ${styles.card} ${highlightToday && isToday ? styles.today : ''}`} aria-label={name} data-date={date}>
       <header className={styles.head}>
         <div className={styles.titles}>
           {rel && <span className={styles.rel}>{rel}</span>}
@@ -174,24 +186,25 @@ export default function DayCard({ date, entry, today, onEntryChange, startEditin
           )}
           {editing
             ? <button type="button" className="btn btn-small btn-primary" onClick={() => void finish()}>Done</button>
-            : <button type="button" className="btn btn-small btn-ghost" onClick={() => setEditing(true)} aria-label={`Write for ${longDate(date)}`}>
+            : <button type="button" className="btn btn-small btn-ghost" onClick={() => setEditing(true)} aria-label={`Write for ${name}`}>
                 <Icon name="edit" size={16} /> {empty ? 'Write' : 'Edit'}
               </button>}
           {entry && (
             <div className={styles.menuWrap} ref={menuRef}>
               <button type="button" className={`btn btn-small btn-ghost ${styles.iconBtn}`} aria-haspopup="menu" aria-expanded={menuOpen}
-                aria-label="More for this day" onClick={() => setMenuOpen(o => !o)}>
+                aria-label={isPeriod ? 'More for this entry' : 'More for this day'} onClick={() => setMenuOpen(o => !o)}>
                 <Icon name="more" size={20} />
               </button>
               {menuOpen && (
                 <div className={styles.menu} role="menu">
+                  {isPeriod && <button role="menuitem" type="button" onClick={() => { setMenuOpen(false); setShowPeriod(true); }}><Icon name="calendar" size={18} /> Date and title</button>}
                   <button role="menuitem" type="button" onClick={() => { setMenuOpen(false); setShowHistory(true); }}><Icon name="history" size={18} /> Earlier versions</button>
                   {aiOn && settings?.aiAutoSummary !== false && (
                     <button role="menuitem" type="button" onClick={() => void summarize()} disabled={empty}>
                       <Icon name="sparkle" size={18} /> {entry.summary ? 'Summarize again' : 'Summarize now'}
                     </button>
                   )}
-                  <button role="menuitem" type="button" className={styles.danger} onClick={() => void remove()}><Icon name="trash" size={18} /> Delete this day</button>
+                  <button role="menuitem" type="button" className={styles.danger} onClick={() => void remove()}><Icon name="trash" size={18} /> {isPeriod ? 'Delete this entry' : 'Delete this day'}</button>
                 </div>
               )}
             </div>
@@ -201,8 +214,8 @@ export default function DayCard({ date, entry, today, onEntryChange, startEditin
 
       {conflict && (
         <div className={`notice notice-warn ${styles.conflict}`} role="alert">
-          <strong>This day was changed on another device.</strong>
-          <p>Choose which text to keep. The other one stays in this day's earlier versions.</p>
+          <strong>{isPeriod ? 'This entry' : 'This day'} was changed on another device.</strong>
+          <p>Choose which text to keep. The other one stays in {isPeriod ? "this entry's" : "this day's"} earlier versions.</p>
           {conflict.current && <details><summary>See the other version</summary><MarkdownView markdown={conflict.current.content} /></details>}
           <div className="row">
             <button type="button" className="btn btn-small btn-primary" onClick={() => resolveConflict(true)}>Keep what I wrote</button>
@@ -219,8 +232,8 @@ export default function DayCard({ date, entry, today, onEntryChange, startEditin
       <div className={styles.body}>
         {editing
           ? <Suspense fallback={<p className="muted"><span className="spinner" /> Opening the editor…</p>}><Editor key={editorKey} initial={content} mode={mode} onModeChange={changeMode} autoFocus
-              label={`Journal entry for ${longDate(date)}`}
-              placeholder={isToday ? 'How was today?' : 'What happened this day?'}
+              label={`Journal entry for ${name}`}
+              placeholder={isToday ? 'How was today?' : isPeriod ? 'What do you remember?' : 'What happened this day?'}
               onChange={md => saverRef.current?.update(md)}
               onBlur={() => void saverRef.current?.flush()} /></Suspense>
           : empty
@@ -232,7 +245,7 @@ export default function DayCard({ date, entry, today, onEntryChange, startEditin
 
       {/* Always shown, so a day can be tagged before (or without) writing in it. */}
       <footer className={styles.foot}>
-        <TagEditor date={date} tags={entry?.tags ?? []} onChange={onTags} />
+        <TagEditor date={key} tags={entry?.tags ?? []} onChange={onTags} />
         {entry?.summary && (
           <div className={styles.summary}>
             <button type="button" className={styles.summaryToggle} aria-expanded={showSummary} onClick={() => setShowSummary(s => !s)}>
@@ -249,7 +262,11 @@ export default function DayCard({ date, entry, today, onEntryChange, startEditin
         )}
       </footer>
 
-      {showHistory && <RevisionsDialog date={date} onClose={() => setShowHistory(false)} onRestored={restored}
+      {showPeriod && entry && (
+        <PeriodDialog entry={entry} defaultYear={Number(entry.date.slice(0, 4))} onClose={() => setShowPeriod(false)}
+          onSaved={e => { setShowPeriod(false); saverRef.current?.adopt(e); onEntryChange(key, e); }} />
+      )}
+      {showHistory && <RevisionsDialog date={key} label={name} onClose={() => setShowHistory(false)} onRestored={restored}
         beforeRestore={async () => { await saverRef.current?.flush(); }} />}
     </article>
   );

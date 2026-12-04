@@ -1,51 +1,96 @@
-import type { ParsedImport } from '../api/types';
+import type { ImportDay, ParsedImport, Precision } from '../api/types';
 import { isValidDate } from './dates';
 import { mergeTagNames } from './tags';
+import { normalizeTitle, periodKey, validPeriod } from './period';
 
-/** One day on the import review screen. Lives in memory only; nothing is stored in the browser. */
+/** One entry on the import review screen. Lives in memory only; nothing is stored in the browser. */
 export interface ReviewDay {
   key: number;
+  /** yyyy-MM-dd; for a month or year entry, the first day of its period ("" when not chosen yet). */
   date: string;
+  precision: Precision;
+  /** Month and year entries only. */
+  title: string;
   content: string;
   /** Comma-separated, as typed. */
   tags: string;
   summary?: string | null;
   include: boolean;
+  /** Why this entry should be checked (only part of a date, or a range, was given), until it's checked. */
+  note: string | null;
 }
 
 let nextKey = 1;
 
-/** The days read from a file, plus a row for any text that had no date (left out until it's given one). */
+/** The entries read from a file, plus a row for any text that had no date (left out until it's given one). */
 export function toReview(parsed: ParsedImport): ReviewDay[] {
   const rows: ReviewDay[] = parsed.days.map(d => ({
-    key: nextKey++, date: d.date, content: d.content, tags: d.tags.join(', '), summary: d.summary, include: true,
+    key: nextKey++, date: d.date, precision: d.precision ?? 'day', title: d.title ?? '',
+    content: d.content, tags: d.tags.join(', '), summary: d.summary, include: true, note: d.note ?? null,
   }));
-  if (parsed.undated?.trim()) rows.unshift({ key: nextKey++, date: '', content: parsed.undated, tags: '', include: false });
+  if (parsed.undated?.trim()) {
+    rows.unshift({ key: nextKey++, date: '', precision: 'day', title: '', content: parsed.undated, tags: '', include: false,
+      note: 'This text came before the first date. Give it a date to import it.' });
+  }
   return rows;
 }
 
 export const tagList = (tags: string) => mergeTagNames([], tags.split(','));
 
-/** What's wrong with a day that's set to be imported, or undefined. */
+export const yearOf = (date: string) => date.split('-')[0] ?? '';
+export const monthOf = (date: string) => Math.min(12, Math.max(1, Number(date.split('-')[1]) || 1));
+
+/**
+ * The change to make when a row's precision changes. Moving to a day keeps a
+ * month or year entry's title, as the first line of its text (days have no title).
+ */
+export function precisionPatch(d: ReviewDay, precision: Precision): Partial<ReviewDay> {
+  const y = yearOf(d.date);
+  const mm = String(monthOf(d.date)).padStart(2, '0');
+  if (precision === 'day') {
+    const title = normalizeTitle(d.title);
+    return {
+      precision, title: '', note: null,
+      date: d.date && d.precision !== 'day' ? (d.precision === 'month' ? `${y}-${mm}-01` : `${y}-01-01`) : d.date,
+      content: title ? `**${title}**\n\n${d.content}` : d.content,
+    };
+  }
+  return { precision, note: null, date: d.date ? (precision === 'month' ? `${y}-${mm}-01` : `${y}-01-01`) : '' };
+}
+
+/** What's wrong with an entry that's set to be imported, or undefined. */
 export function rowProblem(d: ReviewDay): string | undefined {
   if (!d.include) return undefined;
-  if (!d.date) return 'Choose the day this belongs to, or leave it out.';
-  if (!isValidDate(d.date)) return "That date isn't valid.";
-  if (!d.content.trim() && tagList(d.tags).length === 0) return 'This day is empty. Add text or tags, or leave it out.';
+  if (d.precision === 'day') {
+    if (!d.date) return 'Choose the day this belongs to, or leave it out.';
+    if (!isValidDate(d.date)) return "That date isn't valid.";
+  } else if (!validPeriod(d.precision, d.date)) return 'Enter a year between 1800 and 2299.';
+  const hasTitle = d.precision !== 'day' && normalizeTitle(d.title).length > 0;
+  if (!d.content.trim() && tagList(d.tags).length === 0 && !hasTitle) return 'This entry is empty. Add text or tags, or leave it out.';
   return undefined;
 }
+
+/** Matches a row to what the server's dry run says it would do with it. */
+export const reviewKey = (d: Pick<ReviewDay, 'precision' | 'date' | 'title'>) =>
+  d.precision === 'day' ? d.date : `${periodKey(d.precision, d.date)}|${normalizeTitle(d.title).toLowerCase()}`;
+export const importDayKey = (d: ImportDay) =>
+  !d.precision || d.precision === 'day' ? d.date : `${d.date}|${normalizeTitle(d.title).toLowerCase()}`;
 
 export const wordCount = (s: string) => (s.match(/[\p{L}\p{N}][\p{L}\p{N}'’_-]*/gu) ?? []).length;
 
 /**
- * The reviewed days as a file in the app's own JSON format, ready for the
+ * The reviewed entries as a file in the app's own JSON format, ready for the
  * normal import (which previews and applies it). Days with the same date are
- * joined by the server.
+ * joined by the server; month and year entries stay separate.
  */
 export function toImportFile(days: ReviewDay[]): File {
-  const entries = days.filter(d => d.include).map(d => ({
-    date: d.date, content: d.content, tags: tagList(d.tags), summary: d.summary ?? null,
-  }));
+  const entries = days.filter(d => d.include).map(d => {
+    const title = d.precision === 'day' ? '' : normalizeTitle(d.title);
+    return {
+      date: periodKey(d.precision, d.date), content: d.content, tags: tagList(d.tags), summary: d.summary ?? null,
+      ...(title ? { title } : {}),
+    };
+  });
   const json = JSON.stringify({ format: 'journal-export', version: 1, exportedAt: new Date().toISOString(), entries });
   return new File([json], 'reviewed-import.json', { type: 'application/json' });
 }

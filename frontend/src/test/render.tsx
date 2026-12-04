@@ -36,7 +36,7 @@ export function renderApp(ui: ReactElement, { auth = fakeAuth(), path = '/' }: {
 }
 
 export const makeEntry = (date: string, content: string, version = 1, patch: Partial<Entry> = {}): Entry => ({
-  id: `id-${date}`, date, content, version, wordCount: content.split(/\s+/).filter(Boolean).length,
+  id: `id-${date}`, date, precision: 'day', period: date, title: null, content, version, wordCount: content.split(/\s+/).filter(Boolean).length,
   createdAt: '2026-12-02T10:00:00Z', updatedAt: '2026-12-02T10:00:00Z', tags: [], summary: null, aiStale: false,
   aiProcessedAt: null, aiError: null, ...patch,
 });

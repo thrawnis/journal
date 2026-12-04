@@ -79,9 +79,39 @@ public class AiImportStructurerTests
     {
         var (bytes, _, fileName) = ImportTemplate.Make(format)!.Value;
         var parsed = JournalImport.Parse(fileName, new MemoryStream(bytes), null);
-        Assert.Equal(3, parsed.Entries.Count);
-        Assert.Equal(new DateOnly(2026, 1, 1), parsed.Entries[0].Date);
-        Assert.Equal(["example", "family"], parsed.Entries[1].Tags);
+        var expected = ImportTemplate.Entries();
+        Assert.Equal(expected.Count, parsed.Entries.Count);
+        for (var i = 0; i < expected.Count; i++)
+        {
+            Assert.Equal(expected[i].Period, parsed.Entries[i].Period);
+            Assert.Equal(expected[i].Title, parsed.Entries[i].Title);
+            Assert.Equal(expected[i].Tags, parsed.Entries[i].Tags);
+        }
+        Assert.Equal(Journal.Models.DatePrecision.Month, parsed.Entries[0].Precision);
+        Assert.Equal(["example", "family"], parsed.Entries[2].Tags);
         Assert.Empty(parsed.Warnings);
+    }
+
+    [Fact]
+    public void AiCanGiveMonthsYearsAndRanges()
+    {
+        var reply = """{"days":[{"line":1,"date":"2019-06","heading":true},{"line":3,"date":"2019","heading":false},{"line":4,"date":"2019-07-01","end":"2019-07-04","heading":true},{"line":6,"date":"2019-13"}]}""";
+        var starts = AiImportStructurer.ParseReply(reply, 0, 6);
+        Assert.Equal(3, starts.Count);
+        Assert.Equal(Journal.Models.DatePrecision.Month, starts[0].Precision);
+        Assert.Equal(Journal.Models.DatePrecision.Year, starts[1].Precision);
+        Assert.Equal(new DateOnly(2019, 7, 4), starts[2].End);
+
+        string[] lines = ["June 2019 — Moving house", "Boxes everywhere.", "Sometime that year we got a dog.", "Road trip, July 1-4", "Drove to the coast.", ""];
+        var r = AiImportStructurer.Segment(lines, starts, []);
+        Assert.Equal(["2019", "2019-06", "2019-07"], r.Entries.Select(e => e.Period.Key));
+        var month = r.Entries[1];
+        Assert.Equal("Moving house", month.Title);
+        Assert.Equal("Boxes everywhere.\n", month.Markdown);
+        Assert.NotNull(month.Note);
+        Assert.Null(r.Entries[0].Title);   // no heading, no title
+        Assert.Equal("Road trip, July 1-4", r.Entries[2].Title);
+        Assert.Contains("July 1, 2019 – July 4, 2019", r.Entries[2].Note);
+        Assert.Equal("Drove to the coast.\n", r.Entries[2].Markdown);
     }
 }

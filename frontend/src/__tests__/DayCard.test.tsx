@@ -8,7 +8,7 @@ import { unsaved } from '../utils/unsaved';
 import type { Entry } from '../api/types';
 
 vi.mock('../api/journal', () => ({
-  entriesApi: { save: vi.fn(), remove: vi.fn(), setTags: vi.fn(), revisions: vi.fn(), revision: vi.fn(), restore: vi.fn(), get: vi.fn() },
+  entriesApi: { save: vi.fn(), remove: vi.fn(), setTags: vi.fn(), revisions: vi.fn(), revision: vi.fn(), restore: vi.fn(), get: vi.fn(), setPeriod: vi.fn() },
   aiApi: { process: vi.fn() },
   tagsApi: { list: vi.fn(async () => []) },
 }));
@@ -187,4 +187,58 @@ describe('DayCard', () => {
     await act(async () => { release(); });
     await waitFor(() => expect(unsaved.any()).toBe(false));
   });
+
+  describe('a month or year entry', () => {
+    const month = (patch: Partial<Entry> = {}) =>
+      makeEntry('2019-06-01', 'Boxes everywhere', 4, { id: 'm1', precision: 'month', period: '2019-06', title: 'Moving house', ...patch });
+
+    it('is headed by its title and month, not a day', () => {
+      setup(month(), '2019-06-01');
+      expect(screen.getByRole('heading', { name: 'Moving house' })).toBeInTheDocument();
+      expect(screen.getByText(/June 2019 · no exact day/)).toBeInTheDocument();
+      expect(screen.queryByText('Today')).not.toBeInTheDocument();
+    });
+
+    it('saves by its id', async () => {
+      const user = userEvent.setup();
+      save.mockResolvedValue({ status: 'saved', entry: month({ content: 'Boxes everywhere!', version: 5 }) });
+      const { onChange } = setup(month(), '2019-06-01');
+      await user.click(screen.getByRole('button', { name: 'Write for Moving house' }));
+      await user.type(await screen.findByRole('textbox', { name: /Journal entry for Moving house/ }), '!');
+      await act(async () => { await unsaved.flushAll(); });
+      expect(save).toHaveBeenCalledWith('m1', 'Boxes everywhere!\n', 4);
+      await waitFor(() => expect(onChange).toHaveBeenCalledWith('m1', expect.objectContaining({ version: 5 })));
+    });
+
+    it('can be moved to another month or year and retitled', async () => {
+      const user = userEvent.setup();
+      vi.mocked(entriesApi.setPeriod).mockResolvedValue(month({ date: '2018-01-01', precision: 'year', period: '2018', title: 'Packing' }));
+      const { onChange } = setup(month(), '2019-06-01');
+      await user.click(screen.getByRole('button', { name: 'More for this entry' }));
+      await user.click(screen.getByRole('menuitem', { name: /Date and title/ }));
+      await user.click(screen.getByLabelText('A year'));
+      const year = screen.getByLabelText('Year');
+      await user.clear(year);
+      await user.type(year, '2018');
+      const title = screen.getByLabelText('Title (optional)');
+      await user.clear(title);
+      await user.type(title, 'Packing');
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+      expect(entriesApi.setPeriod).toHaveBeenCalledWith('m1', '2018', 'Packing');
+      await waitFor(() => expect(onChange).toHaveBeenCalledWith('m1', expect.objectContaining({ period: '2018' })));
+    });
+
+    it('asks before it is deleted, naming it', async () => {
+      const user = userEvent.setup();
+      vi.mocked(entriesApi.remove).mockResolvedValue(undefined as never);
+      const { onChange } = setup(month(), '2019-06-01');
+      await user.click(screen.getByRole('button', { name: 'More for this entry' }));
+      await user.click(screen.getByRole('menuitem', { name: /Delete this entry/ }));
+      expect(await screen.findByRole('alertdialog')).toHaveTextContent('Delete “Moving house”?');
+      await user.click(screen.getByRole('button', { name: 'Delete' }));
+      await waitFor(() => expect(entriesApi.remove).toHaveBeenCalledWith('m1'));
+      expect(onChange).toHaveBeenCalledWith('m1', null);
+    });
+  });
 });
+

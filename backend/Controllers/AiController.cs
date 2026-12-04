@@ -45,14 +45,14 @@ public class AiController(AppDbContext db, IAiClient ai, AiEntryProcessor proces
     }
 
     /// <summary>Summarise and tag one day now, instead of waiting for the background pass.</summary>
-    [HttpPost("entries/{date}/process")]
+    [HttpPost("entries/{key}/process")]
     [EnableRateLimiting("ai")]
-    public async Task<IActionResult> Process(string date, CancellationToken ct)
+    public async Task<IActionResult> Process(string key, CancellationToken ct)
     {
         var (user, refusal) = await AllowedAsync();
         if (refusal is not null) return refusal;
-        if (!EntriesController.TryDate(date, out var d)) return Problem400("Dates look like 2026-12-02.");
-        var id = await db.Entries.Where(e => e.UserId == UserId && e.EntryDate == d).Select(e => (Guid?)e.Id).FirstOrDefaultAsync(ct);
+        if (!EntryRef.TryParse(key, out var r)) return Problem400("Name an entry by its date (like 2026-12-02) or its id.");
+        var id = await r.In(db.Entries, UserId).Select(e => (Guid?)e.Id).FirstOrDefaultAsync(ct);
         if (id is null) return NotFound();
         using var _ = busy.Ai();
         var ok = await processor.ProcessAsync(user!, id.Value, ct);

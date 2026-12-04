@@ -12,8 +12,12 @@ const reasons: Record<string, string> = {
   edit: 'While editing', import: 'Before an import', restore: 'Before restoring', 'big-change': 'Before a big change',
 };
 
-export default function RevisionsDialog({ date, onClose, onRestored, beforeRestore }: {
-  date: string; onClose: () => void; onRestored: (e: Entry) => void; beforeRestore: () => Promise<void>;
+export default function RevisionsDialog({ date, label, onClose, onRestored, beforeRestore }: {
+  /** The entry's key (a day's date, or an entry id). */
+  date: string;
+  /** How the entry is named in the title; the date when absent. */
+  label?: string;
+  onClose: () => void; onRestored: (e: Entry) => void; beforeRestore: () => Promise<void>;
 }) {
   const [list, setList] = useState<Revision[] | null>(null);
   const [error, setError] = useState<string>();
@@ -42,7 +46,7 @@ export default function RevisionsDialog({ date, onClose, onRestored, beforeResto
   };
 
   return (
-    <Modal title={`Earlier versions · ${longDate(date)}`} onClose={onClose} wide
+    <Modal title={`Earlier versions · ${label ?? longDate(date)}`} onClose={onClose} wide
       footer={open
         ? <>
             <button type="button" className="btn" onClick={() => setOpen(null)}>Back to the list</button>
@@ -52,7 +56,7 @@ export default function RevisionsDialog({ date, onClose, onRestored, beforeResto
       {error && <p className="error-text">{error}</p>}
       {!list && !error && <p className="muted"><span className="spinner" /> Loading…</p>}
       {list && !open && (list.length === 0
-        ? <p className="muted">No earlier versions yet. They're kept automatically as you write (up to 50 per day).</p>
+        ? <p className="muted">No earlier versions yet. They're kept automatically as you write (up to 50 per entry).</p>
         : <ul className={styles.list}>
             {list.map(r => (
               <li key={r.id}>

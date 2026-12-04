@@ -6,9 +6,10 @@ import { fold, wildcardMatcher } from '../utils/wildcard';
 import { passwordProblem, USERNAME } from '../utils/passwords';
 import { askStore, clearAskHistory, historyFor } from '../utils/askStore';
 import type { Entry } from '../api/types';
+import { entryKey, entryName, periodKey, periodLabel, periodStart } from '../utils/period';
 
 const e = (date: string, content = 'x'): Entry => ({
-  id: date, date, content, version: 1, wordCount: 1, createdAt: '', updatedAt: '', tags: [], summary: null, aiStale: false, aiProcessedAt: null, aiError: null,
+  id: date, date, content, version: 1, wordCount: 1, createdAt: '', updatedAt: '', tags: [], summary: null, aiStale: false, aiProcessedAt: null, aiError: null, precision: 'day', period: '2026-12-02', title: null,
 });
 
 describe('feed', () => {
@@ -31,6 +32,20 @@ describe('feed', () => {
     const merged = mergeEntries([e('2026-12-02', 'old'), e('2026-12-01')], [e('2026-12-02', 'new'), e('2026-11-01')]);
     expect(merged.map(x => x.date)).toEqual(['2026-12-02', '2026-12-01', '2026-11-01']);
     expect(merged[0].content).toBe('new');
+  });
+  it('puts month and year entries at the start of their period, newest made first, without gap notes beside them', () => {
+    const p = (precision: 'month' | 'year', date: string, id: string, createdAt: string): Entry => ({ ...e(date), id, precision, title: id, createdAt });
+    const items = buildFeed([
+      e('2019-07-02'), p('month', '2019-06-01', 'june-a', '2026-01-01'), e('2019-06-10'), p('year', '2019-01-01', 'year', '2026-01-01'),
+      p('month', '2019-06-01', 'june-b', '2026-02-01'), e('2019-06-01'), e('2018-12-01'),
+    ], '2026-12-02', false);
+    expect(items.map(i => (i.kind === 'entry' ? i.key : 'gap'))).toEqual(
+      ['2019-07-02', 'gap', '2019-06-10', 'gap', '2019-06-01', 'june-b', 'june-a', 'year', '2018-12-01']);
+  });
+  it('keeps a month entry apart from the day it starts on', () => {
+    const month: Entry = { ...e('2019-06-01'), id: 'm1', precision: 'month', period: '2019-06' };
+    const merged = mergeEntries([e('2019-06-01')], [month]);
+    expect(merged.map(entryKey)).toEqual(['2019-06-01', 'm1']);
   });
   it('describes gaps in friendly units', () => {
     expect(gapText(3)).toBe('3 days without writing');
@@ -117,3 +132,24 @@ describe('ask conversation', () => {
     expect(askStore.get()).toEqual([]);
   });
 });
+
+describe('periods', () => {
+  it('names, keys and starts', () => {
+    expect(periodKey('month', '2019-06-01')).toBe('2019-06');
+    expect(periodKey('year', '2019-01-01')).toBe('2019');
+    expect(periodKey('day', '2019-06-10')).toBe('2019-06-10');
+    expect(periodStart('month', '2019-06')).toBe('2019-06-01');
+    expect(periodStart('year', '2019')).toBe('2019-01-01');
+    expect(periodLabel('year', '2019-01-01')).toBe('2019');
+    expect(periodLabel('month', '2019-06-01')).toMatch(/June/);
+    const m: Entry = { ...e('2019-06-01'), id: 'm1', precision: 'month', title: '  ' };
+    expect(entryName(m)).toMatch(/June.*2019/);
+    expect(entryName({ ...m, title: 'Moving' })).toBe('Moving');
+  });
+  it('finds month and year citations', () => {
+    expect(citationPieces('A [2019-06] and [2019] and [2019-06-10].')).toEqual([
+      { text: 'A ' }, { date: '2019-06' }, { text: ' and ' }, { date: '2019' }, { text: ' and ' }, { date: '2019-06-10' }, { text: '.' },
+    ]);
+  });
+});
+

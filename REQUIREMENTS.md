@@ -41,6 +41,11 @@ flexibility, ease of use.**
 - Everything saves automatically. Nothing is lost on tab close, going offline or editing on two devices: conflicts are shown, never overwritten.
 - Earlier versions can be viewed and restored.
 - Tags: added by the user (to any day, even before writing in it) or the AI; can be renamed, merged and deleted.
+- Entries without an exact day: an entry can be dated to just a month or a year, for memories and notes that can't be placed on a day.
+  - Any number per month or year, each with an optional title (encrypted like the text). Exact days stay one entry per day.
+  - They sit in the feed at the start of their month or year (below its days), and have their own page listing them all by year.
+  - They can be moved to another month or year and retitled, and are edited, tagged, versioned, searched, asked about, exported and imported like days.
+  - They don't count towards streaks, the calendar or "On this day", and don't affect reminders. Date-range filters include those whose month or year overlaps the range.
 - Extras: "On this day", streaks and word counts.
 
 ## Search
@@ -65,6 +70,7 @@ flexibility, ease of use.**
 - They can import those formats, with a choice for days that already exist: merge, skip or replace.
 - Downloadable templates (Word, Markdown, JSON) show the structure imports read.
 - Import has a review screen: every day found is shown before anything is saved, and its date, text and tags can be edited, or the day left out. Text before the first date is shown too, left out until it's given a day. A check against the journal shows what each day would do.
+- Imports read headings with only a month or a year ("June 2019", "2019 — Moving house"), a season ("Summer 2019"), or a range of dates ("June 1–5, 2019", "2018–2019") as month or year entries (a range is dated to the month or year that holds it, with the range kept as its title). The review screen points each one out, with the reason, to be checked: it can be given a day, month or year. Month and year headings with nothing under them only group the days below and aren't entries.
 - For loosely structured documents, a person who turned AI on can let the AI find the days. The AI is only asked where each day starts and its date (they confirm before the text is sent); the text itself is cut from the original document, so the AI can't change it. The result is kept in server memory only, for that person, until collected or 30 minutes pass.
 
 ## Devices

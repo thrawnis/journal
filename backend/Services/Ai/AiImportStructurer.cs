@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using System.Text.Json.Nodes;
+using Journal.Models;
 using Journal.Services.Formats;
 
 namespace Journal.Services.Ai;
@@ -24,9 +25,11 @@ public static class AiImportStructurer
 
     public static string SystemPrompt(int? year) =>
         "You find where each day's entry begins in a personal journal document. The document is given as numbered lines " +
-        "(blank lines are left out). Reply with JSON only: {\"days\":[{\"line\":number,\"date\":\"YYYY-MM-DD\",\"heading\":boolean}]}, " +
-        "one item per day entry, in order: \"line\" is the first line of that day's entry, \"date\" is its date, and \"heading\" " +
-        "is true when that line holds only the date or a title for the day (so it can be left out of the entry's text). " +
+        "(blank lines are left out). Reply with JSON only: {\"days\":[{\"line\":number,\"date\":\"YYYY-MM-DD\",\"end\":\"YYYY-MM-DD\",\"heading\":boolean}]}, " +
+        "one item per entry, in order: \"line\" is the first line of that entry, \"date\" is its date, and \"heading\" " +
+        "is true when that line holds only the date or a title for the entry (so it can be left out of the entry's text). " +
+        "When an entry gives only a month, write \"date\" as YYYY-MM; only a year, YYYY. When it covers a range of days, " +
+        "\"date\" is the first day and \"end\" the last; otherwise leave \"end\" out. " +
         "Rules: use only dates the document states or clearly implies (\"the next day\" after a dated entry counts). " +
         (year is { } y
             ? $"When a date has no year, use {y} unless nearby entries clearly say otherwise. "
@@ -57,7 +60,11 @@ public static class AiImportStructurer
         return chunks;
     }
 
-    public record Start(int Line, DateOnly Date, bool Heading);
+    /// <summary>Where an entry begins (0-based line), when it is, whether that line is its heading, and the last day of a range (if one was given).</summary>
+    public record Start(int Line, DateOnly Date, bool Heading, DatePrecision Precision = DatePrecision.Day, DateOnly? End = null)
+    {
+        public Period Period => new(Date, Precision);
+    }
 
     /// <summary>Reads the AI's answer for one part, keeping only starts on real lines inside that part with sensible dates. Line numbers are 0-based here.</summary>
     public static List<Start> ParseReply(string reply, int first, int last)
@@ -70,11 +77,12 @@ public static class AiImportStructurer
             int? line = o["line"] is JsonValue lv && lv.TryGetValue<int>(out var l) ? l
                 : o["line"] is JsonValue ls && ls.TryGetValue<string>(out var lstr) && int.TryParse(lstr, out var l2) ? l2 : null;
             if (line is null || line - 1 < first || line - 1 > last) continue;
-            if (o["date"] is not JsonValue dv || !dv.TryGetValue<string>(out var ds)
-                || !DateOnly.TryParseExact(ds.Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)
-                || date < EntryService.MinDate || date > EntryService.MaxDate) continue;
+            if (o["date"] is not JsonValue dv || !dv.TryGetValue<string>(out var ds) || !Period.TryParse(ds, out var period)) continue;
+            DateOnly? end = null;
+            if (period.IsDay && o["end"] is JsonValue ev && ev.TryGetValue<string>(out var es) && Period.TryParse(es, out var ep) && ep.IsDay && ep.Start > period.Start)
+                end = ep.Start;
             var heading = o["heading"] is JsonValue hv && hv.TryGetValue<bool>(out var h) && h;
-            starts.Add(new Start(line.Value - 1, date, heading));
+            starts.Add(new Start(line.Value - 1, period.Start, heading, period.Precision, end));
         }
         return starts;
     }
@@ -89,10 +97,40 @@ public static class AiImportStructurer
             var s = ordered[i];
             var end = i + 1 < ordered.Count ? ordered[i + 1].Line : lines.Length;
             var from = s.Heading ? s.Line + 1 : s.Line;
-            entries.Add(JournalImport.Day(s.Date, lines[Math.Min(from, end)..end].ToList()));
+            var when = When(s, s.Heading ? lines[s.Line] : null);
+            if (JournalImport.Section(when, lines[Math.Min(from, end)..end].ToList()) is { } e) entries.Add(e);
         }
         var before = string.Join("\n", lines[..(ordered.Count > 0 ? ordered[0].Line : lines.Length)]).Trim();
         return new AiStructureResult(JournalImport.Merge(entries), before.Length > 0 ? before + "\n" : null, warnings);
+    }
+
+    private static readonly CultureInfo En = CultureInfo.GetCultureInfo("en-US");
+
+    /// <summary>
+    /// The date, title and review note for an entry the AI found. Month and year
+    /// entries, and ranges (dated to the month or year that holds them), are
+    /// marked for review; a heading line gives a month or year entry its title.
+    /// </summary>
+    public static HeadingDate When(Start s, string? headingLine)
+    {
+        var heading = headingLine?.Trim().TrimStart('#').Trim().Trim('*', '_').Trim();
+        string? TitleFrom()
+        {
+            if (string.IsNullOrEmpty(heading)) return null;
+            if (JournalImport.ParseHeading(heading) is { } h) return h.Period.IsDay ? null : h.Title;
+            var t = EntryService.NormalizeTitle(heading);
+            return t.Length > 0 ? t : null;
+        }
+        if (s.End is { } last)
+        {
+            var p = s.Date.Year == last.Year && s.Date.Month == last.Month ? Period.Month(s.Date.Year, s.Date.Month) : Period.Year(s.Date.Year);
+            var range = $"{s.Date.ToString("MMMM d, yyyy", En)} – {last.ToString("MMMM d, yyyy", En)}";
+            var title = TitleFrom() ?? (string.IsNullOrEmpty(heading) ? range : EntryService.NormalizeTitle(heading));
+            return new HeadingDate(p, title, $"This entry covers {range}, so it's dated to {p.Label}. Choose a day if you'd rather.");
+        }
+        if (s.Precision == DatePrecision.Day) return new HeadingDate(s.Period, null, null);
+        return new HeadingDate(s.Period, TitleFrom(),
+            s.Precision == DatePrecision.Month ? "Only a month and year were found for this entry." : "Only a year was found for this entry.");
     }
 
     /// <summary>Asks the AI, part by part, where the days are; <paramref name="progress"/> gets (parts done, parts).</summary>
@@ -112,7 +150,7 @@ public static class AiImportStructurer
         {
             ct.ThrowIfCancellationRequested();
             var (first, last, part) = chunks[c];
-            var inProgress = starts.Count > 0 ? $"The day in progress when this part begins: {starts[^1].Date:yyyy-MM-dd}." : "No day has started yet.";
+            var inProgress = starts.Count > 0 ? $"The entry in progress when this part begins: {starts[^1].Period.Key}." : "No entry has started yet.";
             var reply = await ai.ChatAsync(
             [
                 new ChatMessage("system", SystemPrompt(year)),

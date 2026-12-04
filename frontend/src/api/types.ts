@@ -2,9 +2,18 @@ export interface Tokens { accessToken: string; expiresAt: string; role: string; 
 
 export interface Tag { id: number; name: string; source: 'user' | 'ai' | 'import' }
 
+/** How exactly an entry is dated: a day, or only a month or a year. */
+export type Precision = 'day' | 'month' | 'year';
+
 export interface Entry {
   id: string;
-  date: string;          // yyyy-MM-dd
+  /** yyyy-MM-dd: the day, or the first day of a month or year entry's period. */
+  date: string;
+  precision: Precision;
+  /** "2026-06-01", "2026-06" or "2026". */
+  period: string;
+  /** Month and year entries can have a title; days have none. */
+  title: string | null;
   content: string;       // Markdown
   version: number;
   wordCount: number;
@@ -40,25 +49,31 @@ export interface TagSummary { id: number; name: string; count: number; aiCount: 
 export interface SearchHit {
   date: string; snippet: string; highlights: [number, number][]; score: number;
   wordCount: number; tags: Tag[]; summary: string | null;
+  id: string; precision: Precision; period: string; title: string | null;
 }
 export interface SearchResponse { results: SearchHit[]; total: number; truncated: boolean }
 
 export interface Revision { id: number; savedAt: string; wordCount: number; reason: string; preview: string }
 
 export interface AskTurn { question: string; answer: string }
-export interface AskSource { date: string; snippet: string; summary: string | null; score: number }
+/** <c>date</c> is how the entry is cited: "2024-03-05", or "2024-03" / "2024" for month and year entries. */
+export interface AskSource { date: string; snippet: string; summary: string | null; score: number; id: string; precision: Precision; title: string | null }
 export interface AskResponse { answer: string; sources: AskSource[]; from: string | null; to: string | null; method: string }
 export interface AiStatus { serverConfigured: boolean; semanticSearch: boolean; enabled: boolean; entries: number; processed: number; failed: number }
 
-/** A day read from an import file, as the review screen shows and edits it. */
-export interface ParsedDay { date: string; content: string; tags: string[]; summary?: string | null; words: number }
+/** An entry read from an import file, as the review screen shows and edits it. <c>note</c> says why it should be checked. */
+export interface ParsedDay {
+  date: string; content: string; tags: string[]; summary?: string | null; words: number;
+  precision?: Precision; title?: string | null; note?: string | null;
+}
 export interface ParsedImport { days: ParsedDay[]; warnings: string[]; undated: string | null }
 export type AiImportStatus =
   | { status: 'running'; done: number; total: number }
   | { status: 'failed'; error: string }
   | ({ status: 'done' } & ParsedImport);
 
-export interface ImportDay { date: string; words: number; action: string; tags: number; preview: string }
+/** <c>date</c> is the day, or "2019-06" / "2019" for a month or year entry (with its title). */
+export interface ImportDay { date: string; words: number; action: string; tags: number; preview: string; precision?: Precision; title?: string | null }
 export interface ImportResult {
   created: number; appended: number; replaced: number; skipped: number; unchanged: number;
   days: ImportDay[]; warnings: string[]; dryRun: boolean;

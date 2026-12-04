@@ -12,7 +12,8 @@ namespace Journal.Services.Ai;
 
 public record AskTurn(string Question, string Answer);
 public record AskRequest(string Question, List<AskTurn>? History, string? From, string? To);
-public record AskSource(string Date, string Snippet, string? Summary, double Score);
+/// <summary>An entry the answer drew on. <c>Date</c> is the entry's date as cited: "2024-03-05", or "2024-03" / "2024" for month and year entries.</summary>
+public record AskSource(string Date, string Snippet, string? Summary, double Score, Guid Id, string Precision, string? Title);
 public record AskResponse(string Answer, List<AskSource> Sources, string? From, string? To, string Method);
 
 /// <summary>
@@ -63,7 +64,7 @@ public partial class AiAskService(AppDbContext db, IAiClient ai, EntryService en
         "You are a thoughtful assistant answering questions about the user's own private journal. Today is " +
         today.ToString("dddd, MMMM d, yyyy", CultureInfo.InvariantCulture) + ". " +
         "Use ONLY the journal entries provided. Speak to the user as \"you\". Cite the entries you use with their " +
-        "dates in square brackets, like [2024-03-05]. If the entries don't contain the answer, say so plainly and " +
+        "dates in square brackets, like [2024-03-05]; entries dated only to a month or a year are cited like [2024-03] or [2024]. If the entries don't contain the answer, say so plainly and " +
         "don't guess. Be concise, warm and specific; use short paragraphs or bullet points. Never invent events.";
 
     [GeneratedRegex(@"[\p{L}\p{N}']{3,}")] private static partial Regex Word();
@@ -107,7 +108,8 @@ public partial class AiAskService(AppDbContext db, IAiClient ai, EntryService en
             var plain = MarkdownText.ToPlainText(entries.Decrypt(key, e));
             var summary = key.DecryptOrNull(e.Ai?.SummaryEncrypted, Purpose.Summary);
             var tagText = string.Join(" ", e.Tags.Select(t => tagNames.GetValueOrDefault(t.TagId)));
-            return new Doc(e, plain, summary, SearchService.Fold(plain + " " + summary + " " + tagText));
+            var title = e.Precision == DatePrecision.Day ? null : EntryService.DecryptTitle(key, e);
+            return new Doc(e, plain, summary, SearchService.Fold(plain + " " + summary + " " + tagText + " " + title), string.IsNullOrEmpty(title) ? null : title);
         }).Where(d => d.Plain.Length > 0).ToList();
 
         float[]? qv = null;
@@ -122,10 +124,12 @@ public partial class AiAskService(AppDbContext db, IAiClient ai, EntryService en
         // 3. Answer.
         var context = new StringBuilder();
         if (chosen.Count == 0) context.Append("(No journal entries matched this question.)");
-        foreach (var (doc, _) in chosen.OrderBy(c => c.doc.Entry.EntryDate))
+        foreach (var (doc, _) in chosen.OrderBy(c => c.doc.Entry.EntryDate).ThenByDescending(c => c.doc.Entry.Precision))
         {
-            context.Append("=== ").Append(doc.Entry.EntryDate.ToString("yyyy-MM-dd")).Append(" (")
-                   .Append(doc.Entry.EntryDate.ToString("dddd", CultureInfo.InvariantCulture)).Append(") ===\n");
+            var p = Period.Of(doc.Entry);
+            context.Append("=== ").Append(p.Key).Append(" (")
+                   .Append(p.IsDay ? doc.Entry.EntryDate.ToString("dddd", CultureInfo.InvariantCulture) : $"sometime in {p.Label}, no exact day")
+                   .Append(')').Append(string.IsNullOrEmpty(doc.Title) ? "" : $" {doc.Title}").Append(" ===\n");
             context.Append(Trim(doc.Plain, PerEntryChars(chosen.Count))).Append("\n\n");
         }
         var messages = new List<ChatMessage> { new("system", AnswerSystemPrompt(today)) };
@@ -139,9 +143,9 @@ public partial class AiAskService(AppDbContext db, IAiClient ai, EntryService en
         var answer = await ai.ChatAsync(messages, json: false, ct);
 
         var sources = chosen.OrderByDescending(c => c.score)
-            .Select(c => new AskSource(c.doc.Entry.EntryDate.ToString("yyyy-MM-dd"),
+            .Select(c => new AskSource(Period.Of(c.doc.Entry).Key,
                 SearchService.Snippet(c.doc.Plain, FindAny(SearchService.Fold(c.doc.Plain), keywords)).snippet,
-                c.doc.Summary, Math.Round(c.score, 3)))
+                c.doc.Summary, Math.Round(c.score, 3), c.doc.Entry.Id, c.doc.Entry.Precision.ToString().ToLowerInvariant(), c.doc.Title))
             .ToList();
         // Sources the answer actually cites come first.
         var cited = CitedDates(answer);
@@ -149,7 +153,7 @@ public partial class AiAskService(AppDbContext db, IAiClient ai, EntryService en
         return new AskResponse(answer, sources, from?.ToString("yyyy-MM-dd"), to?.ToString("yyyy-MM-dd"), method);
     }
 
-    private sealed record Doc(JournalEntry Entry, string Plain, string? Summary, string Folded);
+    private sealed record Doc(JournalEntry Entry, string Plain, string? Summary, string Folded, string? Title = null);
 
     private async Task<Plan> PlanAsync(string question, List<AskTurn>? history, DateOnly today, CancellationToken ct)
     {
@@ -165,7 +169,7 @@ public partial class AiAskService(AppDbContext db, IAiClient ai, EntryService en
     private Task<List<JournalEntry>> Candidates(string userId, DateOnly? from, DateOnly? to, CancellationToken ct)
     {
         var q = db.Entries.AsNoTracking().Include(e => e.Tags).Include(e => e.Ai).Where(e => e.UserId == userId && e.ContentEncrypted != "");
-        if (from is { } f) q = q.Where(e => e.EntryDate >= f);
+        if (from is { } f) q = q.Where(e => e.PeriodEnd >= f);   // month and year entries count for any range they overlap
         if (to is { } t) q = q.Where(e => e.EntryDate <= t);
         return q.OrderByDescending(e => e.EntryDate).Take(20_000).ToListAsync(ct);
     }
@@ -220,7 +224,7 @@ public partial class AiAskService(AppDbContext db, IAiClient ai, EntryService en
     private static List<(int, int)> FindAny(string folded, List<string> keywords) =>
         keywords.SelectMany(k => SearchService.ParseQuery(k).Include.SelectMany(t => SearchService.Find(folded, t))).ToList();
 
-    [GeneratedRegex(@"\[(\d{4}-\d{2}-\d{2})\]")] private static partial Regex Citation();
+    [GeneratedRegex(@"\[(\d{4}(?:-\d{2}(?:-\d{2})?)?)\]")] private static partial Regex Citation();
     public static HashSet<string> CitedDates(string answer) => Citation().Matches(answer).Select(m => m.Groups[1].Value).ToHashSet();
 
     private static string Trim(string s, int max) => s.Length <= max ? s : s[..max] + "…";

@@ -7,8 +7,9 @@ import AiSection from '../pages/settings/AiSection';
 import Import from '../pages/Import';
 import TransferSection from '../pages/settings/TransferSection';
 import RecoveryCodes from '../components/RecoveryCodes';
-import { aiApi, searchApi, settingsApi, transferApi } from '../api/journal';
-import { fakeAuth, httpError, renderApp } from '../test/render';
+import { aiApi, entriesApi, searchApi, settingsApi, transferApi } from '../api/journal';
+import Periods from '../pages/Periods';
+import { fakeAuth, httpError, makeEntry, renderApp } from '../test/render';
 import { clearAskHistory } from '../utils/askStore';
 import { confirmDialog } from '../utils/dialogs';
 
@@ -18,7 +19,7 @@ vi.mock('../api/journal', () => ({
   settingsApi: { update: vi.fn() },
   tagsApi: { list: vi.fn(async () => [{ id: 7, name: 'travel', count: 3, aiCount: 0 }]) },
   transferApi: { export: vi.fn(), import: vi.fn(), template: vi.fn(), parse: vi.fn(), aiStart: vi.fn(), aiStatus: vi.fn(), aiCancel: vi.fn(async () => undefined) },
-  entriesApi: {},
+  entriesApi: { periods: vi.fn(), create: vi.fn(), save: vi.fn(), setPeriod: vi.fn() },
 }));
 
 beforeEach(() => { vi.clearAllMocks(); clearAskHistory(); });
@@ -44,7 +45,7 @@ describe('Ask AI', () => {
   it('answers with links to the days it used, and sends earlier turns for follow-ups', async () => {
     const user = userEvent.setup();
     vi.mocked(aiApi.ask)
-      .mockResolvedValueOnce({ answer: 'You went to the beach [2026-08-10].', sources: [{ date: '2026-08-10', snippet: 'swam in the ocean', summary: null, score: 0.9 }], from: null, to: null, method: 'semantic' })
+      .mockResolvedValueOnce({ answer: 'You went to the beach [2026-08-10].', sources: [{ date: '2026-08-10', snippet: 'swam in the ocean', summary: null, score: 0.9, id: 'e1', precision: 'day', title: null }], from: null, to: null, method: 'semantic' })
       .mockResolvedValueOnce({ answer: 'With Sam [2026-08-10].', sources: [], from: null, to: null, method: 'semantic' });
     renderApp(<Ask />, { auth: fakeAuth({}, { aiEnabled: true }) });
     await user.type(screen.getByLabelText('Your question'), 'When was I at the beach?{Enter}');
@@ -56,6 +57,18 @@ describe('Ask AI', () => {
     await user.type(screen.getByLabelText('Your question'), 'Who with?{Enter}');
     await screen.findByText(/With Sam/);
     expect(vi.mocked(aiApi.ask).mock.calls[1][1]).toEqual([{ question: 'When was I at the beach?', answer: 'You went to the beach [2026-08-10].' }]);
+  });
+
+  it('links citations of month and year entries to those entries', async () => {
+    const user = userEvent.setup();
+    vi.mocked(aiApi.ask).mockResolvedValueOnce({ answer: 'You moved [2019-06]. Also [2017].', sources: [
+      { date: '2019-06', snippet: 'boxes', summary: null, score: 0.9, id: 'm1', precision: 'month', title: 'Moving house' },
+    ], from: null, to: null, method: 'keywords' });
+    renderApp(<Ask />, { auth: fakeAuth({}, { aiEnabled: true }) });
+    await user.type(screen.getByLabelText('Your question'), 'When did I move?{Enter}');
+    const cite = await screen.findByRole('link', { name: /June 2019 · Moving house/ });
+    expect(cite).toHaveAttribute('href', '/entry/m1');
+    expect(screen.getByText('[2017]')).toBeInTheDocument();   // nothing read for it: left as text
   });
 
   it('shows errors with a retry', async () => {
@@ -74,7 +87,7 @@ describe('Search', () => {
   it('searches as you type and highlights matches', async () => {
     const user = userEvent.setup();
     vi.mocked(searchApi.search).mockResolvedValue({ total: 1, truncated: false, results: [
-      { date: '2026-05-01', snippet: 'by the lake with Sam', highlights: [[7, 4]], score: 3, wordCount: 5, tags: [{ id: 7, name: 'travel', source: 'user' }], summary: null },
+      { date: '2026-05-01', snippet: 'by the lake with Sam', highlights: [[7, 4]], score: 3, wordCount: 5, tags: [{ id: 7, name: 'travel', source: 'user' }], summary: null, id: 'e1', precision: 'day', period: '2026-05-01', title: null },
     ] });
     renderApp(<Search />);
     expect(screen.getByText(/exact phrase/)).toBeInTheDocument();
@@ -275,6 +288,47 @@ describe('Import', () => {
     } finally { vi.useRealTimers(); }
   });
 
+  it('points out entries with part of a date or a range, and imports them as month and year entries', async () => {
+    const user = userEvent.setup();
+    vi.mocked(transferApi.parse).mockResolvedValue({
+      days: [
+        { date: '2019-06-01', content: 'A trip.\n', tags: [], summary: null, words: 2, precision: 'month', title: 'June 1–5, 2019', note: 'The heading gives a range (June 1–5, 2019).' },
+        { date: '2019-01-01', content: 'The year.\n', tags: [], summary: null, words: 2, precision: 'year', title: null, note: 'Only a year was given.' },
+        { date: '2019-07-01', content: 'A day.\n', tags: [], summary: null, words: 2, precision: 'day', title: null, note: null },
+      ],
+      warnings: [], undated: null,
+    });
+    vi.mocked(transferApi.import).mockResolvedValueOnce(result({ created: 3 })).mockResolvedValueOnce(result({ created: 3, dryRun: false }));
+    renderApp(<Import />);
+    await user.upload(screen.getByLabelText('File'), new File(['x'], 'j.md'));
+    await user.click(screen.getByRole('button', { name: 'Read the file' }));
+    expect(await screen.findByText('2 entries need a look.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Show only these' }));
+    expect(screen.queryByRole('listitem', { name: /July 1, 2019/ })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Show all' }));
+
+    const trip = screen.getByRole('listitem', { name: /June 1–5, 2019/ });
+    expect(within(trip).getByText(/gives a range/)).toBeInTheDocument();
+    expect(within(trip).getByLabelText('Title')).toHaveValue('June 1–5, 2019');
+    await user.click(within(trip).getByRole('button', { name: 'Looks right' }));
+    expect(within(trip).queryByText(/gives a range/)).not.toBeInTheDocument();
+
+    // The year entry becomes a day.
+    const year = screen.getByRole('listitem', { name: '2019' });
+    await user.selectOptions(within(year).getByLabelText('Dated to'), 'day');
+    const date = within(screen.getByRole('listitem', { name: /January 1, 2019/ })).getByLabelText('Date');
+    await user.clear(date);
+    await user.type(date, '2019-03-02');
+
+    await user.click(screen.getByRole('button', { name: 'Import 3 entries' }));
+    await waitFor(() => expect(transferApi.import).toHaveBeenCalledTimes(2));
+    expect((await sentJson(1)).entries).toEqual([
+      { date: '2019-06', content: 'A trip.\n', tags: [], summary: null, title: 'June 1–5, 2019' },
+      { date: '2019-03-02', content: 'The year.\n', tags: [], summary: null },
+      { date: '2019-07-01', content: 'A day.\n', tags: [], summary: null },
+    ]);
+  });
+
   it('downloads templates', async () => {
     const user = userEvent.setup();
     vi.mocked(transferApi.template).mockResolvedValue({ blob: new Blob(['x']), fileName: 'journal-import-template.docx' });
@@ -309,3 +363,42 @@ describe('dialogs and recovery codes', () => {
     expect(done).toHaveBeenCalled();
   });
 });
+
+describe('Month and year entries', () => {
+  it('lists them by year and starts a new one', async () => {
+    const user = userEvent.setup();
+    const old = makeEntry('2018-01-01', 'A year.', 1, { id: 'y1', precision: 'year', period: '2018', title: 'College' });
+    vi.mocked(entriesApi.periods).mockResolvedValue([old]);
+    vi.mocked(entriesApi.create).mockResolvedValue(makeEntry('2019-06-01', '', 1, { id: 'm1', precision: 'month', period: '2019-06', title: 'Moving house' }));
+    renderApp(<Periods />);
+    expect(await screen.findByRole('heading', { name: 'College' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: '2018' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /New entry/ }));
+    await user.click(screen.getByLabelText('A month'));
+    await user.selectOptions(screen.getByLabelText('Month'), '6');
+    const year = screen.getByLabelText('Year');
+    await user.clear(year);
+    await user.type(year, '2019');
+    await user.type(screen.getByLabelText('Title (optional)'), 'Moving house');
+    await user.click(screen.getByRole('button', { name: 'Create' }));
+    expect(entriesApi.create).toHaveBeenCalledWith('2019-06', 'Moving house');
+    expect(await screen.findByRole('heading', { name: 'Moving house' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: '2019' })).toBeInTheDocument();
+    // It opens ready to write.
+    expect(await screen.findByRole('textbox', { name: /Journal entry for Moving house/ })).toBeInTheDocument();
+  });
+
+  it('refuses a year out of range', async () => {
+    const user = userEvent.setup();
+    vi.mocked(entriesApi.periods).mockResolvedValue([]);
+    renderApp(<Periods />);
+    await user.click(await screen.findByRole('button', { name: /New entry/ }));
+    const year = screen.getByLabelText('Year');
+    await user.clear(year);
+    await user.type(year, '1700');
+    await user.click(screen.getByRole('button', { name: 'Create' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('between 1800 and 2299');
+    expect(entriesApi.create).not.toHaveBeenCalled();
+  });
+});
+

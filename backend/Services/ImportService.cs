@@ -8,34 +8,54 @@ namespace Journal.Services;
 
 public enum ImportConflict { Append, Replace, Skip }
 
-public record ImportDay(string Date, int Words, string Action, int Tags, string Preview);
+/// <summary>What the import does with one entry. <c>Date</c> is the day, or "2019-06" / "2019" for a month or year entry (with its title).</summary>
+public record ImportDay(string Date, int Words, string Action, int Tags, string Preview, string Precision = "day", string? Title = null);
 public record ImportResult(int Created, int Appended, int Replaced, int Skipped, int Unchanged, List<ImportDay> Days, List<string> Warnings, bool DryRun);
 
 /// <summary>
-/// Applies parsed import days to the journal. A day that already has text is
+/// Applies parsed import entries to the journal. A day that already has text is
 /// appended to, replaced (its old text kept as a revision) or skipped, as the
-/// user chose. A dry run reports exactly what a real run would do.
+/// user chose. A month or year entry is matched to an existing one for the same
+/// period with the same title (each matched once), and treated the same way;
+/// otherwise it's added as a new entry. A dry run reports exactly what a real
+/// run would do.
 /// </summary>
 public class ImportService(AppDbContext db, EntryService entries, TagService tags)
 {
     public async Task<ImportResult> ApplyAsync(string userId, ImportParseResult parsed, ImportConflict conflict, bool dryRun)
     {
         var key = await entries.KeyAsync(userId);
-        var dates = parsed.Entries.Select(e => e.Date).ToList();
-        var existing = await db.Entries.AsNoTracking().Where(e => e.UserId == userId && dates.Contains(e.EntryDate))
+        var dates = parsed.Entries.Where(e => e.Precision == DatePrecision.Day).Select(e => e.Date).ToList();
+        var existing = await db.Entries.AsNoTracking().Where(e => e.UserId == userId && e.Precision == DatePrecision.Day && dates.Contains(e.EntryDate))
             .ToDictionaryAsync(e => e.EntryDate);
+        // Month and year entries already in the journal for the periods being imported, by period and title.
+        var periodStarts = parsed.Entries.Where(e => e.Precision != DatePrecision.Day).Select(e => e.Date).Distinct().ToList();
+        var pool = periodStarts.Count == 0 ? [] : (await db.Entries.AsNoTracking()
+                .Where(e => e.UserId == userId && e.Precision != DatePrecision.Day && periodStarts.Contains(e.EntryDate))
+                .OrderBy(e => e.CreatedAt).ToListAsync())
+            .Select(e => (entry: e, title: EntryService.DecryptTitle(key, e).ToLowerInvariant())).ToList();
         int created = 0, appended = 0, replaced = 0, skipped = 0, unchanged = 0;
         var days = new List<ImportDay>();
 
         foreach (var item in parsed.Entries)
         {
-            if (item.Date < EntryService.MinDate || item.Date > EntryService.MaxDate) continue;
+            var period = item.Period;
+            if (period.Start < EntryService.MinDate || period.End > EntryService.MaxDate) continue;
+            var title = period.IsDay ? "" : EntryService.NormalizeTitle(item.Title);
             var incoming = EntryService.Normalize(item.Markdown);
-            existing.TryGetValue(item.Date, out var current);
+            JournalEntry? current;
+            if (period.IsDay) existing.TryGetValue(item.Date, out current);
+            else
+            {
+                var at = pool.FindIndex(p => p.entry.EntryDate == item.Date && p.entry.Precision == item.Precision && p.title == title.ToLowerInvariant());
+                current = at < 0 ? null : pool[at].entry;
+                if (at >= 0) pool.RemoveAt(at);
+            }
             var currentText = current is null ? "" : entries.Decrypt(key, current);
             string action;
             string? newText;
-            if (incoming.Length == 0 && item.Tags.Count == 0) { action = "empty"; newText = null; skipped++; }
+            var nothing = incoming.Length == 0 && item.Tags.Count == 0 && (period.IsDay || title.Length == 0 || current is not null);
+            if (nothing) { action = "empty"; newText = null; skipped++; }
             else if (currentText.Length == 0) { action = "create"; newText = incoming; created++; }
             else if (EntryService.Normalize(currentText) == incoming || (incoming.Length > 0 && currentText.Contains(incoming.Trim(), StringComparison.Ordinal)))
             { action = "unchanged"; newText = null; unchanged++; }
@@ -43,33 +63,43 @@ public class ImportService(AppDbContext db, EntryService entries, TagService tag
             else if (conflict == ImportConflict.Replace) { action = "replace"; newText = incoming; replaced++; }
             else { action = "append"; newText = currentText.TrimEnd() + "\n\n" + incoming; appended++; }
 
-            days.Add(new ImportDay(item.Date.ToString("yyyy-MM-dd"), MarkdownText.WordCount(incoming), action, item.Tags.Count,
-                Preview(incoming)));
-            if (dryRun) continue;
+            days.Add(new ImportDay(period.Key, MarkdownText.WordCount(incoming), action, item.Tags.Count, Preview(incoming),
+                item.Precision.ToString().ToLowerInvariant(), title.Length > 0 ? title : null));
+            if (dryRun || action == "empty") continue;
+
+            EntryRef target;
+            if (period.IsDay) target = EntryRef.Day(item.Date);
+            else if (current is null)
+            {
+                var made = await entries.CreateAsync(userId, period, title, newText, reason: "import");
+                target = EntryRef.Of(made.Id);
+                newText = null;
+            }
+            else target = EntryRef.Of(current.Id);
 
             if (newText is not null && newText.Length > 0)
             {
-                var res = await entries.SaveAsync(userId, item.Date, newText, current?.Version ?? 0, reason: "import");
-                if (res.Status == SaveStatus.Conflict)
+                var res = await entries.SaveAsync(userId, target, newText, current?.Version ?? 0, reason: "import");
+                if (res.Status == SaveStatus.Conflict && await target.In(db.Entries.AsNoTracking(), userId).FirstOrDefaultAsync() is { } latest)
                 {
                     // Changed during the import: append to whatever is there now.
-                    var latest = await db.Entries.AsNoTracking().FirstAsync(e => e.UserId == userId && e.EntryDate == item.Date);
-                    await entries.SaveAsync(userId, item.Date, entries.Decrypt(key, latest).TrimEnd() + "\n\n" + incoming, latest.Version, "import");
+                    await entries.SaveAsync(userId, target, entries.Decrypt(key, latest).TrimEnd() + "\n\n" + incoming, latest.Version, "import");
                 }
             }
             if (action is not "skip" && (item.Tags.Count > 0 || item.Summary is not null))
-                await AddTagsAndSummaryAsync(userId, key, item);
+                await AddTagsAndSummaryAsync(userId, key, item, target);
             db.ChangeTracker.Clear();
         }
         return new ImportResult(created, appended, replaced, skipped, unchanged, days, parsed.Warnings, dryRun);
     }
 
-    private async Task AddTagsAndSummaryAsync(string userId, UserKey key, ImportedEntry item)
+    private async Task AddTagsAndSummaryAsync(string userId, UserKey key, ImportedEntry item, EntryRef target)
     {
-        var entry = await db.Entries.Include(e => e.Tags).Include(e => e.Ai).FirstOrDefaultAsync(e => e.UserId == userId && e.EntryDate == item.Date);
+        var entry = await target.In(db.Entries.Include(e => e.Tags).Include(e => e.Ai), userId).FirstOrDefaultAsync();
         if (entry is null)
         {
-            entry = new JournalEntry { UserId = userId, EntryDate = item.Date, ContentHash = EntryService.ContentHash(key, "") };
+            if (target.Date is not { } date) return;
+            entry = new JournalEntry { UserId = userId, EntryDate = date, ContentHash = EntryService.ContentHash(key, "") };
             db.Entries.Add(entry);
             await db.SaveChangesAsync();
         }

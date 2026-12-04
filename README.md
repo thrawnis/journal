@@ -14,7 +14,9 @@ Entries are stored as Markdown, so they stay portable.
   screen.
 - **Export and import** as Word (.docx), Markdown, plain text, a zip of one
   Markdown file per day (works with Obsidian), or JSON. Every export can be
-  imported back. Templates show the structure imports read, every day can be
+  imported back. Entries can also be dated to just a month or a year (with a
+  title), for memories without an exact day; imports mark headings with only
+  part of a date, or a range of dates, for review. Templates show the structure imports read, every day can be
   reviewed and edited before it's saved, and (with AI on) the AI can find the
   days in a loosely structured document without changing its text.
 - **Search** by words, "exact phrases", `-excluded` words, `*`/`?` wildcards,

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { rowProblem, tagList, toImportFile, toReview, wordCount, type ReviewDay } from '../utils/importReview';
+import { importDayKey, precisionPatch, reviewKey, rowProblem, tagList, toImportFile, toReview, wordCount, type ReviewDay } from '../utils/importReview';
 
-const day = (over: Partial<ReviewDay> = {}): ReviewDay => ({ key: 1, date: '2026-06-01', content: 'Hello', tags: '', include: true, ...over });
+const day = (over: Partial<ReviewDay> = {}): ReviewDay => ({ key: 1, date: '2026-06-01', precision: 'day', title: '', content: 'Hello', tags: '', include: true, note: null, ...over });
 
 describe('importReview', () => {
   it('puts text without a date first, left out', () => {
@@ -31,5 +31,43 @@ describe('importReview', () => {
     const body = JSON.parse(await f.text());
     expect(body).toMatchObject({ format: 'journal-export', version: 1 });
     expect(body.entries).toEqual([{ date: '2026-06-01', content: 'Hello', tags: ['trip'], summary: 'Sum' }]);
+  });
+
+  it('keeps the review notes and titles of month and year entries', () => {
+    const rows = toReview({ days: [{ date: '2019-06-01', content: 'Trip', tags: [], words: 1, precision: 'month', title: 'June 1–5, 2019', note: 'A range.' }], warnings: [], undated: null });
+    expect(rows[0]).toMatchObject({ precision: 'month', title: 'June 1–5, 2019', note: 'A range.' });
+    expect(toReview({ days: [], warnings: [], undated: 'Intro' })[0].note).toMatch(/before the first date/);
+  });
+
+  it('checks month and year entries by their year; a title alone is enough', () => {
+    expect(rowProblem(day({ precision: 'year', date: '2019-01-01' }))).toBeUndefined();
+    expect(rowProblem(day({ precision: 'year', date: '20-01-01' }))).toMatch(/year between/);
+    expect(rowProblem(day({ precision: 'month', date: '' }))).toMatch(/year between/);
+    expect(rowProblem(day({ precision: 'month', date: '2019-06-01', content: '', title: 'Moving' }))).toBeUndefined();
+    expect(rowProblem(day({ precision: 'day', content: '', title: 'Moving' }))).toMatch(/empty/);
+  });
+
+  it('changes precision, keeping a title as the first line when it becomes a day', () => {
+    const m = day({ precision: 'month', date: '2019-06-01', title: ' June 1–5,  2019 ', content: 'Trip\n', note: 'x' });
+    expect(precisionPatch(m, 'year')).toEqual({ precision: 'year', note: null, date: '2019-01-01' });
+    expect(precisionPatch(m, 'day')).toEqual({ precision: 'day', title: '', note: null, date: '2019-06-01', content: '**June 1–5, 2019**\n\nTrip\n' });
+    expect(precisionPatch(day({ date: '2019-06-10' }), 'month')).toMatchObject({ date: '2019-06-01' });
+    expect(precisionPatch(day({ date: '' }), 'year')).toMatchObject({ date: '' });
+  });
+
+  it('matches rows to the dry run by period and title', () => {
+    expect(reviewKey(day())).toBe('2026-06-01');
+    expect(reviewKey(day({ precision: 'month', date: '2019-06-01', title: ' Moving  House ' }))).toBe('2019-06|moving house');
+    expect(importDayKey({ date: '2019-06', precision: 'month', title: 'Moving house', words: 1, action: 'create', tags: 0, preview: '' })).toBe('2019-06|moving house');
+    expect(importDayKey({ date: '2026-06-01', words: 1, action: 'create', tags: 0, preview: '' })).toBe('2026-06-01');
+  });
+
+  it('sends month and year entries as their period, with the title', async () => {
+    const f = toImportFile([day({ precision: 'year', date: '2019-01-01', title: ' The  year ', content: 'Y' }), day({ precision: 'month', date: '2019-06-01', content: 'M' })]);
+    const body = JSON.parse(await f.text());
+    expect(body.entries).toEqual([
+      { date: '2019', content: 'Y', tags: [], summary: null, title: 'The year' },
+      { date: '2019-06', content: 'M', tags: [], summary: null },
+    ]);
   });
 });

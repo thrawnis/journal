@@ -17,6 +17,29 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
     public DbSet<EntryTag> EntryTags => Set<EntryTag>();
     public DbSet<EntryAiData> EntryAiData => Set<EntryAiData>();
 
+    /// <summary>Keeps each entry's PeriodEnd in step with its date and precision, wherever it's written.</summary>
+    public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken ct = default)
+    {
+        SyncPeriodEnds();
+        return base.SaveChangesAsync(acceptAllChangesOnSuccess, ct);
+    }
+
+    public override int SaveChanges(bool acceptAllChangesOnSuccess)
+    {
+        SyncPeriodEnds();
+        return base.SaveChanges(acceptAllChangesOnSuccess);
+    }
+
+    private void SyncPeriodEnds()
+    {
+        foreach (var e in ChangeTracker.Entries<JournalEntry>())
+            if (e.State is EntityState.Added or EntityState.Modified)
+            {
+                var end = Services.Period.Of(e.Entity).End;
+                if (e.Entity.PeriodEnd != end) e.Entity.PeriodEnd = end;
+            }
+    }
+
     protected override void OnModelCreating(ModelBuilder b)
     {
         base.OnModelCreating(b);
@@ -55,7 +78,10 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
 
         b.Entity<JournalEntry>(e =>
         {
-            e.HasIndex(x => new { x.UserId, x.EntryDate }).IsUnique();
+            // One entry per day; any number of month and year entries.
+            e.HasIndex(x => new { x.UserId, x.EntryDate }).IsUnique().HasFilter("\"Precision\" = 0").HasDatabaseName("IX_Entries_UserId_Day");
+            e.HasIndex(x => new { x.UserId, x.EntryDate, x.Precision });
+            e.HasIndex(x => new { x.UserId, x.PeriodEnd });
             e.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
             e.Property(x => x.Version).IsConcurrencyToken();
         });

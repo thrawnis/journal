@@ -10,6 +10,7 @@ import Icon from './Icon';
 import { MAX_TAG_LENGTH, MAX_TAGS, mergeTagNames, normalizeTag } from '../utils/tags';
 import styles from './TagEditor.module.css';
 
+/** `date` is the entry's key: a day's date (the day is made if needed), or an entry id. */
 export default function TagEditor({ date, tags, onChange }: { date: string; tags: Tag[]; onChange: (e: Entry) => void }) {
   const [adding, setAdding] = useState(false);
   const [text, setText] = useState('');

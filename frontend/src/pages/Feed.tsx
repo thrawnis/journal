@@ -11,6 +11,7 @@ import { tagStore } from '../utils/tagStore';
 import { shortDate } from '../utils/dates';
 import DayCard from '../components/DayCard';
 import CalendarDialog from '../components/CalendarDialog';
+import { entryKey, entryName } from '../utils/period';
 import Icon from '../components/Icon';
 import styles from './Feed.module.css';
 
@@ -85,8 +86,9 @@ function Feed() {
     return () => io.disconnect();
   }, [hasMore, loadMore, error, entries.length]);
 
-  const onEntryChange = useCallback((date: string, e: Entry | null) => {
-    setEntries(cur => (e ? mergeEntries(cur, [e]) : cur.filter(x => x.date !== date)));
+  const onEntryChange = useCallback((key: string, e: Entry | null) => {
+    // A month or year entry may have moved: drop it under its key, then put it back where it now belongs.
+    setEntries(cur => { const rest = cur.filter(x => entryKey(x) !== key); return e ? mergeEntries(rest, [e]) : rest; });
   }, []);
 
   const items = buildFeed(entries, today, !tagId);
@@ -106,7 +108,10 @@ function Feed() {
                 </span>
               )}
         </div>
-        <button type="button" className="btn" onClick={() => setCalendar(true)}><Icon name="calendar" size={18} /> Go to a day</button>
+        <div className="row">
+          <button type="button" className="btn" onClick={() => setCalendar(true)}><Icon name="calendar" size={18} /> Go to a day</button>
+          <Link className="btn btn-ghost" to="/periods" title="Entries for a month or a year, without an exact day">Month &amp; year</Link>
+        </div>
       </div>
 
       {!tagId && onThisDay.length > 0 && (
@@ -124,7 +129,7 @@ function Feed() {
 
       {items.map(it => it.kind === 'gap'
         ? <div key={it.key} className={styles.gap} aria-hidden="true">{gapText(it.days)}</div>
-        : <DayCard key={it.date} date={it.date} entry={it.entry} today={today} onEntryChange={onEntryChange} linkDate highlightToday />)}
+        : <DayCard key={it.key} date={it.date} entry={it.entry} today={today} onEntryChange={onEntryChange} linkDate highlightToday />)}
 
       {error && (
         <div className="notice notice-danger" role="alert">
@@ -134,7 +139,7 @@ function Feed() {
       <div ref={sentinel} className={styles.sentinel}>
         {loading && <span className="muted"><span className="spinner" /> Loading…</span>}
         {!loading && !hasMore && entries.length > 0 && (
-          <span className="muted">That's the beginning{entries.length ? ` — ${shortDate(entries[entries.length - 1].date)}` : ''}.</span>
+          <span className="muted">That's the beginning{entries.length ? ` — ${beginning(entries[entries.length - 1])}` : ''}.</span>
         )}
         {!loading && !hasMore && entries.length === 0 && tagId && <span className="muted">No days have this tag.</span>}
       </div>
@@ -146,6 +151,8 @@ function Feed() {
     </div>
   );
 }
+
+const beginning = (e: Entry) => (e.precision === 'day' ? shortDate(e.date) : entryName(e));
 
 function previewOf(md: string): string {
   const t = md.replace(/[#*_>`~[\]()|-]/g, ' ').replace(/<\/?u>/g, '').replace(/\s+/g, ' ').trim();

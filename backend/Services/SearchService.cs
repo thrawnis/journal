@@ -8,7 +8,8 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Journal.Services;
 
-public record SearchHit(string Date, string Snippet, List<int[]> Highlights, int Score, int WordCount, List<TagDto> Tags, string? Summary);
+public record SearchHit(string Date, string Snippet, List<int[]> Highlights, int Score, int WordCount, List<TagDto> Tags, string? Summary,
+    Guid Id, string Precision, string Period, string? Title);
 public record SearchResponse(List<SearchHit> Results, int Total, bool Truncated);
 
 /// <summary>
@@ -107,21 +108,23 @@ public partial class SearchService(AppDbContext db, EntryService entries, TagSer
         }
 
         var candidates = db.Entries.AsNoTracking().Include(e => e.Tags).Include(e => e.Ai).Where(e => e.UserId == userId);
-        if (from is { } f) candidates = candidates.Where(e => e.EntryDate >= f);
+        // Month and year entries match any range they overlap.
+        if (from is { } f) candidates = candidates.Where(e => e.PeriodEnd >= f);
         if (to is { } t) candidates = candidates.Where(e => e.EntryDate <= t);
         foreach (var id in wantedTagIds) candidates = candidates.Where(e => e.Tags.Any(x => x.TagId == id));
-        var list = await candidates.OrderByDescending(e => e.EntryDate).ToListAsync();
+        var list = await candidates.OrderByDescending(e => e.EntryDate).ThenBy(e => e.Precision).ThenByDescending(e => e.CreatedAt).ToListAsync();
 
         var hits = new List<SearchHit>();
         foreach (var e in list)
         {
             var markdown = entries.Decrypt(key, e);
             var summary = key.DecryptOrNull(e.Ai?.SummaryEncrypted, Purpose.Summary);
-            if (markdown.Length == 0 && e.Tags.Count == 0) continue;
+            var title = e.Precision == DatePrecision.Day ? null : EntryService.DecryptTitle(key, e);
+            if (markdown.Length == 0 && e.Tags.Count == 0 && string.IsNullOrEmpty(title)) continue;
             var plain = MarkdownText.ToPlainText(markdown);
             var entryTagNames = e.Tags.Select(x => tagNames.GetValueOrDefault(x.TagId)).OfType<string>().ToList();
             var folded = Fold(plain);
-            var foldedExtra = Fold(string.Join(" ", entryTagNames) + " " + (summary ?? ""));
+            var foldedExtra = Fold(string.Join(" ", entryTagNames) + " " + (summary ?? "") + " " + title);
 
             var score = 0;
             var highlights = new List<(int, int)>();
@@ -140,7 +143,7 @@ public partial class SearchService(AppDbContext db, EntryService entries, TagSer
             var (snippet, ranges) = Snippet(plain, highlights);
             hits.Add(new SearchHit(e.EntryDate.ToString("yyyy-MM-dd"), snippet, ranges, score, e.WordCount,
                 e.Tags.Where(x => tagNames.ContainsKey(x.TagId)).Select(x => new TagDto(x.TagId, tagNames[x.TagId], x.Source.ToString().ToLowerInvariant())).ToList(),
-                summary));
+                summary, e.Id, e.Precision.ToString().ToLowerInvariant(), Period.Of(e).Key, string.IsNullOrEmpty(title) ? null : title));
         }
         if (sort == "relevance") hits = hits.OrderByDescending(h => h.Score).ThenByDescending(h => h.Date, StringComparer.Ordinal).ToList();
         var total = hits.Count;

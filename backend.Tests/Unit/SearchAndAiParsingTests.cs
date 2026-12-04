@@ -101,6 +101,8 @@ public class AiParsingTests
     public void FindsCitedDates()
     {
         Assert.Equal(new HashSet<string> { "2024-03-05", "2025-01-01" }, AiAskService.CitedDates("On [2024-03-05] and [2025-01-01], also 2023-01-01."));
+        // Month and year entries are cited by their month or year.
+        Assert.Equal(new HashSet<string> { "2019-06", "2018" }, AiAskService.CitedDates("You moved [2019-06], after [2018]; not [19]."));
     }
 
     [Fact]

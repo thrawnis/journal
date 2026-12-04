@@ -32,3 +32,10 @@
 .footer { position: sticky; bottom: calc(env(safe-area-inset-bottom) + 8px); z-index: 2; box-shadow: 0 4px 18px rgb(0 0 0 / 12%); }
 .footer p { margin: 0 0 10px; }
 @media (max-width: 720px) { .footer { bottom: calc(var(--tabbar-height, 64px) + env(safe-area-inset-bottom) + 8px); } }
+
+.toCheck { margin-top: 12px; }
+.toCheck > div { margin-top: 8px; }
+.flagged { border-left: 4px solid var(--warn); }
+.note { margin: 8px 0 0; font-size: 0.95em; }
+.precision { width: auto; }
+.year { max-width: 90px; }

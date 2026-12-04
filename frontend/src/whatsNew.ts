@@ -20,6 +20,8 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'Download a Word, Markdown or JSON template that shows how to lay out a file for importing.',
       'If you\'ve turned on AI, it can find the days in a loosely structured document, like a Word diary where dates are written in different ways. It only marks where each day starts; your words are kept exactly as written.',
       'Exports now include AI summaries unless you untick them.',
+      'You can now write entries for just a month or a year, for memories you can\'t pin to a day. Give each one a title if you like, and add as many as you want. They appear in your journal at the start of their month or year, and all together on the new “Month & year” page.',
+      'When a file you import has a date range or only part of a date (like “June 2019”, “Summer 2019” or “1–5 June 2019”), the review screen marks those entries so you can check them and choose a day, a month or a year.',
       'Passkeys now work when the journal is reached through Nginx Proxy Manager, a Cloudflare Tunnel or both, at every address the server\'s owner lists. If passkeys can\'t work at the address you\'re using, the sign-in page and Settings now say why instead of failing.',
     ],
   },

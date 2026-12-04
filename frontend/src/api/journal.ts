@@ -8,14 +8,21 @@ export type SaveResponse = { status: 'saved' | 'unchanged'; entry: Entry | null 
 export const entriesApi = {
   feed: (before?: string | null, limit = 15, tagId?: number) =>
     api.get<FeedPage>('/entries', { params: { before: before ?? undefined, limit, tagId } }).then(r => r.data),
-  get: (date: string) => api.get<Entry>(`/entries/${date}`).then(r => r.data),
-  save: (date: string, content: string, baseVersion: number) =>
-    api.put<SaveResponse>(`/entries/${date}`, { content, baseVersion }).then(r => r.data),
-  remove: (date: string) => api.delete(`/entries/${date}`),
-  setTags: (date: string, names: string[]) => api.put<Entry>(`/entries/${date}/tags`, { names }).then(r => r.data),
-  revisions: (date: string) => api.get<Revision[]>(`/entries/${date}/revisions`).then(r => r.data),
-  revision: (date: string, id: number) => api.get<{ id: number; savedAt: string; content: string }>(`/entries/${date}/revisions/${id}`).then(r => r.data),
-  restore: (date: string, id: number) => api.post<Entry>(`/entries/${date}/revisions/${id}/restore`).then(r => r.data),
+  // `key` is a day's date (yyyy-MM-dd) or any entry's id (see utils/period.ts entryKey).
+  get: (key: string) => api.get<Entry>(`/entries/${key}`).then(r => r.data),
+  save: (key: string, content: string, baseVersion: number) =>
+    api.put<SaveResponse>(`/entries/${key}`, { content, baseVersion }).then(r => r.data),
+  remove: (key: string) => api.delete(`/entries/${key}`),
+  setTags: (key: string, names: string[]) => api.put<Entry>(`/entries/${key}/tags`, { names }).then(r => r.data),
+  revisions: (key: string) => api.get<Revision[]>(`/entries/${key}/revisions`).then(r => r.data),
+  revision: (key: string, id: number) => api.get<{ id: number; savedAt: string; content: string }>(`/entries/${key}/revisions/${id}`).then(r => r.data),
+  restore: (key: string, id: number) => api.post<Entry>(`/entries/${key}/revisions/${id}/restore`).then(r => r.data),
+  /** A new month or year entry: `period` is "2019-06" or "2019". */
+  create: (period: string, title: string, content?: string) => api.post<Entry>('/entries', { period, title, content }).then(r => r.data),
+  /** Every month and year entry, newest first. */
+  periods: () => api.get<Entry[]>('/entries/periods').then(r => r.data),
+  /** Moves a month or year entry to another month or year, and sets its title. */
+  setPeriod: (id: string, period: string, title: string) => api.put<Entry>(`/entries/${id}/period`, { period, title }).then(r => r.data),
   dates: () => api.get<{ date: string; words: number }[]>('/entries/dates').then(r => r.data),
   onThisDay: (date: string) => api.get<Entry[]>('/entries/on-this-day', { params: { date } }).then(r => r.data),
   stats: (today: string) => api.get<{ entries: number; words: number; streak: number; first: string | null }>('/entries/stats', { params: { today } }).then(r => r.data),
@@ -39,7 +46,7 @@ export const searchApi = {
 
 export const aiApi = {
   status: () => api.get<AiStatus>('/ai/status').then(r => r.data),
-  process: (date: string) => api.post(`/ai/entries/${date}/process`),
+  process: (key: string) => api.post(`/ai/entries/${key}/process`),
   ask: (question: string, history: AskTurn[], from?: string, to?: string, signal?: AbortSignal) =>
     api.post<AskResponse>('/ai/ask', { question, history, from: from || null, to: to || null }, { signal }).then(r => r.data),
   deleteData: () => api.delete<{ entries: number }>('/ai/data').then(r => r.data),

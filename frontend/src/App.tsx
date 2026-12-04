@@ -17,6 +17,8 @@ const Ask = lazy(() => import('./pages/Ask'));
 const Settings = lazy(() => import('./pages/settings/Settings'));
 const WhatsNew = lazy(() => import('./pages/WhatsNew'));
 const Import = lazy(() => import('./pages/Import'));
+const Periods = lazy(() => import('./pages/Periods'));
+const EntryPage = lazy(() => import('./pages/EntryPage'));
 const SetupMfa = lazy(() => import('./pages/auth/SetupMfa'));
 const Register = lazy(() => import('./pages/auth/Register'));
 const RemindersOff = lazy(() => import('./pages/RemindersOff'));
@@ -76,6 +78,8 @@ const router = createBrowserRouter([
           { path: '/settings', element: <Settings /> },
           { path: '/whats-new', element: <WhatsNew /> },
           { path: '/import', element: <Import /> },
+          { path: '/periods', element: <Periods /> },
+          { path: '/entry/:id', element: <EntryPage /> },
         ],
       },
       { path: '*', element: <NotFound /> },

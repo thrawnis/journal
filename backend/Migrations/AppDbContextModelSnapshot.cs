@@ -324,6 +324,16 @@ namespace Journal.Migrations
                     b.Property<DateOnly>("EntryDate")
                         .HasColumnType("date");
 
+                    b.Property<DateOnly>("PeriodEnd")
+                        .HasColumnType("date");
+
+                    b.Property<int>("Precision")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("TitleEncrypted")
+                        .IsRequired()
+                        .HasColumnType("text");
+
                     b.Property<DateTime>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -341,7 +351,13 @@ namespace Journal.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("UserId", "EntryDate")
-                        .IsUnique();
+                        .IsUnique()
+                        .HasDatabaseName("IX_Entries_UserId_Day")
+                        .HasFilter("\"Precision\" = 0");
+
+                    b.HasIndex("UserId", "PeriodEnd");
+
+                    b.HasIndex("UserId", "EntryDate", "Precision");
 
                     b.ToTable("Entries");
                 });

@@ -12,6 +12,12 @@ public static class ImportTemplate
         var at = new DateTime(2026, 1, 1, 12, 0, 0, DateTimeKind.Utc);
         return
         [
+            new(new DateOnly(2025, 6, 1),
+                "This is an example of an entry without an exact day. A heading with only a month and year (*June 2025*) " +
+                "or only a year (*2025*) starts one; anything after a dash is its title, like *Example: a month entry* above.\n\n" +
+                "A heading with a range of dates, like *June 1–5, 2025*, works too. When you import, entries like these are " +
+                "pointed out so you can check their dates.\n",
+                [], null, at, at, Models.DatePrecision.Month, "Example: a month entry"),
             new(new DateOnly(2026, 1, 1),
                 "This is an example day. Replace these example days with your own, or delete them.\n\n" +
                 "**How it works:** each day starts with a heading that is just its date, like the one above. " +

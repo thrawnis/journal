@@ -139,7 +139,7 @@ public class Reminders(AppDbContext db, EncryptionService encryption, IEmailSend
 
             // Not for days before the account existed.
             var createdLocal = DateOnly.FromDateTime(LocalNow(u.CreatedAt, u.TimeZoneId));
-            var written = await db.Entries.AnyAsync(e => e.UserId == u.Id && e.EntryDate == yesterday && e.ContentEncrypted != "", ct);
+            var written = await db.Entries.AnyAsync(e => e.UserId == u.Id && e.Precision == DatePrecision.Day && e.EntryDate == yesterday && e.ContentEncrypted != "", ct);
             if (written || createdLocal > yesterday)
             {
                 u.ReminderCheckedFor = yesterday;

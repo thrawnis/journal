@@ -2,14 +2,17 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { transferApi } from '../api/journal';
 import { errorMessage } from '../api/client';
-import type { ImportDay, ImportResult, ParsedImport } from '../api/types';
+import type { ImportDay, ImportResult, ParsedImport, Precision } from '../api/types';
 import { useAuth } from '../contexts/auth';
 import { usePageTitle } from '../hooks/usePageTitle';
 import { useUnsavedChanges } from '../hooks/useUnsavedChanges';
 import { alertDialog, confirmDialog } from '../utils/dialogs';
 import { downloadBlob } from '../utils/download';
 import { isValidDate, longDate } from '../utils/dates';
-import { rowProblem, tagList, toImportFile, toReview, wordCount, type ReviewDay } from '../utils/importReview';
+import {
+  importDayKey, monthOf, precisionPatch, reviewKey, rowProblem, tagList, toImportFile, toReview, wordCount, yearOf, type ReviewDay,
+} from '../utils/importReview';
+import { monthNames, periodLabel, validPeriod } from '../utils/period';
 import { tagStore } from '../utils/tagStore';
 import MarkdownView from '../components/MarkdownView';
 import styles from './Import.module.css';
@@ -46,6 +49,7 @@ export default function Import() {
   const [conflict, setConflict] = useState<Conflict>('append');
   const [check, setCheck] = useState<ImportResult | null>(null);
   const [editing, setEditing] = useState<number | null>(null);
+  const [onlyToCheck, setOnlyToCheck] = useState(false);
   const job = useRef<{ id: string; stop: boolean } | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -61,6 +65,7 @@ export default function Import() {
     setWarnings(parsed.warnings);
     setCheck(null);
     setEditing(null);
+    setOnlyToCheck(false);
     setStep({ kind: 'review' });
   };
 
@@ -113,7 +118,11 @@ export default function Import() {
 
   const included = days.filter(d => d.include);
   const problems = useMemo(() => new Map(days.map(d => [d.key, rowProblem(d)] as const).filter(([, p]) => p)), [days]);
-  const actions = useMemo(() => new Map<string, ImportDay>((check?.days ?? []).map(d => [d.date, d])), [check]);
+  const actions = useMemo(() => new Map<string, ImportDay>((check?.days ?? []).map(d => [importDayKey(d), d])), [check]);
+  const toCheck = days.filter(d => d.note).length;
+  const shown = onlyToCheck && toCheck > 0 ? days.filter(d => d.note) : days;
+  const noun = (n: number) => (days.some(d => d.precision !== 'day') ? (n === 1 ? 'entry' : 'entries') : (n === 1 ? 'day' : 'days'));
+  const months = useMemo(() => monthNames(), []);
 
   const runCheck = async () => {
     setBusy(true); setError(undefined);
@@ -252,8 +261,15 @@ export default function Import() {
       <section className={`card ${styles.card}`}>
         <h1>Review before importing</h1>
         <p className={styles.lead}>
-          {days.length} {days.length === 1 ? 'day' : 'days'} found{file ? ` in ${file.name}` : ''}. Check the dates and text, fix anything that looks off, and untick anything you don't want. Nothing is saved yet.
+          {days.length} {noun(days.length)} found{file ? ` in ${file.name}` : ''}. Check the dates and text, fix anything that looks off, and untick anything you don't want. Nothing is saved yet.
         </p>
+        {toCheck > 0 && (
+          <div className={`notice notice-warn ${styles.toCheck}`} role="status">
+            <strong>{toCheck} {toCheck === 1 ? 'entry needs' : 'entries need'} a look.</strong> Their dates were missing, a range, or only part of a date.
+            They're marked below: pick a day, a month or a year for each, then choose “Looks right”.
+            <div><button type="button" className="btn btn-small" onClick={() => setOnlyToCheck(o => !o)}>{onlyToCheck ? 'Show all' : 'Show only these'}</button></div>
+          </div>
+        )}
         {warnings.length > 0 && <ul className={`notice notice-warn ${styles.warnings}`}>{warnings.slice(0, 10).map((w, i) => <li key={i}>{w}</li>)}</ul>}
         <div className={styles.toolbar}>
           <div className="row">
@@ -272,21 +288,62 @@ export default function Import() {
       </section>
 
       <ol className={styles.days}>
-        {days.map(d => {
+        {shown.map(d => {
           const problem = problems.get(d.key);
-          const action = d.include && isValidDate(d.date) ? actions.get(d.date) : undefined;
+          const action = d.include && validPeriod(d.precision, d.date) ? actions.get(reviewKey(d)) : undefined;
+          const when = !d.date ? 'Text without a date'
+            : d.precision === 'day' ? (isValidDate(d.date) ? longDate(d.date) : 'No date')
+            : validPeriod(d.precision, d.date) ? periodLabel(d.precision, d.date) : 'No date';
+          const setYear = (v: string) => {
+            const y = v.replace(/\D/g, '').slice(0, 4);
+            change(d.key, { note: null, date: d.precision === 'year' ? `${y}-01-01` : `${y}-${String(monthOf(d.date)).padStart(2, '0')}-01` });
+          };
           return (
-            <li key={d.key} className={`card ${styles.day} ${d.include ? '' : styles.excluded}`} aria-label={d.date ? longDate(d.date) : 'Text without a date'}>
+            <li key={d.key} className={`card ${styles.day} ${d.include ? '' : styles.excluded} ${d.note ? styles.flagged : ''}`}
+              aria-label={d.precision !== 'day' && d.title.trim() ? `${when} · ${d.title.trim()}` : when}>
               <div className={styles.dayHead}>
                 <label className="check" style={{ margin: 0 }}>
                   <input type="checkbox" checked={d.include} onChange={e => change(d.key, { include: e.target.checked })} />
                   <span>Include</span>
                 </label>
-                <label className="sr-only" htmlFor={`date-${d.key}`}>Date</label>
-                <input id={`date-${d.key}`} type="date" className={`input ${styles.date}`} value={d.date} onChange={e => change(d.key, { date: e.target.value })} />
-                <span className="muted">{d.date && isValidDate(d.date) ? longDate(d.date) : 'No date'} · {wordCount(d.content).toLocaleString()} words</span>
+                <label className="sr-only" htmlFor={`prec-${d.key}`}>Dated to</label>
+                <select id={`prec-${d.key}`} className={`select ${styles.precision}`} value={d.precision}
+                  onChange={e => change(d.key, precisionPatch(d, e.target.value as Precision))}>
+                  <option value="day">A day</option>
+                  <option value="month">A month</option>
+                  <option value="year">A year</option>
+                </select>
+                {d.precision === 'day' && <>
+                  <label className="sr-only" htmlFor={`date-${d.key}`}>Date</label>
+                  <input id={`date-${d.key}`} type="date" className={`input ${styles.date}`} value={d.date} onChange={e => change(d.key, { date: e.target.value, note: null })} />
+                </>}
+                {d.precision === 'month' && <>
+                  <label className="sr-only" htmlFor={`month-${d.key}`}>Month</label>
+                  <select id={`month-${d.key}`} className="select" value={monthOf(d.date)}
+                    onChange={e => change(d.key, { note: null, date: `${yearOf(d.date)}-${String(e.target.value).padStart(2, '0')}-01` })}>
+                    {months.map((m, i) => <option key={m} value={i + 1}>{m}</option>)}
+                  </select>
+                </>}
+                {d.precision !== 'day' && <>
+                  <label className="sr-only" htmlFor={`year-${d.key}`}>Year</label>
+                  <input id={`year-${d.key}`} className={`input ${styles.year}`} inputMode="numeric" maxLength={4} placeholder="Year"
+                    value={yearOf(d.date)} onChange={e => setYear(e.target.value)} />
+                </>}
+                <span className="muted">{when} · {wordCount(d.content).toLocaleString()} words</span>
                 {action && <span className={styles.action}>{actionText[action.action] ?? action.action}</span>}
               </div>
+              {d.note && (
+                <p className={styles.note}>
+                  <strong>Check this:</strong> {d.note}{' '}
+                  <button type="button" className="btn btn-small" onClick={() => change(d.key, { note: null })}>Looks right</button>
+                </p>
+              )}
+              {d.precision !== 'day' && (
+                <div className={styles.tagsRow}>
+                  <label className="label" htmlFor={`title-${d.key}`}>Title</label>
+                  <input id={`title-${d.key}`} className="input" maxLength={200} value={d.title} placeholder="Optional" onChange={e => change(d.key, { title: e.target.value })} />
+                </div>
+              )}
               <div className={styles.tagsRow}>
                 <label className="label" htmlFor={`tags-${d.key}`}>Tags</label>
                 <input id={`tags-${d.key}`} className="input" value={d.tags} placeholder="comma, separated" onChange={e => change(d.key, { tags: e.target.value })}
@@ -319,7 +376,7 @@ export default function Import() {
         {error && <p className="error-text" role="alert">{error}</p>}
         <div className="row">
           <button type="button" className="btn btn-primary" disabled={busy || included.length === 0 || problems.size > 0} onClick={() => void doImport()}>
-            {busy ? 'Working…' : `Import ${included.length} ${included.length === 1 ? 'day' : 'days'}`}
+            {busy ? 'Working…' : `Import ${included.length} ${noun(included.length)}`}
           </button>
           <button type="button" className="btn" disabled={busy || included.length === 0 || problems.size > 0} onClick={() => void runCheck()}>Check against my journal</button>
           <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => void startOver()}>Start again</button>

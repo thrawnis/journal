@@ -1,5 +1,7 @@
 using System.IO.Compression;
 using System.Text;
+using Journal.Models;
+using Journal.Services;
 using Journal.Services.Formats;
 
 namespace Journal.Tests.Unit;
@@ -147,6 +149,9 @@ public class ImportExportTests
 
     private static readonly List<ExportEntry> Sample =
     [
+        new(new DateOnly(2026, 1, 1), "Things from this year without a day.\n", ["memories"], "A year.", DateTime.UtcNow, DateTime.UtcNow, DatePrecision.Year),
+        new(new DateOnly(2026, 11, 1), "Packing.\n", [], null, DateTime.UtcNow, DateTime.UtcNow, DatePrecision.Month, "Moving *house* & [stuff] — part_2"),
+        new(new DateOnly(2026, 11, 1), "A second entry for the same month.\n", ["work"], null, DateTime.UtcNow, DateTime.UtcNow, DatePrecision.Month, "Work: notes"),
         new(new DateOnly(2026, 11, 30), "A **bold** start with <u>underline</u> and *italics*.\n\n- milk\n- eggs\n\n1. one\n2. two\n", ["groceries", "Home Life"], "You shopped.", DateTime.UtcNow, DateTime.UtcNow),
         new(new DateOnly(2026, 12, 1), "> A quote\n\nAnd a [link](https://example.com).\n", [], null, DateTime.UtcNow, DateTime.UtcNow),
         new(new DateOnly(2026, 12, 2), "Just one line.\n", ["work"], "Work day.", DateTime.UtcNow, DateTime.UtcNow),
@@ -154,9 +159,10 @@ public class ImportExportTests
 
     private static void AssertSameDays(ImportParseResult r, bool checkFormatting, bool tags = true, bool summaries = true)
     {
-        Assert.Equal(Sample.Select(s => s.Date), r.Entries.Select(e => e.Date));
+        Assert.Equal(Sample.Select(s => s.Period), r.Entries.Select(e => e.Period));
         for (var i = 0; i < Sample.Count; i++)
         {
+            Assert.Equal(Sample[i].Title, r.Entries[i].Title);
             Assert.Equal(MarkdownText.ToPlainText(Sample[i].Markdown), MarkdownText.ToPlainText(r.Entries[i].Markdown));
             if (checkFormatting) Assert.Equal(Sample[i].Markdown.Trim(), r.Entries[i].Markdown.Trim().Replace("(<https://example.com>)", "(https://example.com)"));
             if (tags) Assert.Equal(Sample[i].Tags, r.Entries[i].Tags);
@@ -194,10 +200,10 @@ public class ImportExportTests
         var r = JournalImport.Parse("journal.docx", new MemoryStream(JournalExport.Docx(Sample, new ExportOptions(true, true))), null);
         Assert.Empty(r.Warnings);
         AssertSameDays(r, checkFormatting: false);
-        Assert.Contains("**bold**", r.Entries[0].Markdown);
-        Assert.Contains("<u>underline</u>", r.Entries[0].Markdown);
-        Assert.Contains("- milk", r.Entries[0].Markdown);
-        Assert.Contains("2. two", r.Entries[0].Markdown);
+        Assert.Contains("**bold**", r.Entries[3].Markdown);
+        Assert.Contains("<u>underline</u>", r.Entries[3].Markdown);
+        Assert.Contains("- milk", r.Entries[3].Markdown);
+        Assert.Contains("2. two", r.Entries[3].Markdown);
     }
 
     [Fact]
@@ -218,5 +224,98 @@ public class ImportExportTests
         Assert.DoesNotContain("Summary:", md);
         var r = Parse("journal.md", md);
         Assert.All(r.Entries, e => { Assert.Empty(e.Tags); Assert.Null(e.Summary); });
+    }
+
+    // ── Headings with part of a date, or a range ──
+
+    [Theory]
+    [InlineData("June 2019", "2019-06", null)]
+    [InlineData("**June 2019**", "2019-06", null)]
+    [InlineData("Sept. 2019", "2019-09", null)]
+    [InlineData("2019-06", "2019-06", null)]
+    [InlineData("2019", "2019", null)]
+    [InlineData("June 2019 — Moving house", "2019-06", "Moving house")]
+    [InlineData("2019: A year of changes", "2019", "A year of changes")]
+    [InlineData("1998 - College", "1998", "College")]
+    [InlineData("Summer 2019", "2019", "Summer 2019")]
+    [InlineData("Winter 2019 – Snow", "2019", "Winter 2019 — Snow")]
+    public void ReadsHeadingsWithPartOfADate(string heading, string period, string? title)
+    {
+        var h = JournalImport.ParseHeading(heading);
+        Assert.NotNull(h);
+        Assert.Equal(period, h.Period.Key);
+        Assert.Equal(title, h.Title);
+        Assert.NotNull(h.Note);   // pointed out on the review screen
+    }
+
+    [Theory]
+    [InlineData("June 1–5, 2019", "2019-06")]
+    [InlineData("June 1-5, 2019", "2019-06")]
+    [InlineData("Saturday, June 1 to Monday, June 3, 2019", "2019-06")]
+    [InlineData("June 28 – July 3, 2019", "2019")]
+    [InlineData("2019-06-01 – 2019-06-05", "2019-06")]
+    [InlineData("6/1/2019 - 6/5/2019", "2019-06")]
+    [InlineData("1–5 June 2019", "2019-06")]
+    [InlineData("June–July 2019", "2019")]
+    [InlineData("2018–2019", "2018")]
+    [InlineData("Dec 30, 2018 - Jan 2, 2019", "2018")]
+    public void ReadsDateRangesAsEntriesToReview(string heading, string period)
+    {
+        var h = JournalImport.ParseHeading(heading);
+        Assert.NotNull(h);
+        Assert.Equal(period, h.Period.Key);
+        Assert.Equal(heading, h.Title);          // the range as written is kept
+        Assert.Contains("range", h.Note);
+    }
+
+    [Theory]
+    [InlineData("Trip to Paris")]
+    [InlineData("We moved in June 2019")]
+    [InlineData("Chapter 12")]
+    [InlineData("June 5–1, 2019")]
+    [InlineData("1750")]
+    [InlineData("2019-13")]
+    public void OtherHeadingsArentDates(string heading) => Assert.Null(JournalImport.ParseHeading(heading));
+
+    [Fact]
+    public void WholeDatesStayDaysWithNothingToReview()
+    {
+        var h = JournalImport.ParseHeading("Wednesday, December 2, 2026");
+        Assert.Equal(Period.Day(new DateOnly(2026, 12, 2)), h!.Period);
+        Assert.Null(h.Note);
+        Assert.Null(h.Title);
+    }
+
+    [Fact]
+    public void MonthAndYearHeadingsThatOnlyGroupDaysAreNotEntries()
+    {
+        var r = Parse("j.md", "# 2019\n\n## June 2019\n\n### June 1, 2019\n\nA day.\n\n## July 2019\n\nSome notes about July.\n");
+        Assert.Equal(["2019-06-01", "2019-07"], r.Entries.Select(e => e.Period.Key));
+        Assert.Equal("Some notes about July.\n", r.Entries[1].Markdown);
+        Assert.Equal("Only a month and year were given.", r.Entries[1].Note);
+    }
+
+    [Fact]
+    public void SeveralEntriesForOneMonthStaySeparate()
+    {
+        var r = Parse("j.md", "# June 2019 — First\n\nOne.\n\n# 2019-06-10\n\nA day.\n\n# June 2019 — Second\n\nTwo.\n\n# June 2019\n\nThree.\n");
+        Assert.Equal(["2019-06", "2019-06", "2019-06", "2019-06-10"], r.Entries.Select(e => e.Period.Key));
+        Assert.Equal(["First", "Second", null], r.Entries.Take(3).Select(e => e.Title));
+    }
+
+    [Fact]
+    public void PlainTextReadsRangesAndYears()
+    {
+        var r = Parse("j.txt", "June 1-5, 2019\n\nA trip.\n\n2020\n\nA whole year.\n");
+        Assert.Equal(["2019-06", "2020"], r.Entries.Select(e => e.Period.Key));
+        Assert.Equal("June 1-5, 2019", r.Entries[0].Title);
+    }
+
+    [Fact]
+    public void FrontMatterCanGiveAMonthAndATitle()
+    {
+        var r = Parse("x.md", "---\ndate: 2019-06\ntitle: \"Moving\"\n---\n\nBoxes.\n");
+        Assert.Equal("2019-06", r.Entries.Single().Period.Key);
+        Assert.Equal("Moving", r.Entries[0].Title);
     }
 }

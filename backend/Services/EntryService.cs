@@ -8,6 +8,29 @@ using Microsoft.EntityFrameworkCore;
 namespace Journal.Services;
 
 public enum SaveStatus { Saved, Unchanged, Conflict }
+
+/// <summary>Which entry a request means: a day, by its date (created when first written), or any entry by its id.</summary>
+public readonly record struct EntryRef(DateOnly? Date, Guid? Id)
+{
+    public static EntryRef Day(DateOnly d) => new(d, null);
+    public static EntryRef Of(Guid id) => new(null, id);
+
+    /// <summary>"2026-06-01" (a day) or an entry id.</summary>
+    public static bool TryParse(string? s, out EntryRef r)
+    {
+        r = default;
+        if (Guid.TryParse(s, out var id)) { r = Of(id); return true; }
+        if (Period.TryParse(s, out var p) && p.IsDay) { r = Day(p.Start); return true; }
+        return false;
+    }
+
+    public IQueryable<JournalEntry> In(IQueryable<JournalEntry> q, string userId)
+    {
+        if (Id is { } id) return q.Where(e => e.UserId == userId && e.Id == id);
+        var d = Date!.Value;
+        return q.Where(e => e.UserId == userId && e.Precision == DatePrecision.Day && e.EntryDate == d);
+    }
+}
 public record SaveResult(SaveStatus Status, JournalEntry? Entry);
 
 /// <summary>
@@ -18,7 +41,7 @@ public record SaveResult(SaveStatus Status, JournalEntry? Entry);
 /// </summary>
 public class EntryService(AppDbContext db, EncryptionService encryption, TagService tags)
 {
-    public const int MaxContentChars = 1_000_000;
+    public const int MaxContentChars = 1_000_000, MaxTitleChars = 200;
     public const int MaxRevisionsPerEntry = 50;
     public static readonly TimeSpan RevisionInterval = TimeSpan.FromMinutes(10);
     public static readonly DateOnly MinDate = new(1800, 1, 1), MaxDate = new(2299, 12, 31);
@@ -45,6 +68,16 @@ public class EntryService(AppDbContext db, EncryptionService encryption, TagServ
     public string Decrypt(UserKey key, JournalEntry e) =>
         e.ContentEncrypted.Length == 0 ? "" : key.Decrypt(e.ContentEncrypted, Purpose.EntryContent);
 
+    public static string DecryptTitle(UserKey key, JournalEntry e) =>
+        e.TitleEncrypted.Length == 0 ? "" : key.Decrypt(e.TitleEncrypted, Purpose.EntryTitle);
+
+    /// <summary>A title as stored: one line, trimmed, at most <see cref="MaxTitleChars"/> characters.</summary>
+    public static string NormalizeTitle(string? title)
+    {
+        var t = string.Join(' ', (title ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        return t.Length <= MaxTitleChars ? t : t[..MaxTitleChars].TrimEnd();
+    }
+
     /// <summary>The AI's data for an entry (its own table), or null.</summary>
     public Task<EntryAiData?> AiDataAsync(Guid entryId) =>
         db.EntryAiData.AsNoTracking().FirstOrDefaultAsync(a => a.EntryId == entryId);
@@ -57,20 +90,27 @@ public class EntryService(AppDbContext db, EncryptionService encryption, TagServ
             .OrderBy(t => t.Name, StringComparer.OrdinalIgnoreCase).ToList(),
         key.DecryptOrNull(ai?.SummaryEncrypted, Purpose.Summary),
         e.ContentEncrypted.Length > 0 && ai?.ProcessedHash != e.ContentHash,
-        ai?.ProcessedAt, ai?.Error);
+        ai?.ProcessedAt, ai?.Error,
+        e.Precision.ToString().ToLowerInvariant(), Period.Of(e).Key, e.Precision == DatePrecision.Day ? null : DecryptTitle(key, e));
 
-    /// <summary>Saves the day's text. <paramref name="baseVersion"/> is the version the edit started from (0 for a new day).</summary>
-    public async Task<SaveResult> SaveAsync(string userId, DateOnly date, string? content, int baseVersion, string reason = "edit")
+    public Task<SaveResult> SaveAsync(string userId, DateOnly date, string? content, int baseVersion, string reason = "edit") =>
+        SaveAsync(userId, EntryRef.Day(date), content, baseVersion, reason);
+
+    /// <summary>
+    /// Saves an entry's text. <paramref name="baseVersion"/> is the version the edit started from (0 for a new day).
+    /// A day is created when first written; month and year entries are created with <see cref="CreateAsync"/>.
+    /// </summary>
+    public async Task<SaveResult> SaveAsync(string userId, EntryRef r, string? content, int baseVersion, string reason = "edit")
     {
         var key = await KeyAsync(userId);
         var text = Normalize(content);
         if (text.Length > MaxContentChars) throw new ArgumentException("This entry is too long (over 1,000,000 characters).");
         var hash = ContentHash(key, text);
 
-        var entry = await db.Entries.FirstOrDefaultAsync(e => e.UserId == userId && e.EntryDate == date);
+        var entry = await r.In(db.Entries, userId).FirstOrDefaultAsync();
         if (entry is null)
         {
-            if (baseVersion != 0) return new SaveResult(SaveStatus.Conflict, null);   // deleted elsewhere
+            if (baseVersion != 0 || r.Date is not { } date) return new SaveResult(SaveStatus.Conflict, null);   // deleted elsewhere
             if (text.Length == 0) return new SaveResult(SaveStatus.Unchanged, null);
             entry = new JournalEntry
             {
@@ -84,7 +124,7 @@ public class EntryService(AppDbContext db, EncryptionService encryption, TagServ
             {
                 // Another device created this day at the same moment.
                 db.Entry(entry).State = EntityState.Detached;
-                var current = await db.Entries.AsNoTracking().FirstOrDefaultAsync(e => e.UserId == userId && e.EntryDate == date);
+                var current = await r.In(db.Entries.AsNoTracking(), userId).FirstOrDefaultAsync();
                 return new SaveResult(SaveStatus.Conflict, current);
             }
             return new SaveResult(SaveStatus.Saved, entry);
@@ -105,7 +145,7 @@ public class EntryService(AppDbContext db, EncryptionService encryption, TagServ
         catch (DbUpdateConcurrencyException)
         {
             db.ChangeTracker.Clear();
-            var current = await db.Entries.AsNoTracking().FirstOrDefaultAsync(e => e.UserId == userId && e.EntryDate == date);
+            var current = await r.In(db.Entries.AsNoTracking(), userId).FirstOrDefaultAsync();
             return new SaveResult(SaveStatus.Conflict, current);
         }
         return new SaveResult(SaveStatus.Saved, entry);
@@ -132,13 +172,59 @@ public class EntryService(AppDbContext db, EncryptionService encryption, TagServ
         if (excess.Count > 0) await db.EntryRevisions.Where(r => excess.Contains(r.Id)).ExecuteDeleteAsync();
     }
 
-    /// <summary>Sets the tags the user chose for a day. AI tags the user removes are remembered so the AI won't add them back.</summary>
-    public async Task<JournalEntry> SetTagsAsync(string userId, DateOnly date, IEnumerable<string> names)
+    /// <summary>
+    /// Creates a month or year entry (any number per period). Its title is
+    /// optional; the text can be written later.
+    /// </summary>
+    public async Task<JournalEntry> CreateAsync(string userId, Period period, string? title, string? content, string reason = "edit")
+    {
+        if (period.IsDay) throw new ArgumentException("Days are created by writing in them.");
+        var key = await KeyAsync(userId);
+        var text = Normalize(content);
+        if (text.Length > MaxContentChars) throw new ArgumentException("This entry is too long (over 1,000,000 characters).");
+        var t = NormalizeTitle(title);
+        var entry = new JournalEntry
+        {
+            UserId = userId,
+            ContentEncrypted = text.Length == 0 ? "" : key.Encrypt(text, Purpose.EntryContent),
+            ContentHash = ContentHash(key, text), WordCount = MarkdownText.WordCount(text),
+            TitleEncrypted = t.Length == 0 ? "" : key.Encrypt(t, Purpose.EntryTitle),
+        };
+        period.ApplyTo(entry);
+        db.Entries.Add(entry);
+        await db.SaveChangesAsync();
+        return entry;
+    }
+
+    /// <summary>Moves a month or year entry to another month or year, and/or retitles it. Null if there's no such entry; days can't be changed this way.</summary>
+    public async Task<JournalEntry?> SetPeriodAsync(string userId, Guid id, Period period, string? title)
+    {
+        if (period.IsDay) throw new ArgumentException("Choose a month or a year.");
+        var key = await KeyAsync(userId);
+        var entry = await db.Entries.FirstOrDefaultAsync(e => e.UserId == userId && e.Id == id);
+        if (entry is null) return null;
+        if (entry.Precision == DatePrecision.Day) throw new ArgumentException("Only month and year entries can be moved.");
+        var t = NormalizeTitle(title);
+        period.ApplyTo(entry);
+        entry.TitleEncrypted = t.Length == 0 ? "" : key.Encrypt(t, Purpose.EntryTitle);
+        entry.UpdatedAt = DateTime.UtcNow;
+        await db.SaveChangesAsync();
+        return entry;
+    }
+
+    public Task<JournalEntry?> SetTagsAsync(string userId, DateOnly date, IEnumerable<string> names) => SetTagsAsync(userId, EntryRef.Day(date), names);
+
+    /// <summary>
+    /// Sets the tags the user chose for an entry (a day that doesn't exist yet is created). AI tags the user removes are
+    /// remembered so the AI won't add them back. Null when an entry named by id doesn't exist.
+    /// </summary>
+    public async Task<JournalEntry?> SetTagsAsync(string userId, EntryRef r, IEnumerable<string> names)
     {
         var key = await KeyAsync(userId);
-        var entry = await db.Entries.Include(e => e.Tags).Include(e => e.Ai).FirstOrDefaultAsync(e => e.UserId == userId && e.EntryDate == date);
+        var entry = await r.In(db.Entries.Include(e => e.Tags).Include(e => e.Ai), userId).FirstOrDefaultAsync();
         if (entry is null)
         {
+            if (r.Date is not { } date) return null;
             // Tagging a day before writing in it creates the (empty) day.
             entry = new JournalEntry { UserId = userId, EntryDate = date, ContentHash = ContentHash(key, "") };
             db.Entries.Add(entry);

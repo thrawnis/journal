@@ -2,10 +2,16 @@ using System.Globalization;
 using System.IO.Compression;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
+using Journal.Models;
 
 namespace Journal.Services.Formats;
 
-public record ExportEntry(DateOnly Date, string Markdown, IReadOnlyList<string> Tags, string? Summary, DateTime CreatedAt, DateTime UpdatedAt);
+public record ExportEntry(DateOnly Date, string Markdown, IReadOnlyList<string> Tags, string? Summary, DateTime CreatedAt, DateTime UpdatedAt,
+    DatePrecision Precision = DatePrecision.Day, string? Title = null)
+{
+    public Period Period => new(Date, Precision);
+}
 
 public record ExportOptions(bool IncludeTags = true, bool IncludeSummaries = false);
 
@@ -20,6 +26,13 @@ public static class JournalExport
     public static readonly CultureInfo En = CultureInfo.GetCultureInfo("en-US");
     public static string LongDate(DateOnly d) => d.ToString("dddd, MMMM d, yyyy", En);
 
+    /// <summary>An entry's heading: its date, or its month or year and title ("June 2019 — Moving house"), which the importer reads back.</summary>
+    public static string Heading(ExportEntry e, bool markdown)
+    {
+        if (e.Precision == DatePrecision.Day) return LongDate(e.Date);
+        var label = e.Period.Label;
+        return string.IsNullOrWhiteSpace(e.Title) ? label : label + " — " + (markdown ? MarkdownText.EscapeInline(e.Title.Trim()) : e.Title.Trim());
+    }
     private static List<string> MetaLines(ExportEntry e, ExportOptions o)
     {
         var lines = new List<string>();
@@ -37,7 +50,7 @@ public static class JournalExport
         sb.Append("# Journal\n\n*").Append(Subtitle(entries)).Append("*\n");
         foreach (var e in entries)
         {
-            sb.Append("\n# ").Append(LongDate(e.Date)).Append("\n\n");
+            sb.Append("\n# ").Append(Heading(e, markdown: true)).Append("\n\n");
             foreach (var m in MetaLines(e, o)) sb.Append('*').Append(MarkdownText.EscapeInline(m)).Append("*\n\n");
             sb.Append(e.Markdown.Trim()).Append('\n');
         }
@@ -50,7 +63,7 @@ public static class JournalExport
         sb.Append("JOURNAL\n").Append(Subtitle(entries)).Append('\n');
         foreach (var e in entries)
         {
-            var heading = LongDate(e.Date);
+            var heading = Heading(e, markdown: false);
             sb.Append("\n\n").Append(heading).Append('\n').Append(new string('=', heading.Length)).Append("\n\n");
             foreach (var m in MetaLines(e, o)) sb.Append(m).Append("\n\n");
             sb.Append(MarkdownText.ToPlainText(e.Markdown)).Append('\n');
@@ -60,20 +73,34 @@ public static class JournalExport
 
     public static byte[] Docx(IReadOnlyList<ExportEntry> entries, ExportOptions o) =>
         DocxWriter.Write("Journal", Subtitle(entries),
-            entries.Select(e => new DocxSection(LongDate(e.Date), MetaLines(e, o), e.Markdown)));
+            entries.Select(e => new DocxSection(Heading(e, markdown: false), MetaLines(e, o), e.Markdown)));
 
-    /// <summary>One Markdown file per day (yyyy/yyyy-MM-dd.md) with YAML front matter — works with Obsidian and similar apps.</summary>
+    /// <summary>
+    /// One Markdown file per entry with YAML front matter — works with Obsidian
+    /// and similar apps. Days are yyyy/yyyy-MM-dd.md; month and year entries
+    /// are yyyy/yyyy-MM Title.md or yyyy/yyyy Title.md.
+    /// </summary>
     public static byte[] Zip(IReadOnlyList<ExportEntry> entries, ExportOptions o)
     {
         using var ms = new MemoryStream();
+        var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         using (var zip = new ZipArchive(ms, ZipArchiveMode.Create, leaveOpen: true))
         {
             foreach (var e in entries)
             {
-                var file = zip.CreateEntry($"{e.Date:yyyy}/{e.Date:yyyy-MM-dd}.md", CompressionLevel.Optimal);
+                var name = $"{e.Date:yyyy}/{e.Period.Key}";
+                if (!e.Period.IsDay)
+                {
+                    var title = FileSafe(e.Title);
+                    name += " " + (title.Length > 0 ? title : "entry");
+                    for (var n = 2; used.Contains(name + ".md"); n++) name = $"{e.Date:yyyy}/{e.Period.Key} {(title.Length > 0 ? title : "entry")} ({n})";
+                }
+                used.Add(name + ".md");
+                var file = zip.CreateEntry(name + ".md", CompressionLevel.Optimal);
                 using var w = new StreamWriter(file.Open(), new UTF8Encoding(false));
                 w.Write("---\n");
-                w.Write($"date: {e.Date:yyyy-MM-dd}\n");
+                w.Write($"date: {e.Period.Key}\n");
+                if (!e.Period.IsDay && !string.IsNullOrWhiteSpace(e.Title)) w.Write("title: " + YamlString(e.Title.Trim()) + "\n");
                 if (o.IncludeTags && e.Tags.Count > 0) w.Write("tags: [" + string.Join(", ", e.Tags.Select(YamlString)) + "]\n");
                 if (o.IncludeSummaries && !string.IsNullOrWhiteSpace(e.Summary)) w.Write("summary: " + YamlString(e.Summary.Trim().Replace("\n", " ")) + "\n");
                 w.Write("---\n\n");
@@ -86,19 +113,30 @@ public static class JournalExport
 
     private static string YamlString(string s) => JsonSerializer.Serialize(s);   // JSON strings are valid YAML
 
+    /// <summary>A title made safe for a file name (no path or reserved characters, at most 60 characters).</summary>
+    private static string FileSafe(string? title)
+    {
+        var t = Regex.Replace(title ?? "", @"[\\/:*?""<>|\x00-\x1f]", " ");
+        t = Regex.Replace(t, @"\s+", " ").Trim().Trim('.');
+        return t.Length <= 60 ? t : t[..60].TrimEnd();
+    }
+
     public static byte[] Json(IReadOnlyList<ExportEntry> entries, ExportOptions o) =>
         JsonSerializer.SerializeToUtf8Bytes(new JsonExport(
             JsonExport.FormatName, 1, DateTime.UtcNow,
             entries.Select(e => new JsonExportEntry(
-                e.Date.ToString("yyyy-MM-dd"), e.Markdown,
+                e.Period.Key, e.Markdown,
                 o.IncludeTags ? e.Tags.ToList() : [],
                 o.IncludeSummaries ? e.Summary : null,
-                e.CreatedAt, e.UpdatedAt)).ToList()),
-            new JsonSerializerOptions { WriteIndented = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase });
+                e.CreatedAt, e.UpdatedAt,
+                e.Period.IsDay || string.IsNullOrWhiteSpace(e.Title) ? null : e.Title.Trim())).ToList()),
+            new JsonSerializerOptions { WriteIndented = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+                DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull });
 }
 
 public record JsonExport(string Format, int Version, DateTime ExportedAt, List<JsonExportEntry> Entries)
 {
     public const string FormatName = "journal-export";
 }
-public record JsonExportEntry(string Date, string Content, List<string>? Tags, string? Summary, DateTime? CreatedAt, DateTime? UpdatedAt);
+/// <summary>One entry in the JSON export. <c>Date</c> is "2026-06-01" for a day, or "2026-06" / "2026" for a month or year entry (which can have a title).</summary>
+public record JsonExportEntry(string Date, string Content, List<string>? Tags, string? Summary, DateTime? CreatedAt, DateTime? UpdatedAt, string? Title = null);

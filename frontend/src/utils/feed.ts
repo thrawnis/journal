@@ -1,37 +1,44 @@
 import type { Entry } from '../api/types';
 import { daysBetween } from './dates';
+import { compareNewestFirst, entryKey } from './period';
 
 export type FeedItem =
-  | { kind: 'entry'; date: string; entry: Entry | null }
+  | { kind: 'entry'; key: string; date: string; entry: Entry | null }
   | { kind: 'gap'; key: string; days: number };
 
 /**
  * The feed's rows: entries newest first, today's card always present in its
  * place (even before anything is written), and a quiet note between days that
- * are far apart.
+ * are far apart. Month and year entries sit at the start of their period
+ * (below its days).
  */
 export function buildFeed(entries: Entry[], today: string, includeToday: boolean): FeedItem[] {
-  const byDate = new Map<string, Entry>();
-  for (const e of entries) byDate.set(e.date, e);
-  const dates = [...byDate.keys()];
-  if (includeToday && !byDate.has(today)) dates.push(today);
-  dates.sort((a, b) => (a < b ? 1 : a > b ? -1 : 0));
+  const list = [...new Map(entries.map(e => [entryKey(e), e])).values()];
+  const rows: { key: string; date: string; entry: Entry | null; day: boolean }[] =
+    list.map(e => ({ key: entryKey(e), date: e.date, entry: e, day: e.precision === 'day' }));
+  if (includeToday && !list.some(e => e.precision === 'day' && e.date === today)) rows.push({ key: today, date: today, entry: null, day: true });
+  rows.sort((a, b) => {
+    if (a.entry && b.entry) return compareNewestFirst(a.entry, b.entry);
+    if (a.date !== b.date) return a.date < b.date ? 1 : -1;
+    return a.day === b.day ? 0 : a.day ? -1 : 1;
+  });
   const out: FeedItem[] = [];
-  dates.forEach((d, i) => {
-    if (i > 0) {
-      const gap = daysBetween(d, dates[i - 1]) - 1;
-      if (gap >= 2) out.push({ kind: 'gap', key: `gap-${d}`, days: gap });
+  rows.forEach((r, i) => {
+    const prev = rows[i - 1];
+    if (prev && prev.day && r.day) {
+      const gap = daysBetween(r.date, prev.date) - 1;
+      if (gap >= 2) out.push({ kind: 'gap', key: `gap-${r.key}`, days: gap });
     }
-    out.push({ kind: 'entry', date: d, entry: byDate.get(d) ?? null });
+    out.push({ kind: 'entry', key: r.key, date: r.date, entry: r.entry });
   });
   return out;
 }
 
 /** Merge a fetched page into the loaded list (no duplicates; later data wins). */
 export function mergeEntries(current: Entry[], page: Entry[]): Entry[] {
-  const map = new Map(current.map(e => [e.date, e]));
-  for (const e of page) map.set(e.date, e);
-  return [...map.values()].sort((a, b) => (a.date < b.date ? 1 : -1));
+  const map = new Map(current.map(e => [entryKey(e), e]));
+  for (const e of page) map.set(entryKey(e), e);
+  return [...map.values()].sort(compareNewestFirst);
 }
 
 export function gapText(days: number): string {

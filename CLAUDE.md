@@ -82,7 +82,8 @@ Envelope AES-256-GCM (`Auth/EncryptionService.cs`):
 - Rate-limited. Forwarded headers are trusted only from private networks.
 
 ### Entries
-- One `JournalEntry` per user per day (`EntryDate`). Content is Markdown, normalized by `EntryService.Normalize`; the frontend mirrors it exactly in `utils/markdown.ts`.
+- One `JournalEntry` per user per day (`EntryDate`, `Precision = Day`; unique index filtered to days), plus any number of month and year entries (`Precision = Month | Year`, `EntryDate` = first day of the period, `PeriodEnd` = its last day, kept in step by `AppDbContext.SaveChanges`; optional `TitleEncrypted`, `Purpose.EntryTitle`). `Period` is the value type ("2026-06-01" / "2026-06" / "2026", `Label`, `End`).
+- The API names an entry by a day's date or by any entry's id (`EntryRef`): `PUT /api/entries/{date|id}` etc. Month and year entries are created with `POST /api/entries`, moved/retitled with `PUT /api/entries/{id}/period`, listed by `GET /api/entries/periods`. The feed orders by date, then day before month before year, then newest made; its cursor is `date~precision~id`. Days-only: the calendar (`/dates`), on-this-day, streaks and reminders. Date-range filters (search, Ask, export) use overlap: `EntryDate <= to && PeriodEnd >= from`. Frontend: `utils/period.ts` (`entryKey`, `periodLabel`, `compareNewestFirst`), `DayCard` handles both, `/periods` and `/entry/:id` pages. Content is Markdown, normalized by `EntryService.Normalize`; the frontend mirrors it exactly in `utils/markdown.ts`.
 - Saves are optimistic: each names the `Version` it edited. A mismatch returns 409 with `current`, and the frontend offers "keep mine" or "use theirs". Never let a save overwrite silently.
 - Revisions: kept at most every 10 min, always before a big deletion, an import or a restore. Capped at 50 per entry.
 - Frontend autosave is `utils/entrySaver.ts`: 900 ms debounce, 8 s max wait, one request in flight. Unsaved work is flushed on tab hide, sign-out and navigation (`utils/unsaved.ts`).
@@ -113,10 +114,11 @@ Envelope AES-256-GCM (`Auth/EncryptionService.cs`):
 - `Services/Formats`:
   - export: Markdown, txt, docx, a zip of per-day .md files with front matter, and JSON;
   - import: all of these, finding days from date headings, front matter or file names.
-- Each export format must import back losslessly; round-trip tests cover this. `ImportTemplate` makes the downloadable templates with `JournalExport`, so they import back too.
+- Each export format must import back losslessly, month and year entries and their titles included; round-trip tests cover this. Month and year entries are headed "June 2019 — Title" / "2019 — Title" (zip: front matter `date: 2019-06`, `title:`; JSON: `date: "2019-06"`, `title`).
+- `JournalImport.ParseHeading` reads whole dates (days), month/year/season headings and date ranges (month or year entries, with an `ImportedEntry.Note` the review screen shows); month/year headings with nothing under them aren't entries. `ImportService` matches month and year entries to existing ones by period + title. `ImportTemplate` makes the downloadable templates with `JournalExport`, so they import back too.
 - Exports include tags and AI summaries by default (`tags`/`summaries` query flags turn them off).
 - The `/import` page reads a file into days (`POST /api/import/parse`, changes nothing), shows them for review and editing (`utils/importReview.ts`, memory only), then sends the reviewed days as a journal-export JSON file through the normal `POST /api/import` (dry run, then apply).
-- AI import: `AiImportStructurer` sends the document as numbered lines (in parts) and asks only where each day starts and its date; the days' text is sliced from the original lines, so the AI can't alter it. `AiImportJobs` runs it in the background, in memory, per user, one at a time (result handed over once, dropped after 30 min, cleared when AI is turned off or the account deleted). Requires `AiEnabled`.
+- AI import: `AiImportStructurer` sends the document as numbered lines (in parts) and asks only where each entry starts and its date (a day, "YYYY-MM", "YYYY", or a day with an `end` for ranges); the days' text is sliced from the original lines, so the AI can't alter it. `AiImportJobs` runs it in the background, in memory, per user, one at a time (result handed over once, dropped after 30 min, cleared when AI is turned off or the account deleted). Requires `AiEnabled`.
 
 ### Backups
 - `backup/backup.sh`: a pg_dump encrypted with GnuPG AES-256 (`BACKUP_PASSPHRASE`), taken daily at 02:00 `BACKUP_TZ`.

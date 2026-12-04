@@ -8,6 +8,7 @@ import { usePageTitle } from '../hooks/usePageTitle';
 import { tagStore } from '../utils/tagStore';
 import { highlightPieces } from '../utils/highlight';
 import { longDate } from '../utils/dates';
+import { periodLabel } from '../utils/period';
 import { wildcardMatcher } from '../utils/wildcard';
 import Icon from '../components/Icon';
 import styles from './Search.module.css';
@@ -132,14 +133,16 @@ export default function Search() {
       {active && result && (
         <>
           <p className="muted" role="status" aria-live="polite">
-            {result.total === 0 ? 'No days match.' : `${result.total.toLocaleString()} ${result.total === 1 ? 'day' : 'days'}`}
+            {result.total === 0 ? 'No days match.' : `${result.total.toLocaleString()} ${result.results.some(r => r.precision !== 'day') ? (result.total === 1 ? 'entry' : 'entries') : (result.total === 1 ? 'day' : 'days')}`}
             {result.truncated && ` (showing the first ${result.results.length})`}
           </p>
           <ol className={styles.results}>
             {result.results.map(r => (
-              <li key={r.date}>
-                <Link to={`/day/${r.date}`} className={`card ${styles.result}`}>
-                  <span className={styles.date}>{longDate(r.date)}</span>
+              <li key={r.id}>
+                <Link to={r.precision === 'day' ? `/day/${r.date}` : `/entry/${r.id}`} className={`card ${styles.result}`}>
+                  <span className={styles.date}>
+                    {r.precision === 'day' ? longDate(r.date) : <>{periodLabel(r.precision, r.date)}{r.title ? ` · ${r.title}` : ''}</>}
+                  </span>
                   <span className={styles.snippet}>
                     {highlightPieces(r.snippet, r.highlights).map((p, i) => p.hit ? <mark key={i}>{p.text}</mark> : <span key={i}>{p.text}</span>)}
                   </span>

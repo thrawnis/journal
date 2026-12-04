@@ -17,10 +17,14 @@ namespace Journal.Controllers;
 public class TransferController(AppDbContext db, EntryService entries, TagService tags, ImportService importer, BusyTracker busy, AuditService audit,
     IAiClient ai, AiImportJobs aiJobs) : ApiControllerBase
 {
-    /// <summary>A day as the import review screen shows it (and sends back, edited, as a JSON import).</summary>
-    public record ParsedDay(string Date, string Content, List<string> Tags, string? Summary, int Words);
+    /// <summary>
+    /// An entry as the import review screen shows it (and sends back, edited, as a JSON import). <c>Date</c> is the first
+    /// day of its period; <c>Note</c> says why it should be checked (only part of a date, or a range of dates, was given).
+    /// </summary>
+    public record ParsedDay(string Date, string Content, List<string> Tags, string? Summary, int Words, string Precision, string? Title, string? Note);
     private static List<ParsedDay> Days(IEnumerable<ImportedEntry> entries) => entries
-        .Select(e => new ParsedDay(e.Date.ToString("yyyy-MM-dd"), EntryService.Normalize(e.Markdown), e.Tags, e.Summary, MarkdownText.WordCount(e.Markdown)))
+        .Select(e => new ParsedDay(e.Date.ToString("yyyy-MM-dd"), EntryService.Normalize(e.Markdown), e.Tags, e.Summary, MarkdownText.WordCount(e.Markdown),
+            e.Precision.ToString().ToLowerInvariant(), e.Title, e.Note))
         .ToList();
 
     /// <summary>An example file in the structure the importer reads.</summary>
@@ -122,15 +126,18 @@ public class TransferController(AppDbContext db, EntryService entries, TagServic
     {
         format = format.ToLowerInvariant() switch { "markdown" => "md", "word" => "docx", var f => f };
         if (format is not ("md" or "txt" or "docx" or "zip" or "json")) return Problem400("Choose md, txt, docx, zip or json.");
-        var q = db.Entries.AsNoTracking().Include(e => e.Tags).Include(e => e.Ai).Where(e => e.UserId == UserId && e.ContentEncrypted != "");
-        if (!string.IsNullOrEmpty(from)) { if (!EntriesController.TryDate(from, out var f)) return Problem400("Dates look like 2026-12-02."); q = q.Where(e => e.EntryDate >= f); }
+        var q = db.Entries.AsNoTracking().Include(e => e.Tags).Include(e => e.Ai)
+            .Where(e => e.UserId == UserId && (e.ContentEncrypted != "" || (e.Precision != DatePrecision.Day && (e.TitleEncrypted != "" || e.Tags.Any()))));
+        // Month and year entries are included in any range they overlap.
+        if (!string.IsNullOrEmpty(from)) { if (!EntriesController.TryDate(from, out var f)) return Problem400("Dates look like 2026-12-02."); q = q.Where(e => e.PeriodEnd >= f); }
         if (!string.IsNullOrEmpty(to)) { if (!EntriesController.TryDate(to, out var t)) return Problem400("Dates look like 2026-12-02."); q = q.Where(e => e.EntryDate <= t); }
-        var list = await q.OrderBy(e => e.EntryDate).ToListAsync();
+        var list = await q.OrderBy(e => e.EntryDate).ThenByDescending(e => e.Precision).ThenBy(e => e.CreatedAt).ToListAsync();
         var key = await entries.KeyAsync(UserId);
         var names = await tags.NamesAsync(UserId, key);
         var items = list.Select(e => new ExportEntry(e.EntryDate, entries.Decrypt(key, e),
             e.Tags.Select(t => names.GetValueOrDefault(t.TagId)).OfType<string>().OrderBy(n => n, StringComparer.OrdinalIgnoreCase).ToList(),
-            key.DecryptOrNull(e.Ai?.SummaryEncrypted, Journal.Auth.Purpose.Summary), e.CreatedAt, e.UpdatedAt)).ToList();
+            key.DecryptOrNull(e.Ai?.SummaryEncrypted, Journal.Auth.Purpose.Summary), e.CreatedAt, e.UpdatedAt,
+            e.Precision, e.Precision == DatePrecision.Day ? null : EntryService.DecryptTitle(key, e))).ToList();
         var options = new ExportOptions(includeTags, summaries);
         var stamp = DateTime.UtcNow.ToString("yyyy-MM-dd");
         await audit.LogAsync(UserId, "EXPORT", $"{format}, {items.Count} entries");

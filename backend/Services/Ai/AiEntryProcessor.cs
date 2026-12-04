@@ -22,9 +22,11 @@ public class AiEntryProcessor(AppDbContext db, IAiClient ai, EntryService entrie
         "factual, warm, no advice, no information that isn't in the entry. Tags: up to 5 short lowercase topics " +
         "(people's first names, places, activities, feelings, themes). Prefer the person's existing tags when they fit.";
 
-    public static string UserPrompt(DateOnly date, string plain, IEnumerable<string> existingTags) =>
+    public static string UserPrompt(DateOnly date, string plain, IEnumerable<string> existingTags) => UserPrompt(Period.Day(date), plain, existingTags);
+
+    public static string UserPrompt(Period period, string plain, IEnumerable<string> existingTags) =>
         $"Existing tags: {string.Join(", ", existingTags.Take(150))}\n\n" +
-        $"Entry for {JournalExport.LongDate(date)}:\n\"\"\"\n{(plain.Length > MaxCharsToAi ? plain[..MaxCharsToAi] + "…" : plain)}\n\"\"\"";
+        $"Entry for {(period.IsDay ? period.Label : $"sometime in {period.Label} (no exact day)")}:\n\"\"\"\n{(plain.Length > MaxCharsToAi ? plain[..MaxCharsToAi] + "…" : plain)}\n\"\"\"";
 
     /// <summary>Parses the model's reply into a summary and cleaned tags.</summary>
     public static (string? summary, List<string> tags) ParseReply(string reply)
@@ -45,8 +47,10 @@ public class AiEntryProcessor(AppDbContext db, IAiClient ai, EntryService entrie
         return (summary, list.Take(MaxTagsFromAi).ToList());
     }
 
-    public static string EmbeddingText(DateOnly date, string plain, string? summary) =>
-        $"{JournalExport.LongDate(date)}\n{summary}\n{(plain.Length > 6000 ? plain[..6000] : plain)}";
+    public static string EmbeddingText(DateOnly date, string plain, string? summary) => EmbeddingText(Period.Day(date), plain, summary);
+
+    public static string EmbeddingText(Period period, string plain, string? summary) =>
+        $"{period.Label}\n{summary}\n{(plain.Length > 6000 ? plain[..6000] : plain)}";
 
     /// <summary>
     /// Processes one entry. Never throws for AI failures: they're recorded in
@@ -84,7 +88,7 @@ public class AiEntryProcessor(AppDbContext db, IAiClient ai, EntryService entrie
             {
                 var names = await tags.NamesAsync(user.Id, key);
                 var reply = await ai.ChatAsync(
-                    [new ChatMessage("system", SystemPrompt), new ChatMessage("user", UserPrompt(entry.EntryDate, plain, names.Values.OrderBy(n => n)))],
+                    [new ChatMessage("system", SystemPrompt), new ChatMessage("user", UserPrompt(Period.Of(entry), plain, names.Values.OrderBy(n => n)))],
                     json: true, ct);
                 var (newSummary, newTags) = ParseReply(reply);
                 if (newSummary is null && newTags.Count == 0) throw new AiUnavailableException("The AI's reply couldn't be read.");
@@ -98,7 +102,7 @@ public class AiEntryProcessor(AppDbContext db, IAiClient ai, EntryService entrie
             }
             if (user.AiSearch && ai.EmbeddingsConfigured)
             {
-                var vector = (await ai.EmbedAsync([EmbeddingText(entry.EntryDate, plain, summary)], ct))[0];
+                var vector = (await ai.EmbedAsync([EmbeddingText(Period.Of(entry), plain, summary)], ct))[0];
                 data.EmbeddingEncrypted = key.EncryptBytes(Vectors.ToBytes(vector), Purpose.Embedding);
                 data.EmbeddingModel = ai.EmbeddingModel;
             }

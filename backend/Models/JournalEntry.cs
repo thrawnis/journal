@@ -2,8 +2,12 @@ using System.ComponentModel.DataAnnotations;
 
 namespace Journal.Models;
 
+/// <summary>How exactly an entry is dated: a day (one entry per day), or only a month or a year (any number, each with an optional title).</summary>
+public enum DatePrecision { Day = 0, Month = 1, Year = 2 }
+
 /// <summary>
-/// One day of the journal (one per user per date): only what the person wrote.
+/// One entry of the journal: a day (one per user per date), or an entry dated
+/// only to a month or a year. Holds only what the person wrote.
 /// The text is Markdown, encrypted with the user's key. The date, word count
 /// and timestamps are plain so the feed can be ordered and paged without
 /// decrypting everything. Anything the AI makes for the day is kept separately
@@ -17,7 +21,16 @@ public class JournalEntry
     public string UserId { get; set; } = null!;
     public ApplicationUser User { get; set; } = null!;
 
+    /// <summary>The day; for a month or year entry, the first day of that month or year.</summary>
     public DateOnly EntryDate { get; set; }
+
+    public DatePrecision Precision { get; set; } = DatePrecision.Day;
+
+    /// <summary>The last day the entry covers (the day itself, or the end of its month or year), for date-range filters.</summary>
+    public DateOnly PeriodEnd { get; set; }
+
+    /// <summary>Optional title of a month or year entry, AES-256-GCM with the user's key ("" when none).</summary>
+    public string TitleEncrypted { get; set; } = string.Empty;
 
     /// <summary>Markdown, AES-256-GCM with the user's key.</summary>
     public string ContentEncrypted { get; set; } = string.Empty;
