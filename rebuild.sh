@@ -122,6 +122,16 @@ if [ "$(_env_get BACKUP_PASSPHRASE | wc -c)" -le 16 ]; then
   echo "ERROR: BACKUP_PASSPHRASE must be at least 16 characters. Generate one with: openssl rand -hex 24" >&2
   exit 1
 fi
+# Passkeys only work at the addresses in APP_ORIGINS, and only over HTTPS. A
+# warning, not an error: the authenticator app still works without them.
+origins="$(_env_get APP_ORIGINS)"
+https_origins="$(printf '%s' "$origins" | tr ',' '\n' | sed 's/^[[:space:]]*//; s/[[:space:]]*$//' | grep -c '^https://' || true)"
+if [ "${https_origins:-0}" -eq 0 ]; then
+  echo "WARNING: APP_ORIGINS (${origins:-not set}) has no https:// address, so passkeys will only work on" >&2
+  echo "         localhost. Set it to the address people open, e.g. APP_ORIGINS=https://journal.example.com" >&2
+  echo "         (list each one, comma-separated, if it's reachable at more than one, such as through" >&2
+  echo "         Nginx Proxy Manager and a Cloudflare Tunnel)." >&2
+fi
 
 # -- Is the latest version already running? ------------------------------------
 # Each image carries the commit it was built from (see the build step); a

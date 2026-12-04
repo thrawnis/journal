@@ -14,14 +14,17 @@ namespace Journal.Auth;
 /// PIN, fingerprint or face) is always required, so a passkey alone is still
 /// two factors: the device and what unlocks it.
 /// </summary>
-public class PasskeyService(IFido2 fido2, AppDbContext db)
+public class PasskeyService(PasskeyRelyingParty relyingParty, IHttpContextAccessor http, AppDbContext db)
 {
+    /// <summary>Checks passkeys for the address this request came from (see <see cref="PasskeyRelyingParty"/>).</summary>
+    private IFido2 Fido2() => relyingParty.For(http.HttpContext?.Request ?? throw new InvalidOperationException("No request."));
+
     private static byte[] UserHandle(ApplicationUser user) => Encoding.UTF8.GetBytes(user.Id);
 
     public async Task<string> BeginRegistrationAsync(ApplicationUser user)
     {
         var existing = await db.PasskeyCredentials.Where(c => c.UserId == user.Id).Select(c => c.CredentialId).ToListAsync();
-        var options = fido2.RequestNewCredential(new RequestNewCredentialParams
+        var options = Fido2().RequestNewCredential(new RequestNewCredentialParams
         {
             User = new Fido2User { Id = UserHandle(user), Name = user.UserName!, DisplayName = user.UserName! },
             ExcludeCredentials = existing.Select(id => new PublicKeyCredentialDescriptor(id)).ToList(),
@@ -43,7 +46,7 @@ public class PasskeyService(IFido2 fido2, AppDbContext db)
         if (!options.User.Id.AsSpan().SequenceEqual(UserHandle(user)))
             throw new InvalidOperationException("This passkey registration belongs to a different account.");
 
-        var result = await fido2.MakeNewCredentialAsync(new MakeNewCredentialParams
+        var result = await Fido2().MakeNewCredentialAsync(new MakeNewCredentialParams
         {
             AttestationResponse = response,
             OriginalOptions = options,
@@ -65,7 +68,7 @@ public class PasskeyService(IFido2 fido2, AppDbContext db)
     public async Task<string> BeginAuthenticationAsync(ApplicationUser user)
     {
         var mine = await db.PasskeyCredentials.Where(c => c.UserId == user.Id).Select(c => c.CredentialId).ToListAsync();
-        return fido2.GetAssertionOptions(new GetAssertionOptionsParams
+        return Fido2().GetAssertionOptions(new GetAssertionOptionsParams
         {
             AllowedCredentials = mine.Select(id => new PublicKeyCredentialDescriptor(id)).ToList(),
             UserVerification = UserVerificationRequirement.Required,
@@ -81,7 +84,7 @@ public class PasskeyService(IFido2 fido2, AppDbContext db)
         var credential = await db.PasskeyCredentials.FirstOrDefaultAsync(c => c.UserId == user.Id && c.CredentialId == response.RawId)
             ?? throw new InvalidOperationException("That passkey isn't registered to this account.");
 
-        var result = await fido2.MakeAssertionAsync(new MakeAssertionParams
+        var result = await Fido2().MakeAssertionAsync(new MakeAssertionParams
         {
             AssertionResponse = response,
             OriginalOptions = options,
@@ -97,7 +100,7 @@ public class PasskeyService(IFido2 fido2, AppDbContext db)
 
     /// <summary>Passwordless: no allow-list; the chosen passkey identifies the account.</summary>
     public string BeginPasswordlessAuthentication() =>
-        fido2.GetAssertionOptions(new GetAssertionOptionsParams
+        Fido2().GetAssertionOptions(new GetAssertionOptionsParams
         {
             AllowedCredentials = [],
             UserVerification = UserVerificationRequirement.Required,
@@ -111,7 +114,7 @@ public class PasskeyService(IFido2 fido2, AppDbContext db)
         var credential = await db.PasskeyCredentials.Include(c => c.User).FirstOrDefaultAsync(c => c.CredentialId == response.RawId)
             ?? throw new InvalidOperationException("That passkey isn't registered here.");
 
-        var result = await fido2.MakeAssertionAsync(new MakeAssertionParams
+        var result = await Fido2().MakeAssertionAsync(new MakeAssertionParams
         {
             AssertionResponse = response,
             OriginalOptions = options,

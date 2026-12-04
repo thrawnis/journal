@@ -138,18 +138,8 @@ builder.Services.AddSession(o =>
     o.Cookie.Path = "/api";
 });
 
-// ── Passkeys ──────────────────────────────────────────────────────────────────
-{
-    var origins = (config["Passkeys:Origins"] ?? config["Fido2:Origin"] ?? "http://localhost:3000")
-        .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-        .Select(o => o.TrimEnd('/')).ToHashSet(StringComparer.OrdinalIgnoreCase);
-    var rpId = config["Passkeys:RpId"] ?? config["Fido2:Domain"];
-    if (string.IsNullOrWhiteSpace(rpId)) rpId = new Uri(origins.First()).Host;
-    builder.Services.AddSingleton<IFido2>(new Fido2(new Fido2Configuration
-    {
-        RPID = rpId, RPName = config["App:Name"] ?? "Journal", Origins = origins, TimestampDriftTolerance = 300_000,
-    }));
-}
+// ── Passkeys: the relying party is worked out per request from APP_ORIGINS ──
+builder.Services.AddSingleton<PasskeyRelyingParty>();
 
 // ── App services ──────────────────────────────────────────────────────────────
 builder.Services.AddHttpContextAccessor();

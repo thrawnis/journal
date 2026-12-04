@@ -74,7 +74,7 @@ Envelope AES-256-GCM (`Auth/EncryptionService.cs`):
 - Refresh tokens are rotating and hashed, sent in the httpOnly cookie `journal_refresh` (Path=/api/auth). They belong to per-sign-in families with a 60 s grace window: replaying a spent token revokes only its family.
 - Sign-in steps live in the `journal_signin` session cookie.
 - A second factor is required:
-  - passkeys (Fido2), the default; they also allow passwordless sign-in;
+  - passkeys (Fido2), the default; they also allow passwordless sign-in. `PasskeyRelyingParty` picks the relying party per request from the browser's `Origin` (or the forwarded scheme + Host), only for addresses in `APP_ORIGINS`: rp id = that host, or `PASSKEY_RP_ID` when the host is under it. Other addresses get a 400 naming the address to add (`PasskeyOriginFilter`); `GET /auth/config?origin=` tells the sign-in pages up front;
   - or TOTP (each code is accepted once: used codes are remembered for 3 min);
   - plus 10 recovery codes.
 - Sensitive changes need a fresh identity check (reauth token).

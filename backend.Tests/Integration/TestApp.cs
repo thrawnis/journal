@@ -37,6 +37,8 @@ public class TestApp : WebApplicationFactory<Program>, IAsyncLifetime
         builder.UseSetting("RateLimiting:AiPerMinute", "100000");
         builder.UseSetting("RateLimiting:EmailPerMinute", "100000");
         builder.UseSetting("App:Url", "https://journal.test");
+        // Reached through two proxies at different domains (say, Nginx Proxy Manager and a Cloudflare Tunnel), plus a LAN address.
+        builder.UseSetting("Passkeys:Origins", "https://journal.example.com, https://diary.example.net/, http://192.168.1.20:3014");
         builder.ConfigureServices(s =>
         {
             s.RemoveAll<IAiClient>();
@@ -62,6 +64,12 @@ public class TestApp : WebApplicationFactory<Program>, IAsyncLifetime
     }
 
     public HttpClient NewClient() => CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = true, AllowAutoRedirect = false });
+
+    /// <summary>A client that, like a browser on an https page, keeps and sends Secure cookies.</summary>
+    public HttpClient NewHttpsClient() => CreateClient(new WebApplicationFactoryClientOptions
+    {
+        HandleCookies = true, AllowAutoRedirect = false, BaseAddress = new Uri("https://localhost"),
+    });
 
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, int> _codesUsed = new();
 

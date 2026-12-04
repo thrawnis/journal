@@ -7,7 +7,8 @@ import type { ActivityItem, MfaStatus, SessionInfo } from '../../api/types';
 import { useAuth } from '../../contexts/auth';
 import { requestReauth } from '../../utils/reauth';
 import { alertDialog, confirmDialog, promptDialog } from '../../utils/dialogs';
-import { createPasskey, defaultPasskeyName, passkeyErrorMessage, passkeysSupported } from '../../utils/webauthn';
+import { createPasskey, defaultPasskeyName, passkeyErrorMessage } from '../../utils/webauthn';
+import { usePasskeys } from '../../utils/passkeyAvailability';
 import { dateTime, timeAgo } from '../../utils/dates';
 import { passwordProblem } from '../../utils/passwords';
 import RecoveryCodes from '../../components/RecoveryCodes';
@@ -28,6 +29,7 @@ const events: Record<string, string> = {
 export default function SecuritySection() {
   const { dropSession } = useAuth();
   const [mfa, setMfa] = useState<MfaStatus | null>(null);
+  const passkeys = usePasskeys();
   const [sessions, setSessions] = useState<SessionInfo[]>([]);
   const [activity, setActivity] = useState<ActivityItem[] | null>(null);
   const [codes, setCodes] = useState<string[] | null>(null);
@@ -113,9 +115,9 @@ export default function SecuritySection() {
           </li>
         ))}
       </ul>
-      {passkeysSupported()
+      {passkeys.available
         ? <button type="button" className="btn btn-small" onClick={() => void addPasskey()}>Add a passkey</button>
-        : <p className="hint">This browser can't create passkeys.</p>}
+        : <p className="hint">{passkeys.problem ?? "Passkeys can't be added here."}</p>}
 
       <h3>Authenticator app</h3>
       <p className="muted" style={{ margin: '0 0 8px' }}>{mfa?.totpEnrolled ? 'Set up.' : 'Not set up.'}</p>

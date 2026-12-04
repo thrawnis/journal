@@ -10,7 +10,9 @@ export interface Enrolled { tokens: Tokens; recoveryCodes: string[] }
 type Json = Record<string, unknown>;
 
 export const authApi = {
-  config: () => api.get<{ registrationOpen: boolean }>('/auth/config').then(r => r.data),
+  /** origin: the address this page is open at, so the server can say whether passkeys work here. */
+  config: (origin?: string) => api.get<{ registrationOpen: boolean; passkeysAvailable?: boolean; passkeyProblem?: string | null }>(
+    '/auth/config', { params: origin ? { origin } : undefined }).then(r => r.data),
   register: (userName: string, password: string, timeZoneId: string) =>
     api.post<{ userId: string; requiresMfaSetup: true }>('/auth/register', { userName, password, timeZoneId }).then(r => r.data),
   login: (userName: string, password: string, rememberMe: boolean) =>

@@ -4,7 +4,8 @@ import { QRCodeSVG } from 'qrcode.react';
 import { authApi, type Enrolled } from '../../api/auth';
 import { errorMessage } from '../../api/client';
 import { useAuth } from '../../contexts/auth';
-import { createPasskey, defaultPasskeyName, passkeyErrorMessage, passkeysSupported } from '../../utils/webauthn';
+import { createPasskey, defaultPasskeyName, passkeyErrorMessage } from '../../utils/webauthn';
+import { usePasskeys } from '../../utils/passkeyAvailability';
 import RecoveryCodes from '../../components/RecoveryCodes';
 import AuthShell from './AuthShell';
 import styles from './Auth.module.css';
@@ -20,6 +21,7 @@ export default function SetupMfa() {
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [enrolled, setEnrolled] = useState<Enrolled | null>(null);
+  const passkeys = usePasskeys();
 
   if (!state?.userId) return <Navigate to="/login" replace />;
   const userId = state.userId;
@@ -80,7 +82,7 @@ export default function SetupMfa() {
   return (
     <AuthShell title="Protect your journal" subtitle="Choose a second sign-in step. You can add more later in Settings.">
       <div className={styles.choices}>
-        {passkeysSupported() && (
+        {passkeys.available && (
           <button type="button" className={styles.choice} onClick={() => void passkey()} disabled={busy}>
             <strong>Passkey <span className={styles.badge}>Recommended</span></strong>
             <span>Use this device's fingerprint, face or screen lock, or a security key. Fast, and can't be phished.</span>
@@ -91,6 +93,7 @@ export default function SetupMfa() {
           <span>Type a 6-digit code from an app on your phone.</span>
         </button>
       </div>
+      {!passkeys.available && passkeys.problem && <p className="notice notice-warn" role="note">{passkeys.problem} Use an authenticator app for now; you can add a passkey later in Settings.</p>}
       {busy && <p className="muted" role="status"><span className="spinner" /> Working…</p>}
       {error && <p className="error-text" role="alert">{error}</p>}
       <div className={styles.links}><button type="button" className={styles.linkBtn} onClick={() => navigate('/login', { replace: true })}>Cancel</button></div>

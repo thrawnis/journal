@@ -14,6 +14,12 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    date: '2026-12-04',
+    items: [
+      'Passkeys now work when the journal is reached through Nginx Proxy Manager, a Cloudflare Tunnel or both, at every address the server\'s owner lists. If passkeys can\'t work at the address you\'re using, the sign-in page and Settings now say why instead of failing.',
+    ],
+  },
+  {
     date: '2026-12-03',
     items: [
       'You can now tag a day before writing anything in it: "Add tags" appears under every day, including empty ones.',

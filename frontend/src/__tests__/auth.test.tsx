@@ -7,6 +7,7 @@ import Register from '../pages/auth/Register';
 import SetupMfa from '../pages/auth/SetupMfa';
 import { authApi } from '../api/auth';
 import { fakeAuth, httpError, renderApp } from '../test/render';
+import { resetPasskeyAvailability } from '../utils/passkeyAvailability';
 
 vi.mock('../api/auth', () => ({
   authApi: {
@@ -30,7 +31,63 @@ function routes(auth = fakeAuth({ status: 'signedOut' }), path = '/login', state
   );
 }
 
-beforeEach(() => { vi.clearAllMocks(); });
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.mocked(authApi.config).mockImplementation(async () => ({ registrationOpen: true }));
+  resetPasskeyAvailability();
+});
+
+/** Pretend the browser supports passkeys (jsdom doesn't). */
+function browserWithPasskeys() {
+  vi.stubGlobal('PublicKeyCredential', function PublicKeyCredential() {});
+  Object.defineProperty(navigator, 'credentials', { value: { create: vi.fn(), get: vi.fn() }, configurable: true });
+  return () => { vi.unstubAllGlobals(); Object.defineProperty(navigator, 'credentials', { value: undefined, configurable: true }); };
+}
+
+async function registerAndReachSetup() {
+  const user = userEvent.setup();
+  vi.mocked(authApi.register).mockResolvedValue({ userId: 'u9', requiresMfaSetup: true });
+  routes(undefined, '/register');
+  await user.type(await screen.findByLabelText('Username'), 'bob');
+  await user.type(screen.getByLabelText('Password'), 'correct horse battery');
+  await user.type(screen.getByLabelText('Password again'), 'correct horse battery');
+  await user.click(screen.getByRole('button', { name: 'Continue' }));
+  await screen.findByRole('button', { name: /Authenticator app/ });
+}
+
+describe('passkeys at this address', () => {
+  it('offers a passkey when the server says it works here', async () => {
+    const restore = browserWithPasskeys();
+    try {
+      vi.mocked(authApi.config).mockResolvedValue({ registrationOpen: true, passkeysAvailable: true, passkeyProblem: null });
+      await registerAndReachSetup();
+      expect(await screen.findByRole('button', { name: /Passkey/ })).toBeInTheDocument();
+      expect(authApi.config).toHaveBeenCalledWith(window.location.origin);
+    } finally { restore(); }
+  });
+
+  it("says why when the server isn't set up for this address, and offers the app instead", async () => {
+    const restore = browserWithPasskeys();
+    try {
+      const problem = 'Passkeys aren\'t set up for https://journal.example.com. The server\'s owner needs to add https://journal.example.com to APP_ORIGINS in .env.';
+      vi.mocked(authApi.config).mockResolvedValue({ registrationOpen: true, passkeysAvailable: false, passkeyProblem: problem });
+      await registerAndReachSetup();
+      expect(await screen.findByRole('note')).toHaveTextContent('add https://journal.example.com to APP_ORIGINS');
+      expect(screen.queryByRole('button', { name: /Passkey/ })).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /Authenticator app/ })).toBeInTheDocument();
+    } finally { restore(); }
+  });
+
+  it('hides passkey sign-in, with the reason, on the sign-in page', async () => {
+    const restore = browserWithPasskeys();
+    try {
+      vi.mocked(authApi.config).mockResolvedValue({ registrationOpen: false, passkeysAvailable: false, passkeyProblem: 'Passkeys only work over HTTPS.' });
+      routes();
+      expect(await screen.findByRole('note')).toHaveTextContent('Passkeys only work over HTTPS.');
+      expect(screen.queryByRole('button', { name: 'Sign in with a passkey' })).not.toBeInTheDocument();
+    } finally { restore(); }
+  });
+});
 
 describe('sign in', () => {
   it('asks for the second step, then signs in with an authenticator code', async () => {

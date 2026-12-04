@@ -4,7 +4,8 @@ import { authApi, type LoginResult, type MfaMethods } from '../../api/auth';
 import { errorMessage } from '../../api/client';
 import type { Tokens } from '../../api/types';
 import { useAuth } from '../../contexts/auth';
-import { getPasskey, passkeyErrorMessage, passkeysSupported } from '../../utils/webauthn';
+import { getPasskey, passkeyErrorMessage } from '../../utils/webauthn';
+import { usePasskeys } from '../../utils/passkeyAvailability';
 import AuthShell from './AuthShell';
 import styles from './Auth.module.css';
 
@@ -23,6 +24,7 @@ export default function Login() {
   const [mfa, setMfa] = useState<{ userId: string; methods: MfaMethods } | null>(null);
   const [registrationOpen, setRegistrationOpen] = useState(false);
   const notice = (location.state as { notice?: string } | null)?.notice;
+  const passkeys = usePasskeys();
 
   useEffect(() => { authApi.config().then(c => setRegistrationOpen(c.registrationOpen)).catch(() => undefined); }, []);
 
@@ -55,7 +57,7 @@ export default function Login() {
   return (
     <AuthShell title="Journal" subtitle="Sign in to your journal">
       {notice && <p className="notice" role="status">{notice}</p>}
-      {passkeysSupported() && (
+      {passkeys.available && (
         <>
           <button type="button" className="btn btn-primary btn-block" onClick={() => void passkeySignIn()} disabled={busy}>Sign in with a passkey</button>
           <div className={styles.divider}>or</div>
@@ -76,17 +78,19 @@ export default function Login() {
           <span>Keep me signed in on this device</span>
         </label>
         {error && <p className="error-text" role="alert">{error}</p>}
-        <button type="submit" className={`btn btn-block ${passkeysSupported() ? '' : 'btn-primary'}`} style={{ marginTop: 12 }} disabled={busy || !userName || !password}>
+        <button type="submit" className={`btn btn-block ${passkeys.available ? '' : 'btn-primary'}`} style={{ marginTop: 12 }} disabled={busy || !userName || !password}>
           {busy ? 'Signing in…' : 'Sign in with password'}
         </button>
       </form>
+      {!passkeys.available && passkeys.problem && <p className="hint" role="note">{passkeys.problem}</p>}
       {registrationOpen && <p className={styles.foot}>New here? <Link to="/register">Create an account</Link></p>}
     </AuthShell>
   );
 }
 
 export function SecondStep({ userId, methods, onDone, onBack }: { userId: string; methods: MfaMethods; onDone: (t: Tokens) => Promise<void>; onBack: () => void }) {
-  const canPasskey = methods.passkey && passkeysSupported();
+  const passkeys = usePasskeys();
+  const canPasskey = methods.passkey && passkeys.available;
   const [method, setMethod] = useState<'passkey' | 'totp' | 'recovery'>(canPasskey ? 'passkey' : methods.totp ? 'totp' : 'recovery');
   const [code, setCode] = useState('');
   const [error, setError] = useState<string>();

@@ -38,6 +38,7 @@ public record ConfirmIdentityRequest(string? Password, string? TotpCode, string?
 [ApiController]
 [Route("api/auth")]
 [EnableRateLimiting("auth")]
+[TypeFilter(typeof(PasskeyOriginFilter))]
 public partial class AuthController(
     UserManager<ApplicationUser> users,
     SignInManager<ApplicationUser> signIn,
@@ -50,6 +51,7 @@ public partial class AuthController(
     UrlEncoder urlEncoder,
     IConfiguration config,
     IMemoryCache cache,
+    PasskeyRelyingParty relyingParty,
     ILogger<AuthController> log) : ApiControllerBase
 {
     private const string MfaUserKey = "mfaUserId", RememberKey = "rememberMe";
@@ -66,8 +68,16 @@ public partial class AuthController(
         _ => !await db.Users.AnyAsync(),
     };
 
+    /// <summary>
+    /// What the sign-in pages need to know. <paramref name="origin"/> is the address the page is open at
+    /// (the browser's location.origin), so the page can say up front whether passkeys work there and why not.
+    /// </summary>
     [HttpGet("config")]
-    public async Task<IActionResult> GetConfig() => Ok(new { registrationOpen = await RegistrationOpenAsync() });
+    public async Task<IActionResult> GetConfig([FromQuery] string? origin = null)
+    {
+        relyingParty.Resolve(origin ?? PasskeyRelyingParty.RequestOrigin(Request), out var problem);
+        return Ok(new { registrationOpen = await RegistrationOpenAsync(), passkeysAvailable = problem is null, passkeyProblem = problem });
+    }
 
     // ── Registration ─────────────────────────────────────────────────────────
 

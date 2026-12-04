@@ -84,7 +84,7 @@ export function passkeyErrorMessage(err: unknown): string {
   const name = (err as { name?: string })?.name;
   if (name === 'NotAllowedError') return 'The passkey prompt was cancelled or timed out.';
   if (name === 'InvalidStateError') return 'This device already has a passkey for your account.';
-  if (name === 'SecurityError') return 'Passkeys need this site to be opened over HTTPS (or on localhost).';
+  if (name === 'SecurityError') return "The browser won't use passkeys at this address. Passkeys need HTTPS, and the server's APP_ORIGINS setting must list this exact address.";
   if (name === 'NotSupportedError') return "This browser or device doesn't support passkeys.";
   return (err as { response?: { data?: { message?: string } } })?.response?.data?.message
     ?? 'Something went wrong with the passkey. Please try again.';

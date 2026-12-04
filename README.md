@@ -46,10 +46,33 @@ always be created. After that `REGISTRATION_MODE` decides (`first-only` by
 default, so the journal stays yours alone).
 
 **Use HTTPS.** Put the app behind a reverse proxy that provides HTTPS, such as
-Caddy, Traefik, nginx or Cloudflare Tunnel, and point it at port 3014. Then set
-`APP_ORIGINS` in `.env` to that address (for example
-`https://journal.example.com`). Browsers only allow passkeys over HTTPS, or on
-`localhost`.
+Nginx Proxy Manager, Caddy, Traefik or a Cloudflare Tunnel, and point it at port
+3014. Then set `APP_ORIGINS` in `.env` to the address people open, exactly as
+the browser shows it (for example `https://journal.example.com`), and run
+`./rebuild.sh`.
+
+### Passkeys behind a proxy
+
+Browsers only allow passkeys over HTTPS (or on `localhost`), and the server only
+accepts them at the addresses in `APP_ORIGINS`. If passkeys can't be created or
+used, the sign-in page and Settings say why, naming the address to add.
+
+- **Nginx Proxy Manager:** add a Proxy Host for your domain, forwarding to
+  `http://<docker host>:3014`, with an SSL certificate and "Force SSL" on. Set
+  `APP_ORIGINS=https://<that domain>`.
+- **Cloudflare Tunnel:** add a public hostname whose service is
+  `http://<docker host>:3014` (or `http://frontend:80` if cloudflared runs on
+  the same Docker network). Set `APP_ORIGINS=https://<that hostname>`.
+- **Both, or several addresses:** list each one, comma-separated:
+  `APP_ORIGINS=https://journal.example.com,https://journal.example.net`. Each
+  address is a separate site to passkeys, so a passkey made at one works only
+  at that one; add a passkey at each (Settings → Security) or use the
+  authenticator app. Addresses under one domain can share passkeys with
+  `PASSKEY_RP_ID=example.com`.
+- A plain `http://` LAN address (like `http://192.168.1.20:3014`) can't use
+  passkeys. Sign in there with your password and authenticator app.
+
+`./rebuild.sh` warns when `APP_ORIGINS` has no `https://` address.
 
 ### Updating
 
