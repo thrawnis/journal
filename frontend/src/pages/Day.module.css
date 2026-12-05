@@ -8,4 +8,5 @@
 .other { display: block; padding: 14px 18px; margin-bottom: 10px; color: var(--text); text-decoration: none; }
 .other:hover { border-color: var(--accent); }
 .year { display: block; font-weight: 700; color: var(--accent); margin-bottom: 4px; }
-.clamp { max-height: 9em; overflow: hidden; font-size: 0.9375rem; -webkit-mask-image: linear-gradient(#000 70%, transparent); mask-image: linear-gradient(#000 70%, transparent); }
+.otherText { display: block; font-size: 0.9375rem; line-height: 1.5; }
+.readMore { display: block; margin-top: 6px; font-size: 0.8125rem; color: var(--accent); }

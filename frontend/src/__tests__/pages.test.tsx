@@ -245,12 +245,19 @@ describe('Import', () => {
     warnings: [], undated: null,
   };
   const result = (over: object = {}) => ({ created: 2, appended: 0, replaced: 0, skipped: 0, unchanged: 0, warnings: [], dryRun: true, days: [], ...over });
+  beforeEach(() => { vi.mocked(transferApi.import).mockReset(); });
   const sentJson = async (call: number) => JSON.parse(await (vi.mocked(transferApi.import).mock.calls[call][0] as File).text());
+  // Dry runs (the check made on reading, and the ones made as the review changes) answer `dry`; the import itself, `real`.
+  const answer = (dry: object, real: object = result({ dryRun: false })) =>
+    vi.mocked(transferApi.import).mockImplementation(async (_f, _c, preview) => (preview ? dry : real) as never);
+  const imported = () => vi.mocked(transferApi.import).mock.calls.filter(c => c[2] === false);
+  const importedJson = async () => JSON.parse(await (imported().at(-1)![0] as File).text());
+  const strip = (entries: { ref?: string }[]) => entries.map(e => { const c = { ...e }; delete c.ref; return c; });
 
   it('reads a file, lets each day be fixed, then imports exactly what was reviewed', async () => {
     const user = userEvent.setup();
     vi.mocked(transferApi.parse).mockResolvedValue(parsed);
-    vi.mocked(transferApi.import).mockResolvedValueOnce(result()).mockResolvedValueOnce(result({ dryRun: false }));
+    answer(result());
     renderApp(<Import />);
     const file = new File(['# 2026-06-01'], 'journal.docx');
     await user.upload(screen.getByLabelText('File'), file);
@@ -258,7 +265,10 @@ describe('Import', () => {
     expect(transferApi.parse).toHaveBeenCalledWith(file, undefined);
     expect(await screen.findByText('Review before importing')).toBeInTheDocument();
     expect(screen.getByText('Up the mountain')).toBeInTheDocument();
-    expect(transferApi.import).not.toHaveBeenCalled();
+    // Only a dry run so far, to find what's already in the journal.
+    await waitFor(() => expect(transferApi.import).toHaveBeenCalled());
+    expect(imported()).toHaveLength(0);
+    expect(vi.mocked(transferApi.import).mock.calls[0].slice(1)).toEqual(['separate', true]);
 
     const second = screen.getByRole('listitem', { name: /June 2, 2026/ });
     const date = within(second).getByLabelText('Date');
@@ -274,13 +284,12 @@ describe('Import', () => {
     await user.tab();
     expect(tags).toHaveValue('home');
 
-    await user.click(screen.getByRole('button', { name: 'Import 2 days' }));
-    await waitFor(() => expect(transferApi.import).toHaveBeenCalledTimes(2));
-    expect(vi.mocked(transferApi.import).mock.calls[0].slice(1)).toEqual(['append', true]);
-    expect(vi.mocked(transferApi.import).mock.calls[1].slice(1)).toEqual(['append', false]);
-    const body = await sentJson(1);
+    await user.click(screen.getByRole('button', { name: 'Import 2 entries' }));
+    await waitFor(() => expect(imported()).toHaveLength(1));
+    expect(imported()[0].slice(1)).toEqual(['separate', false]);
+    const body = await importedJson();
     expect(body.format).toBe('journal-export');
-    expect(body.entries).toEqual([
+    expect(strip(body.entries)).toEqual([
       { date: '2026-06-01', content: 'Up the mountain\n', tags: ['travel'], summary: null },
       { date: '2026-06-03', content: 'Rested well', tags: ['home'], summary: null },
     ]);
@@ -290,39 +299,73 @@ describe('Import', () => {
   it('leaves out unchecked days and asks before replacing', async () => {
     const user = userEvent.setup();
     vi.mocked(transferApi.parse).mockResolvedValue(parsed);
-    vi.mocked(transferApi.import).mockResolvedValueOnce(result({ created: 0, replaced: 1 })).mockResolvedValueOnce(result({ dryRun: false }));
+    answer(result({ created: 0, replaced: 1 }));
     renderApp(<Import />);
     await user.upload(screen.getByLabelText('File'), new File(['x'], 'j.md'));
     await user.click(screen.getByRole('button', { name: 'Read the file' }));
     await screen.findByText('Review before importing');
+    expect(screen.getByRole('radio', { name: /Keep both/ })).toBeChecked();
     await user.click(within(screen.getByRole('listitem', { name: /June 2, 2026/ })).getByLabelText('Include'));
-    await user.selectOptions(screen.getByLabelText(/already has writing/), 'replace');
-    await user.click(screen.getByRole('button', { name: 'Import 1 day' }));
+    await user.click(screen.getByRole('radio', { name: /Replace the existing entry/ }));
+    await user.click(screen.getByRole('button', { name: 'Import 1 entry' }));
     const dialog = await screen.findByRole('alertdialog');
-    expect(dialog).toHaveTextContent('Replace what\'s written on 1 day?');
+    expect(dialog).toHaveTextContent('Replace the text of 1 entry already in your journal?');
     await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
-    expect(transferApi.import).toHaveBeenCalledTimes(1);
-    expect((await sentJson(0)).entries.map((e: { date: string }) => e.date)).toEqual(['2026-06-01']);
+    expect(imported()).toHaveLength(0);
+    const last = vi.mocked(transferApi.import).mock.calls.at(-1)!;
+    expect(last[1]).toBe('replace');
+    expect((await sentJson(vi.mocked(transferApi.import).mock.calls.length - 1)).entries.map((e: { date: string }) => e.date)).toEqual(['2026-06-01']);
     expect(screen.getByText('Review before importing')).toBeInTheDocument();
   });
 
-  it('tags everything being imported and leaves out empty entries in one go', async () => {
+  it('tags everything being imported, and leaves out empty entries from the start', async () => {
     const user = userEvent.setup();
     vi.mocked(transferApi.parse).mockResolvedValue({ ...parsed, days: [...parsed.days, { date: '2026-06-04', content: '', tags: [], summary: null, words: 0 }] });
-    vi.mocked(transferApi.import).mockResolvedValueOnce(result()).mockResolvedValueOnce(result({ dryRun: false }));
+    answer(result());
     renderApp(<Import />);
     await user.upload(screen.getByLabelText('File'), new File(['x'], 'j.md'));
     await user.click(screen.getByRole('button', { name: 'Read the file' }));
     await screen.findByText('Review before importing');
-    await user.click(screen.getByRole('button', { name: 'Leave out 1 empty' }));
-    expect(within(screen.getByRole('listitem', { name: /June 4, 2026/ })).getByLabelText('Include')).not.toBeChecked();
+    const empty = screen.getByRole('listitem', { name: /June 4, 2026/ });
+    expect(within(empty).getByLabelText('Include')).not.toBeChecked();
+    expect(within(empty).getByText('Empty')).toBeInTheDocument();
+    expect(screen.getByText(/Left out for you: 1 is empty/)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Tag everything' }));
     await user.type(within(screen.getByRole('dialog')).getByRole('textbox'), 'old diary');
     await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'OK' }));
     expect(within(screen.getByRole('listitem', { name: /June 1, 2026/ })).getByLabelText('Tags')).toHaveValue('travel, old diary');
-    await user.click(screen.getByRole('button', { name: 'Import 2 days' }));
-    await waitFor(() => expect(transferApi.import).toHaveBeenCalledTimes(2));
-    expect((await sentJson(1)).entries.map((e: { tags: string[] }) => e.tags)).toEqual([['travel', 'old diary'], ['old diary']]);
+    await user.click(screen.getByRole('button', { name: 'Import 2 entries' }));
+    await waitFor(() => expect(imported()).toHaveLength(1));
+    expect((await importedJson()).entries.map((e: { tags: string[] }) => e.tags)).toEqual([['travel', 'old diary'], ['old diary']]);
+  });
+
+  it('leaves out entries repeated in the file and ones already in the journal, and filters the list', async () => {
+    const user = userEvent.setup();
+    vi.mocked(transferApi.parse).mockResolvedValue({ ...parsed, days: [...parsed.days, { date: '2026-06-01', content: 'Up the  mountain', tags: [], summary: null, words: 3 }] });
+    // The check made on reading finds the second entry already in the journal.
+    vi.mocked(transferApi.import).mockImplementation(async (f, _c, preview) => {
+      const refs = JSON.parse(await (f as File).text()).entries.map((e: { ref: string }) => e.ref);
+      return { ...result({ created: 1, unchanged: 1, dryRun: !!preview }),
+        days: refs.map((ref: string, i: number) => ({ date: '2026-06-0' + (i + 1), words: 1, action: i === 1 ? 'unchanged' : 'create', tags: 0, preview: '', ref })) } as never;
+    });
+    renderApp(<Import />);
+    await user.upload(screen.getByLabelText('File'), new File(['x'], 'j.md'));
+    await user.click(screen.getByRole('button', { name: 'Read the file' }));
+    await screen.findByText('Review before importing');
+    const rest = await screen.findByRole('listitem', { name: /June 2, 2026/ });
+    await waitFor(() => expect(within(rest).getByLabelText('Include')).not.toBeChecked());
+    expect(within(rest).getByText('Already in your journal')).toBeInTheDocument();
+    const [first, repeat] = screen.getAllByRole('listitem', { name: /June 1, 2026/ });
+    expect(within(first).getByLabelText('Include')).toBeChecked();
+    expect(within(repeat).getByLabelText('Include')).not.toBeChecked();
+    expect(within(repeat).getByText('Repeats an entry above')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Import 1 entry' })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /^Left out/ }));
+    expect(screen.getAllByRole('listitem')).toHaveLength(2);
+    await user.click(screen.getByRole('button', { name: /^To import/ }));
+    expect(screen.getAllByRole('listitem')).toHaveLength(1);
+    expect(await within(screen.getByRole('listitem')).findByText('New entry')).toBeInTheDocument();
   });
 
   it('turns every entry marked for a look into a month entry, or marks them all checked', async () => {
@@ -350,9 +393,9 @@ describe('Import', () => {
     expect(within(row).getByLabelText('Include')).not.toBeChecked();
     await user.click(within(row).getByLabelText('Include'));
     expect(within(row).getByRole('alert')).toHaveTextContent('Choose the day');
-    expect(screen.getByRole('button', { name: 'Import 3 days' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Import 3 entries' })).toBeDisabled();
     await user.type(within(row).getByLabelText('Date'), '2026-05-31');
-    expect(screen.getByRole('button', { name: 'Import 3 days' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Import 3 entries' })).toBeEnabled();
   });
 
   it('shows why a file was refused', async () => {
@@ -408,14 +451,14 @@ describe('Import', () => {
       ],
       warnings: [], undated: null,
     });
-    vi.mocked(transferApi.import).mockResolvedValueOnce(result({ created: 3 })).mockResolvedValueOnce(result({ created: 3, dryRun: false }));
+    answer(result({ created: 3 }), result({ created: 3, dryRun: false }));
     renderApp(<Import />);
     await user.upload(screen.getByLabelText('File'), new File(['x'], 'j.md'));
     await user.click(screen.getByRole('button', { name: 'Read the file' }));
     expect(await screen.findByText('2 entries need a look.')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Show only these' }));
+    await user.click(screen.getByRole('button', { name: /^Needs a look/ }));
     expect(screen.queryByRole('listitem', { name: /July 1, 2019/ })).not.toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Show all' }));
+    await user.click(screen.getByRole('button', { name: /^All/ }));
 
     const trip = screen.getByRole('listitem', { name: /June 1–5, 2019/ });
     expect(within(trip).getByText(/gives a range/)).toBeInTheDocument();
@@ -431,8 +474,8 @@ describe('Import', () => {
     await user.type(date, '2019-03-02');
 
     await user.click(screen.getByRole('button', { name: 'Import 3 entries' }));
-    await waitFor(() => expect(transferApi.import).toHaveBeenCalledTimes(2));
-    expect((await sentJson(1)).entries).toEqual([
+    await waitFor(() => expect(imported()).toHaveLength(1));
+    expect(strip((await importedJson()).entries)).toEqual([
       { date: '2019-06', content: 'A trip.\n', tags: [], summary: null, title: 'June 1–5, 2019' },
       { date: '2019-03-02', content: 'The year.\n', tags: [], summary: null },
       { date: '2019-07-01', content: 'A day.\n', tags: [], summary: null },

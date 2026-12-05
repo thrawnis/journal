@@ -8,9 +8,10 @@ import { useAuth } from '../contexts/auth';
 import { useToday } from '../hooks/useToday';
 import { usePageTitle } from '../hooks/usePageTitle';
 import { addDays, isValidDate, longDate } from '../utils/dates';
+import { feedPath } from '../utils/period';
+import { previewOf } from '../utils/preview';
 import DayCard from '../components/DayCard';
 import CalendarDialog from '../components/CalendarDialog';
-import MarkdownView from '../components/MarkdownView';
 import Icon from '../components/Icon';
 import Backlinks from '../components/Backlinks';
 import styles from './Day.module.css';
@@ -112,9 +113,10 @@ export default function Day() {
         <section className={styles.others} aria-label="This date in other years">
           <h2 className={styles.othersTitle}>This date in other years</h2>
           {others.map(o => (
-            <Link key={o.id} to={`/day/${o.date}`} className={`card ${styles.other}`}>
+            <Link key={o.id} to={feedPath(o)} className={`card ${styles.other}`}>
               <span className={styles.year}>{o.date.slice(0, 4)}</span>
-              <MarkdownView markdown={o.content.length > 600 ? `${o.content.slice(0, 600)}…` : o.content} className={styles.clamp} />
+              <span className={styles.otherText}>{o.summary ?? previewOf(o.content, 280)}</span>
+              <span className={styles.readMore}>Read the whole entry</span>
             </Link>
           ))}
         </section>

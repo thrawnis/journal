@@ -118,7 +118,7 @@ export type AiImportStatus =
   | ({ status: 'done' } & ParsedImport);
 
 /** <c>date</c> is the day, or "2019-06-01/2019-06-05", "2019-06" or "2019" for a range, month or year entry (with its title). */
-export interface ImportDay { date: string; words: number; action: string; tags: number; preview: string; precision?: Precision; title?: string | null }
+export interface ImportDay { date: string; words: number; action: string; tags: number; preview: string; precision?: Precision; title?: string | null; ref?: string | null }
 export interface ImportResult {
   created: number; appended: number; replaced: number; skipped: number; unchanged: number;
   days: ImportDay[]; warnings: string[]; dryRun: boolean;

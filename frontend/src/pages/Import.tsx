@@ -1,8 +1,8 @@
 import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Link } from 'react-router-dom';
-import { transferApi } from '../api/journal';
+import { transferApi, type ImportConflict } from '../api/journal';
 import { errorMessage } from '../api/client';
-import type { ImportDay, ImportResult, ParsedImport, Precision } from '../api/types';
+import type { ImportResult, ParsedImport, Precision } from '../api/types';
 import { useAuth } from '../contexts/auth';
 import { usePageTitle } from '../hooks/usePageTitle';
 import { useUnsavedChanges } from '../hooks/useUnsavedChanges';
@@ -10,8 +10,8 @@ import { alertDialog, confirmDialog, promptDialog } from '../utils/dialogs';
 import { downloadBlob } from '../utils/download';
 import { isValidDate, longDate } from '../utils/dates';
 import {
-  importDayKey, monthOf, precisionPatch, reviewKey, rowProblem, tagList, toImportFile, toReview, wordCount, yearOf, type ReviewDay,
-  flaggedToMonths, isEmptyRow, leaveOutEmpty, markAllChecked, tagIncluded,
+  actionsByRow, importable, leftOutReason, markInJournal, monthOf, precisionPatch, repeats, rowProblem, tagList, toImportFile, toReview, wordCount, yearOf,
+  flaggedToMonths, isEmptyRow, leaveOutEmpty, markAllChecked, tagIncluded, type LeftOutReason, type ReviewDay,
 } from '../utils/importReview';
 import { monthNames, periodLabel, validPeriod } from '../utils/period';
 import { tagStore } from '../utils/tagStore';
@@ -21,16 +21,33 @@ import Icon from '../components/Icon';
 import { MOODS, moodLabel } from '../utils/mood';
 import styles from './Import.module.css';
 
-type Conflict = 'append' | 'replace' | 'skip';
+type Show = 'all' | 'in' | 'out' | 'check';
 type Step =
   | { kind: 'choose' }
   | { kind: 'reading'; done: number; total: number }
   | { kind: 'review' }
   | { kind: 'finished'; result: ImportResult };
 
+/** What the import will do with an included row, from the server's dry run. */
 const actionText: Record<string, string> = {
-  create: 'New day', append: 'Added to the end of the day', replace: 'Replaces the day', skip: 'Skipped (already written)', unchanged: 'Already in your journal',
+  create: 'New entry', append: 'Added to the end of an existing entry', replace: 'Replaces an existing entry', skip: 'Skipped: an entry is already there',
+  unchanged: 'Already in your journal', rated: "Adds the day's rating", empty: 'Nothing to import',
 };
+const reasonText: Record<LeftOutReason, string> = {
+  empty: 'Empty', repeat: 'Repeats an entry above', inJournal: 'Already in your journal',
+};
+const autoText: Record<LeftOutReason, (one: boolean) => string> = {
+  empty: one => (one ? 'is empty' : 'are empty'),
+  repeat: one => (one ? 'repeats an entry above it' : 'repeat entries above them'),
+  inJournal: one => (one ? 'is already in your journal' : 'are already in your journal'),
+};
+const CONFLICTS: { value: ImportConflict; label: string; help: string }[] = [
+  { value: 'separate', label: 'Keep both', help: 'Add it as a separate entry. Nothing already in your journal changes.' },
+  { value: 'append', label: 'Add to the existing entry', help: 'Put the imported text at the end of the entry that is there.' },
+  { value: 'skip', label: 'Keep only the existing entry', help: "Don't import it." },
+  { value: 'replace', label: 'Replace the existing entry', help: "Use the imported text instead. The old text stays in that entry's earlier versions." },
+];
+const plural = (n: number, one: string, many: string) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
 
 /**
  * Import in three steps: read a file (by its date headings, or with the AI
@@ -52,10 +69,12 @@ export default function Import() {
   const [busy, setBusy] = useState(false);
   const [days, setDays] = useState<ReviewDay[]>([]);
   const [warnings, setWarnings] = useState<string[]>([]);
-  const [conflict, setConflict] = useState<Conflict>('append');
-  const [check, setCheck] = useState<ImportResult | null>(null);
+  const [conflict, setConflict] = useState<ImportConflict>('separate');
+  // The dry run for exactly these rows and this choice (anything else is out of date).
+  const [check, setCheck] = useState<{ days: ReviewDay[]; conflict: ImportConflict; result: ImportResult } | null>(null);
+  const [checking, setChecking] = useState(false);
   const [editing, setEditing] = useState<number | null>(null);
-  const [onlyToCheck, setOnlyToCheck] = useState(false);
+  const [show, setShow] = useState<Show>('all');
   const job = useRef<{ id: string; stop: boolean } | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -66,14 +85,23 @@ export default function Import() {
     if (job.current) { job.current.stop = true; void transferApi.aiCancel(job.current.id).catch(() => undefined); }
   }, []);
 
-  const startReview = (parsed: ParsedImport) => {
-    setDays(toReview(parsed));
+  /** Starts the review: empty and repeated entries left out, then (once the server has looked) those already in the journal. */
+  const startReview = async (parsed: ParsedImport) => {
+    const rows = toReview(parsed);
+    setDays(rows);
     tagStore.ensure();
     setWarnings(parsed.warnings);
     setCheck(null);
     setEditing(null);
-    setOnlyToCheck(false);
+    setShow('all');
     setStep({ kind: 'review' });
+    if (!rows.some(importable)) return;
+    setChecking(true);
+    try {
+      const found = actionsByRow((await transferApi.import(toImportFile(rows, importable), 'separate', true)).days);
+      setDays(cur => markInJournal(cur, found));
+    } catch { /* not found: nothing is marked, and the import still never adds text twice */ }
+    finally { setChecking(false); }
   };
 
   const read = async () => {
@@ -96,7 +124,7 @@ export default function Import() {
           else {
             job.current = null;
             if (s.status === 'failed') { setError(s.error); setStep({ kind: 'choose' }); }
-            else startReview(s);
+            else void startReview(s);
             return;
           }
         }
@@ -108,7 +136,7 @@ export default function Import() {
       return;
     }
     setBusy(true);
-    try { startReview(await transferApi.parse(file, isValidDate(defaultDate) ? defaultDate : undefined)); }
+    try { void startReview(await transferApi.parse(file, isValidDate(defaultDate) ? defaultDate : undefined)); }
     catch (err) { setError(errorMessage(err, "That file couldn't be read.")); }
     finally { setBusy(false); }
   };
@@ -118,41 +146,53 @@ export default function Import() {
     setStep({ kind: 'choose' });
   };
 
+  // A change to a row's dates or text makes the server's earlier finding about it out of date.
   const change = (key: number, patch: Partial<ReviewDay>) => {
-    setDays(ds => ds.map(d => (d.key === key ? { ...d, ...patch } : d)));
-    setCheck(null);   // what would happen may have changed
+    const refound = ['content', 'date', 'end', 'precision', 'title'].some(k => k in patch);
+    setDays(ds => ds.map(d => (d.key === key ? { ...d, ...patch, ...(refound ? { inJournal: false } : {}) } : d)));
   };
 
   const included = days.filter(d => d.include);
   const problems = useMemo(() => new Map(days.map(d => [d.key, rowProblem(d)] as const).filter(([, p]) => p)), [days]);
-  const actions = useMemo(() => new Map<string, ImportDay>((check?.days ?? []).map(d => [importDayKey(d), d])), [check]);
+  const dups = useMemo(() => repeats(days), [days]);
+  const current = check && check.days === days && check.conflict === conflict ? check.result : null;
+  const actions = useMemo(() => actionsByRow(current?.days ?? []), [current]);
+  const reasons = useMemo(() => new Map(days.map(d => [d.key, leftOutReason(d, dups)] as const)), [days, dups]);
   const toCheck = days.filter(d => d.note).length;
   const flaggedNotMonths = days.filter(d => d.note && d.precision !== 'month').length;
   const emptyIncluded = days.filter(d => d.include && isEmptyRow(d)).length;
-  const bulk = (f: (ds: ReviewDay[]) => ReviewDay[]) => { setDays(f); setCheck(null); };
+  const leftOut = days.length - included.length;
+  const leftOutBy = (r: LeftOutReason) => days.filter(d => !d.include && reasons.get(d.key) === r).length;
+  const bulk = (f: (ds: ReviewDay[]) => ReviewDay[]) => setDays(f);
   const tagAll = async () => {
     const tag = await promptDialog('Add a tag to every entry being imported', { placeholder: 'e.g. old diary' });
     if (tag?.trim()) bulk(ds => tagIncluded(ds, tag));
   };
-  const shown = onlyToCheck && toCheck > 0 ? days.filter(d => d.note) : days;
-  const noun = (n: number) => (days.some(d => d.precision !== 'day') ? (n === 1 ? 'entry' : 'entries') : (n === 1 ? 'day' : 'days'));
+  const shown = show === 'in' ? included : show === 'out' ? days.filter(d => !d.include) : show === 'check' ? days.filter(d => d.note) : days;
+  const noun = (n: number) => (n === 1 ? 'entry' : 'entries');
   const months = useMemo(() => monthNames(), []);
 
-  const runCheck = async () => {
-    setBusy(true); setError(undefined);
-    try { setCheck(await transferApi.import(toImportFile(days), conflict, true)); }
-    catch (err) { setError(errorMessage(err, "The days couldn't be checked.")); }
-    finally { setBusy(false); }
-  };
+  // What importing would do, worked out again (a dry run) a moment after each change.
+  useEffect(() => {
+    if (step.kind !== 'review' || included.length === 0 || problems.size > 0) return;
+    let stale = false;
+    const t = setTimeout(() => {
+      setChecking(true);
+      transferApi.import(toImportFile(days), conflict, true)
+        .then(result => { if (!stale) setCheck({ days, conflict, result }); })
+        .catch(() => undefined)
+        .finally(() => { if (!stale) setChecking(false); });
+    }, 500);
+    return () => { stale = true; clearTimeout(t); };
+  }, [days, conflict, step.kind]); // eslint-disable-line react-hooks/exhaustive-deps -- included/problems follow from days
 
   const doImport = async () => {
-    if (problems.size > 0) { setError('Fix or leave out the days marked below first.'); return; }
+    if (problems.size > 0) { setError('Fix or leave out the entries marked below first.'); return; }
     setBusy(true); setError(undefined);
     try {
-      const preview = check ?? await transferApi.import(toImportFile(days), conflict, true);
-      setCheck(preview);
+      const preview = current ?? await transferApi.import(toImportFile(days), conflict, true);
       if (conflict === 'replace' && preview.replaced > 0 && !(await confirmDialog(
-        `Replace what's written on ${preview.replaced} ${preview.replaced === 1 ? 'day' : 'days'}?\n\nThe current text is kept in each day's earlier versions.`,
+        `Replace the text of ${plural(preview.replaced, 'entry', 'entries')} already in your journal?\n\nThe current text is kept in each entry's earlier versions.`,
         { confirmLabel: 'Replace', danger: true }))) return;
       const result = await transferApi.import(toImportFile(days), conflict, false);
       void tagStore.refresh().catch(() => undefined);
@@ -181,7 +221,7 @@ export default function Import() {
       <div className={styles.page}>
         <section className={`card ${styles.card}`}>
           <h1>Import finished</h1>
-          <p>{r.created} new {r.created === 1 ? 'day' : 'days'}, {r.appended} added to, {r.replaced} replaced, {r.skipped + r.unchanged} left as they were.</p>
+          <p>{plural(r.created, 'new entry', 'new entries')}, {r.appended} added to, {r.replaced} replaced, {r.skipped + r.unchanged} left as they were.</p>
           <div className="row">
             <Link className="btn btn-primary" to="/">Open my journal</Link>
             <button type="button" className="btn" onClick={() => setStep({ kind: 'choose' })}>Import another file</button>
@@ -270,50 +310,79 @@ export default function Import() {
   }
 
   // ── Review ──
+  const showButton = (value: Show, label: string, n: number) => (
+    <button type="button" className={`${styles.showBtn} ${show === value ? styles.showOn : ''}`} aria-pressed={show === value} onClick={() => setShow(value)}>
+      {label} <span className={styles.count}>{n.toLocaleString()}</span>
+    </button>
+  );
+  const autoLeftOut = (['empty', 'repeat', 'inJournal'] as const).map(r => [r, leftOutBy(r)] as const).filter(([, n]) => n > 0);
   return (
     <div className={styles.page}>
       <datalist id={journalListId}>{allTags.filter(isJournal).map(j => <option key={j.id} value={j.name} />)}</datalist>
       <section className={`card ${styles.card}`}>
         <h1>Review before importing</h1>
         <p className={styles.lead}>
-          {days.length} {noun(days.length)} found{file ? ` in ${file.name}` : ''}. Check the dates and text, fix anything that looks off, and untick anything you don't want. Nothing is saved yet.
+          {plural(days.length, 'entry', 'entries')} found{file ? ` in ${file.name}` : ''}. Check the dates and text, and fix anything that looks off. Nothing is saved until you choose Import.
         </p>
+        <p className={styles.tally} role="status" aria-live="polite">
+          <strong>{plural(included.length, 'entry', 'entries')} to import</strong>
+          {leftOut > 0 && <> · {leftOut.toLocaleString()} left out</>}
+          {checking && !current && <> · <span className="spinner" /> Checking against your journal…</>}
+        </p>
+        {autoLeftOut.length > 0 && (
+          <p className={styles.autoNote}>
+            {`Left out for you: ${autoLeftOut.map(([r, n]) => `${n.toLocaleString()} ${autoText[r](n === 1)}`).join(', ')}. Check “Include” on any you still want.`}
+          </p>
+        )}
         {toCheck > 0 && (
           <div className={`notice notice-warn ${styles.toCheck}`} role="status">
-            <strong>{toCheck} {toCheck === 1 ? 'entry needs' : 'entries need'} a look.</strong> Their dates were missing, a range, or only part of a date.
-            They're marked below: pick a day, a range of days, a month or a year for each, then choose “Looks right”.
+            <strong>{toCheck} {toCheck === 1 ? 'entry needs' : 'entries need'} a look.</strong> Their dates were missing, a season, or only part of a date.
+            Pick a day, a range of days, a month or a year for each, then choose “Looks right”.
             <div className="row">
-              <button type="button" className="btn btn-small" onClick={() => setOnlyToCheck(o => !o)}>{onlyToCheck ? 'Show all' : 'Show only these'}</button>
               {flaggedNotMonths > 0 && (
                 <button type="button" className="btn btn-small" onClick={() => bulk(flaggedToMonths)}>Make {flaggedNotMonths === 1 ? 'it a month entry' : `all ${flaggedNotMonths} month entries`}</button>
               )}
-              <button type="button" className="btn btn-small" onClick={() => { bulk(markAllChecked); setOnlyToCheck(false); }}>Mark all as checked</button>
+              <button type="button" className="btn btn-small" onClick={() => { bulk(markAllChecked); if (show === 'check') setShow('all'); }}>Mark all as checked</button>
             </div>
           </div>
         )}
         {warnings.length > 0 && <ul className={`notice notice-warn ${styles.warnings}`}>{warnings.slice(0, 10).map((w, i) => <li key={i}>{w}</li>)}</ul>}
-        <div className={styles.toolbar}>
-          <div className="row">
-            <button type="button" className="btn btn-small" onClick={() => { setDays(ds => ds.map(d => ({ ...d, include: true }))); setCheck(null); }}>Include all</button>
-            <button type="button" className="btn btn-small" onClick={() => { setDays(ds => ds.map(d => ({ ...d, include: false }))); setCheck(null); }}>Include none</button>
-            {emptyIncluded > 0 && <button type="button" className="btn btn-small" onClick={() => bulk(leaveOutEmpty)}>Leave out {emptyIncluded} empty</button>}
-            <button type="button" className="btn btn-small" onClick={() => void tagAll()}><Icon name="tag" size={16} /> Tag everything</button>
-          </div>
-          <div>
-            <label className="label" htmlFor="imp-mode">When a day already has writing</label>
-            <select id="imp-mode" className="select" value={conflict} onChange={e => { setConflict(e.target.value as Conflict); setCheck(null); }}>
-              <option value="append">Add the imported text to the end</option>
-              <option value="skip">Keep what's there, skip it</option>
-              <option value="replace">Replace with the imported text</option>
-            </select>
-          </div>
+      </section>
+
+      <section className={`card ${styles.card}`} aria-labelledby="imp-options">
+        <h2 id="imp-options">When your journal already has an entry for the same date</h2>
+        <p className={styles.lead}>Entries whose text is already in your journal are never added twice. For the others:</p>
+        <div className={styles.choices} role="radiogroup" aria-labelledby="imp-options">
+          {CONFLICTS.map(c => (
+            <label key={c.value} className={styles.method}>
+              <input type="radio" name="conflict" checked={conflict === c.value} onChange={() => setConflict(c.value)} />
+              <span><strong>{c.label}{c.value === 'separate' ? ' (recommended)' : ''}</strong><small>{c.help}</small></span>
+            </label>
+          ))}
         </div>
       </section>
 
+      <div className={styles.toolbar}>
+        <div className={styles.show} role="group" aria-label="Show">
+          {showButton('all', 'All', days.length)}
+          {showButton('in', 'To import', included.length)}
+          {showButton('out', 'Left out', leftOut)}
+          {toCheck > 0 && showButton('check', 'Needs a look', toCheck)}
+        </div>
+        <div className="row">
+          <button type="button" className="btn btn-small" onClick={() => setDays(ds => ds.map(d => ({ ...d, include: true })))}>Include all</button>
+          <button type="button" className="btn btn-small" onClick={() => setDays(ds => ds.map(d => ({ ...d, include: false })))}>Leave all out</button>
+          {emptyIncluded > 0 && <button type="button" className="btn btn-small" onClick={() => bulk(leaveOutEmpty)}>Leave out {emptyIncluded} empty</button>}
+          <button type="button" className="btn btn-small" onClick={() => void tagAll()}><Icon name="tag" size={16} /> Tag everything</button>
+        </div>
+      </div>
+
+      {shown.length === 0 && <p className={`muted ${styles.none}`}>Nothing to show here.</p>}
       <ol className={styles.days}>
         {shown.map(d => {
           const problem = problems.get(d.key);
-          const action = d.include && validPeriod(d.precision, d.date, d.end) ? actions.get(reviewKey(d)) : undefined;
+          const action = d.include ? actions.get(d.key) : undefined;
+          const reason = reasons.get(d.key);
           const when = !d.date ? 'Text without a date'
             : d.precision === 'day' ? (isValidDate(d.date) ? longDate(d.date) : 'No date')
             : validPeriod(d.precision, d.date, d.end) ? periodLabel(d.precision, d.date, d.end) : 'No date';
@@ -374,6 +443,7 @@ export default function Import() {
                   </select>
                 </>}
                 {action && <span className={styles.action}>{actionText[action.action] ?? action.action}</span>}
+                {!d.include && reason && <span className={`${styles.action} ${styles.reason}`}>{reasonText[reason]}</span>}
               </div>
               {d.note && (
                 <p className={styles.note}>
@@ -419,15 +489,20 @@ export default function Import() {
       </ol>
 
       <section className={`card ${styles.card} ${styles.footer}`}>
-        {check && (
-          <p aria-live="polite">Importing will make <b>{check.created}</b> new, add to <b>{check.appended}</b>, replace <b>{check.replaced}</b> and leave <b>{check.skipped + check.unchanged}</b> as they are.</p>
+        {current && included.length > 0 && (
+          <p aria-live="polite">
+            Importing adds <b>{plural(current.created, 'new entry', 'new entries')}</b>
+            {current.appended > 0 && <>, adds to <b>{current.appended}</b></>}
+            {current.replaced > 0 && <>, replaces <b>{current.replaced}</b></>}
+            {current.skipped + current.unchanged > 0 && <> and leaves <b>{current.skipped + current.unchanged}</b> as {current.skipped + current.unchanged === 1 ? 'it is' : 'they are'}</>}.
+          </p>
         )}
+        {problems.size > 0 && <p className="error-text">Fix or leave out the {plural(problems.size, 'entry', 'entries')} marked below to import.</p>}
         {error && <p className="error-text" role="alert">{error}</p>}
         <div className="row">
           <button type="button" className="btn btn-primary" disabled={busy || included.length === 0 || problems.size > 0} onClick={() => void doImport()}>
-            {busy ? 'Working…' : `Import ${included.length} ${noun(included.length)}`}
+            {busy ? 'Working…' : `Import ${included.length.toLocaleString()} ${noun(included.length)}`}
           </button>
-          <button type="button" className="btn" disabled={busy || included.length === 0 || problems.size > 0} onClick={() => void runCheck()}>Check against my journal</button>
           <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => void startOver()}>Start again</button>
         </div>
       </section>

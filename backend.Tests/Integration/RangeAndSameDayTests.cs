@@ -169,4 +169,35 @@ public class RangeAndSameDayTests(TestApp app)
         await Import(u, "j.md", file);
         Assert.Equal(["Already here.", "Something new."], await DayTexts(u, "2025-02-02"));
     }
+
+    [Fact]
+    public async Task SeparateKeepsNewTextAsItsOwnEntryAndHandsBackEachRowsRef()
+    {
+        var u = await app.NewUserAsync();
+        await Save(u, "2025-04-04", "Kept as it is.");
+        var json = JsonSerializer.Serialize(new
+        {
+            format = "journal-export", version = 1, entries = new object[]
+            {
+                new { date = "2025-04-04", content = "Kept as it is.", @ref = "r1" },
+                new { date = "2025-04-04", content = "Something else.", @ref = "r2" },
+                new { date = "2025-04-05", content = "A new day.", @ref = "r3" },
+            },
+        });
+        var bytes = Encoding.UTF8.GetBytes(json);
+        var preview = await Json(await Import(u, "r.json", bytes, preview: true, conflict: "separate"));
+        var rows = preview.GetProperty("days").EnumerateArray().ToDictionary(d => d.GetProperty("ref").GetString()!, d => d.GetProperty("action").GetString());
+        Assert.Equal(new Dictionary<string, string?> { ["r1"] = "unchanged", ["r2"] = "create", ["r3"] = "create" }, rows);
+
+        await Import(u, "r.json", bytes, conflict: "separate");
+        Assert.Equal(["Kept as it is.", "Something else."], await DayTexts(u, "2025-04-04"));
+        // Appending instead adds the new text to the day's entry.
+        var other = await app.NewUserAsync();
+        await Save(other, "2025-04-04", "Kept as it is.");
+        await Save(other, "2025-04-06", "Before.");
+        await Import(other, "a.md", Encoding.UTF8.GetBytes("# 2025-04-06\n\nAfter.\n"), conflict: "append");
+        Assert.Equal(["Before.\n\nAfter."], await DayTexts(other, "2025-04-06"));
+        // The ref is the review screen's own: never exported.
+        Assert.DoesNotContain("\"ref\"", await (await u.Client.GetAsync("/api/export?format=json")).Content.ReadAsStringAsync());
+    }
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  flaggedToMonths, importDayKey, isEmptyRow, leaveOutEmpty, markAllChecked, precisionPatch, reviewKey, rowProblem, tagIncluded, tagList, toImportFile, toReview, wordCount, type ReviewDay,
+  actionsByRow, flaggedToMonths, importable, isEmptyRow, leftOutReason, markInJournal, repeats, leaveOutEmpty, markAllChecked, precisionPatch, reviewKey, rowProblem, tagIncluded, tagList, toImportFile, toReview, wordCount, type ReviewDay,
 } from '../utils/importReview';
 
 const day = (over: Partial<ReviewDay> = {}): ReviewDay => ({ key: 1, date: '2026-06-01', end: '', precision: 'day', title: '', content: 'Hello', tags: '', journals: '', include: true, note: null, ...over });
@@ -32,7 +32,7 @@ describe('importReview', () => {
     expect(f.name).toBe('reviewed-import.json');
     const body = JSON.parse(await f.text());
     expect(body).toMatchObject({ format: 'journal-export', version: 1 });
-    expect(body.entries).toEqual([{ date: '2026-06-01', content: 'Hello', tags: ['trip'], summary: 'Sum' }]);
+    expect(body.entries).toEqual([{ date: '2026-06-01', content: 'Hello', tags: ['trip'], summary: 'Sum', ref: '1' }]);
   });
 
   it('carries stars and day ratings into the import file', async () => {
@@ -73,16 +73,49 @@ describe('importReview', () => {
   it('matches rows to the dry run by period and title', () => {
     expect(reviewKey(day())).toBe('2026-06-01');
     expect(reviewKey(day({ precision: 'month', date: '2019-06-01', title: ' Moving  House ' }))).toBe('2019-06|moving house');
-    expect(importDayKey({ date: '2019-06', precision: 'month', title: 'Moving house', words: 1, action: 'create', tags: 0, preview: '' })).toBe('2019-06|moving house');
-    expect(importDayKey({ date: '2026-06-01', words: 1, action: 'create', tags: 0, preview: '' })).toBe('2026-06-01');
+  });
+
+  it('matches the dry run back to rows by their ref', () => {
+    const m = actionsByRow([
+      { date: '2019-06', words: 1, action: 'create', tags: 0, preview: '', ref: '7' },
+      { date: '2026-06-01', words: 1, action: 'unchanged', tags: 0, preview: '', ref: '8' },
+      { date: '2026-06-02', words: 1, action: 'create', tags: 0, preview: '' },
+    ]);
+    expect([...m.keys()]).toEqual([7, 8]);
+    const rows = markInJournal([day({ key: 7 }), day({ key: 8 })], m);
+    expect(rows.map(r => [r.include, !!r.inJournal])).toEqual([[true, false], [false, true]]);
+    expect(leftOutReason(rows[1], new Map())).toBe('inJournal');
+  });
+
+  it('leaves out empty entries and repeats of an earlier entry when the file is read', () => {
+    const rows = toReview({ warnings: [], undated: '', days: [
+      { date: '2026-06-01', content: 'Same  text\n', tags: [], summary: null, words: 2 },
+      { date: '2026-06-01', content: 'Same text', tags: [], summary: null, words: 2 },
+      { date: '2026-06-01', content: 'Other text', tags: [], summary: null, words: 2 },
+      { date: '2026-06-02', content: 'Same text', tags: [], summary: null, words: 2 },
+      { date: '2026-06-03', content: '  ', tags: [], summary: null, words: 0 },
+    ] });
+    expect(rows.map(r => r.include)).toEqual([true, false, true, true, false]);
+    const dups = repeats(rows);
+    expect(dups.get(rows[1].key)).toBe(rows[0].key);
+    expect(rows.map(r => leftOutReason(r, dups))).toEqual([null, 'repeat', null, null, 'empty']);
+    expect(importable(rows[1])).toBe(true);
+    expect(importable(rows[4])).toBe(false);
+  });
+
+  it('sends each row with its key as ref', async () => {
+    const body = JSON.parse(await toImportFile([day({ key: 3 }), day({ key: 4, include: false })]).text());
+    expect(body.entries.map((e: { ref: string }) => e.ref)).toEqual(['3']);
+    const all = JSON.parse(await toImportFile([day({ key: 3 }), day({ key: 4, include: false })], () => true).text());
+    expect(all.entries).toHaveLength(2);
   });
 
   it('sends month and year entries as their period, with the title', async () => {
     const f = toImportFile([day({ precision: 'year', date: '2019-01-01', title: ' The  year ', content: 'Y' }), day({ precision: 'month', date: '2019-06-01', content: 'M' })]);
     const body = JSON.parse(await f.text());
     expect(body.entries).toEqual([
-      { date: '2019', content: 'Y', tags: [], summary: null, title: 'The year' },
-      { date: '2019-06', content: 'M', tags: [], summary: null },
+      { date: '2019', content: 'Y', tags: [], summary: null, title: 'The year', ref: '1' },
+      { date: '2019-06', content: 'M', tags: [], summary: null, ref: '1' },
     ]);
   });
 

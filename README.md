@@ -17,8 +17,9 @@ Entries are stored as Markdown, so they stay portable.
   imported back. A day can have several separate entries, and entries can
   also cover a range of days (a trip, a busy week) or just a month or a year
   (with a title), for memories without an exact day; imports read date ranges
-  as range entries and mark headings with only part of a date for review. Templates show the structure imports read, every day can be
-  reviewed and edited before it's saved, and (with AI on) the AI can find the
+  as range entries and mark headings with only part of a date for review. Templates show the structure imports read, every entry can be
+  reviewed and edited before it's saved (empty entries, repeats and entries
+  already in the journal are left out for you), and (with AI on) the AI can find the
   days in a loosely structured document without changing its text.
 - **A calendar beside the journal** on large screens follows along as you
   scroll, highlighting the days on screen and marking the days, months and

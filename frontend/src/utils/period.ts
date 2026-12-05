@@ -54,6 +54,10 @@ export const labelOf = (e: Pick<Entry, 'precision' | 'date' | 'period'>) => peri
 export const entryName = (e: Pick<Entry, 'precision' | 'date' | 'title' | 'period'>) =>
   e.precision === 'day' ? longDate(e.date) : e.title?.trim() || labelOf(e);
 
+/** The entry in the journal itself, scrolled to and picked out (`/?date=…&entry=<id>`). */
+export const feedPath = (e: Pick<Entry, 'precision' | 'date' | 'id' | 'period'>) =>
+  `/?date=${encodeURIComponent(periodKey(e.precision, e.date, rangeEnd(e)))}&entry=${encodeURIComponent(e.id)}`;
+
 /** Where an entry is opened: a day's page, or the entry's own page. */
 export const entryPath = (e: Pick<Entry, 'precision' | 'date' | 'id'>) => (e.precision === 'day' ? `/day/${e.date}` : `/entry/${e.id}`);
 

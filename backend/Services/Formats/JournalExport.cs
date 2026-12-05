@@ -149,9 +149,10 @@ public record JsonExport(string Format, int Version, DateTime ExportedAt, List<J
 {
     public const string FormatName = "journal-export";
 }
-/// <summary>One entry in the JSON export. <c>Date</c> is "2026-06-01" for a day, or "2026-06-01/2026-06-05", "2026-06" or "2026" for a range, month or year entry (which can have a title).</summary>
+/// <summary>One entry in the JSON export. <c>Date</c> is "2026-06-01" for a day, or "2026-06-01/2026-06-05", "2026-06" or "2026" for a range, month or year entry (which can have a title).
+/// <c>Ref</c> is only sent by the import review screen, to match what the import does to its rows (never exported).</summary>
 public record JsonExportEntry(string Date, string Content, List<string>? Tags, string? Summary, DateTime? CreatedAt, DateTime? UpdatedAt, string? Title = null,
-    bool? Starred = null, int? Mood = null, List<JournalRef>? Journals = null);
+    bool? Starred = null, int? Mood = null, List<JournalRef>? Journals = null, string? Ref = null);
 
 /// <summary>A journal an entry is in: its name, and (in JSON) its color.</summary>
 public record JournalRef(string Name, string? Color = null);

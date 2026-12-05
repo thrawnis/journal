@@ -186,7 +186,10 @@ public class TransferController(AppDbContext db, EntryService entries, TagServic
         if (file is null || file.Length == 0) return Problem400("Choose a file to import.");
         DateOnly? fallback = null;
         if (!string.IsNullOrEmpty(defaultDate)) { if (!EntriesController.TryDate(defaultDate, out var d)) return Problem400("Dates look like 2026-12-02."); fallback = d; }
-        var mode = conflict.ToLowerInvariant() switch { "replace" => ImportConflict.Replace, "skip" => ImportConflict.Skip, _ => ImportConflict.Append };
+        var mode = conflict.ToLowerInvariant() switch
+        {
+            "replace" => ImportConflict.Replace, "skip" => ImportConflict.Skip, "separate" => ImportConflict.Separate, _ => ImportConflict.Append,
+        };
 
         using var _ = busy.Import();
         ImportParseResult parsed;

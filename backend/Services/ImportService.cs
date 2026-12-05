@@ -6,19 +6,28 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Journal.Services;
 
-public enum ImportConflict { Append, Replace, Skip }
+/// <summary>
+/// What to do with an imported entry that matches one already in the journal (same dates and title)
+/// but doesn't repeat its text: keep both as separate entries, add to the existing one, replace its
+/// text, or skip the imported one. An imported entry whose text the journal already holds is never added again.
+/// </summary>
+public enum ImportConflict { Separate, Append, Replace, Skip }
 
-/// <summary>What the import does with one entry. <c>Date</c> is the day, or "2019-06" / "2019" for a month or year entry (with its title).</summary>
-public record ImportDay(string Date, int Words, string Action, int Tags, string Preview, string Precision = "day", string? Title = null);
+/// <summary>
+/// What the import does with one entry. <c>Date</c> is the day, or "2019-06-01/2019-06-05", "2019-06" or "2019" for a range,
+/// month or year entry (with its title). <c>Ref</c> is the review screen's name for it, when it gave one.
+/// </summary>
+public record ImportDay(string Date, int Words, string Action, int Tags, string Preview, string Precision = "day", string? Title = null, string? Ref = null);
 public record ImportResult(int Created, int Appended, int Replaced, int Skipped, int Unchanged, List<ImportDay> Days, List<string> Warnings, bool DryRun);
 
 /// <summary>
 /// Applies parsed import entries to the journal. Each is matched to an entry
 /// already in the journal for the same date (and, for a range, month or year,
 /// the same title), each used once: preferably one that already holds the
-/// imported text, otherwise the oldest. A matched entry is appended to,
-/// replaced (its old text kept as a revision) or skipped, as the user chose;
-/// anything unmatched becomes a new entry (a day can have several). Ratings
+/// imported text, otherwise (unless the user chose to keep both as separate
+/// entries) the oldest. An entry already holding the text is left as it is;
+/// another match is appended to, replaced (its old text kept as a revision) or
+/// skipped, as the user chose; anything unmatched becomes a new entry (a day can have several). Ratings
 /// belong to days and only fill in a day that has none. A dry run reports
 /// exactly what a real run would do.
 /// </summary>
@@ -55,7 +64,7 @@ public class ImportService(AppDbContext db, EntryService entries, TagService tag
             match[i] = (pool[at].entry, pool[at].text, true);
             pool.RemoveAt(at);
         }
-        for (var i = 0; i < parsed.Entries.Count; i++)
+        for (var i = 0; i < parsed.Entries.Count && conflict != ImportConflict.Separate; i++)
         {
             if (match[i] is not null) continue;
             var at = pool.FindIndex(p => Fits(parsed.Entries[i], p.entry, p.title));
@@ -90,7 +99,7 @@ public class ImportService(AppDbContext db, EntryService entries, TagService tag
             else { action = "append"; newText = currentText.TrimEnd() + "\n\n" + incoming; appended++; }
 
             days.Add(new ImportDay(period.Key, MarkdownText.WordCount(incoming), action, item.Tags.Count, Preview(incoming),
-                item.Precision.ToString().ToLowerInvariant(), title.Length > 0 ? title : null));
+                item.Precision.ToString().ToLowerInvariant(), title.Length > 0 ? title : null, item.Ref));
             if (dryRun) continue;
             if (newRating) await entries.SetMoodAsync(userId, period.Start, mood, onlyIfUnrated: true);
             if (action is "empty" or "rated") continue;

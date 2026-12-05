@@ -1,4 +1,7 @@
 import api from './client';
+
+/** What to do with an imported entry that matches one already in the journal but doesn't repeat its text. */
+export type ImportConflict = 'separate' | 'append' | 'replace' | 'skip';
 import type {
   ActivityItem, AiImportStatus, AiStatus, AskResponse, AskTurn, Entry, FeedPage, ImportResult, ParsedImport, ReminderStatus, Revision, SavedSearch, SearchResponse, Settings, TagSummary, TrashedEntry, FeedFilter, Backlink, PersonOrPlace, TagKind, JournalColor,
 } from './types';
@@ -137,7 +140,7 @@ export const transferApi = {
     const name = /filename\*=UTF-8''([^;]+)/i.exec(disposition)?.[1] ?? /filename="?([^";]+)"?/i.exec(disposition)?.[1] ?? `journal.${p.format}`;
     return { blob: r.data, fileName: decodeURIComponent(name) };
   },
-  import: (file: File, conflict: 'append' | 'replace' | 'skip', preview: boolean, defaultDate?: string) => {
+  import: (file: File, conflict: ImportConflict, preview: boolean, defaultDate?: string) => {
     const form = new FormData();
     form.append('file', file);
     form.append('conflict', conflict);

@@ -1,5 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import FeedPage from '../pages/Feed';
 import { entriesApi } from '../api/journal';
@@ -105,5 +105,31 @@ describe('opening the journal at a date', () => {
     renderApp(<FeedPage />, { path: '/?date=June' });
     expect(await screen.findByText('Recently.')).toBeInTheDocument();
     expect(screen.queryByText(/^From/)).not.toBeInTheDocument();
+  });
+});
+
+describe('on this day', () => {
+  it('lists other years by their summary, and opens the whole entry in the journal, picked out', async () => {
+    const user = userEvent.setup();
+    const old = makeEntry('2019-06-02', 'A long day at the lake with everyone.', 1, { id: 'lake', summary: 'A day at the lake.' });
+    vi.mocked(entriesApi.onThisDay).mockResolvedValue([old]);
+    const scrolled = vi.fn();
+    const was = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function (this: Element) { scrolled(this.getAttribute('data-key')); };
+    onTestFinished(() => { Element.prototype.scrollIntoView = was; });
+    vi.mocked(entriesApi.feed).mockImplementation(async ({ before, after } = {}) => {
+      if (after) return { entries: [], hasMore: false, nextAfter: null };
+      if (before === '2019-06-03') return { entries: [old, makeEntry('2019-06-02', 'Another that day.', 1, { id: 'other' })], hasMore: false, nextBefore: null };
+      return { entries: [makeEntry('2026-12-01', 'Recently.')], hasMore: false, nextBefore: null };
+    });
+    const { router } = renderApp(<FeedPage />);
+    const aside = await screen.findByRole('complementary', { name: 'On this day' });
+    const link = await within(aside).findByRole('link', { name: /2019 — A day at the lake\./ });
+    expect(link).toHaveAttribute('href', '/?date=2019-06-02&entry=lake');
+    await user.click(link);
+    await waitFor(() => expect(router.state.location.search).toBe('?date=2019-06-02&entry=lake'));
+    await waitFor(() => expect(scrolled).toHaveBeenCalledWith('lake'));
+    expect(document.querySelector('article[data-key="lake"]')).toHaveAttribute('data-jumped');
+    expect(screen.getByText('A long day at the lake with everyone.')).toBeInTheDocument();
   });
 });

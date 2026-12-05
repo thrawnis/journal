@@ -3,6 +3,7 @@ import { fold } from './wildcard';
 import { addDays, isValidDate } from './dates';
 import { mergeTagNames } from './tags';
 import { normalizeTitle, periodKey, validPeriod } from './period';
+import { normalizeMarkdown } from './markdown';
 
 /** One entry on the import review screen. Lives in memory only; nothing is stored in the browser. */
 export interface ReviewDay {
@@ -26,14 +27,25 @@ export interface ReviewDay {
   /** Days only. */
   mood?: number | null;
   include: boolean;
+  /** The journal already holds this text (found when the file was read; cleared once the row is changed). */
+  inJournal?: boolean;
   /** Why this entry should be checked (only part of a date, or a range, was given), until it's checked. */
   note: string | null;
 }
 
 let nextKey = 1;
 
-/** The entries read from a file, plus a row for any text that had no date (left out until it's given one). */
+/**
+ * The entries read from a file, plus a row for any text that had no date (left out until it's given one).
+ * Empty entries, and entries that repeat one above them, start out left out.
+ */
 export function toReview(parsed: ParsedImport): ReviewDay[] {
+  const rows = readRows(parsed);
+  const dups = repeats(rows);
+  return rows.map(d => (d.include && (isEmptyRow(d) || dups.has(d.key)) ? { ...d, include: false } : d));
+}
+
+function readRows(parsed: ParsedImport): ReviewDay[] {
   const rows: ReviewDay[] = parsed.days.map(d => ({
     key: nextKey++, date: d.date, end: d.end ?? '', precision: d.precision ?? 'day', title: d.title ?? '',
     content: d.content, tags: d.tags.join(', '),
@@ -95,21 +107,60 @@ export function rowProblem(d: ReviewDay): string | undefined {
   return undefined;
 }
 
-/** Matches a row to what the server's dry run says it would do with it. */
+/** A row's dates and title, as one key ("2019-06-10", or "2019-06|moving house"). */
 export const reviewKey = (d: Pick<ReviewDay, 'precision' | 'date' | 'end' | 'title'>) =>
   d.precision === 'day' ? d.date : `${periodKey(d.precision, d.date, d.end)}|${normalizeTitle(d.title).toLowerCase()}`;
-export const importDayKey = (d: ImportDay) =>
-  !d.precision || d.precision === 'day' ? d.date : `${d.date}|${normalizeTitle(d.title).toLowerCase()}`;
+
+/** What the server's dry run says it would do with each row, by row key (each row is sent with its key as `ref`). */
+export const actionsByRow = (days: ImportDay[]) =>
+  new Map(days.filter(d => d.ref).map(d => [Number(d.ref), d] as const));
+
+/**
+ * Rows that repeat an earlier row (the same dates and title, and the same text, ignoring
+ * spacing at line ends), mapped to the row they repeat. Rows with no text never count.
+ */
+export function repeats(days: ReviewDay[]): Map<number, number> {
+  const seen = new Map<string, number>();
+  const out = new Map<number, number>();
+  for (const d of days) {
+    // Spacing and line breaks don't make an entry different.
+    const text = normalizeMarkdown(d.content).replace(/\s+/g, ' ').trim();
+    if (!text || !d.date) continue;
+    const k = `${reviewKey(d)}\n${text}`;
+    const first = seen.get(k);
+    if (first === undefined) seen.set(k, d.key); else out.set(d.key, first);
+  }
+  return out;
+}
+
+/** Why a row is left out, when that's something the review screen found (not just unticked). */
+export type LeftOutReason = 'empty' | 'repeat' | 'inJournal';
+export function leftOutReason(d: ReviewDay, dups: Map<number, number>): LeftOutReason | null {
+  if (isEmptyRow(d)) return 'empty';
+  if (dups.has(d.key)) return 'repeat';
+  if (d.inJournal) return 'inJournal';
+  return null;
+}
+
+/** Whether a row could be imported as it is (its dates are complete and it isn't empty), whether or not it's included. */
+export const importable = (d: ReviewDay) => rowProblem({ ...d, include: true }) === undefined;
+
+/** Rows the journal already holds (from a dry run of every importable row): left out, and marked. */
+export function markInJournal(days: ReviewDay[], actions: Map<number, ImportDay>): ReviewDay[] {
+  return days.map(d => (actions.get(d.key)?.action === 'unchanged' ? { ...d, inJournal: true, include: false } : d));
+}
 
 export const wordCount = (s: string) => (s.match(/[\p{L}\p{N}][\p{L}\p{N}'’_-]*/gu) ?? []).length;
 
 /**
  * The reviewed entries as a file in the app's own JSON format, ready for the
  * normal import (which previews and applies it). Each row stays an entry of
- * its own, even when several are for the same day.
+ * its own, even when several are for the same day, and carries its key as `ref`
+ * so the dry run's answer can be matched back to it. `which` picks the rows
+ * (by default, the ones being imported).
  */
-export function toImportFile(days: ReviewDay[]): File {
-  const entries = days.filter(d => d.include).map(d => {
+export function toImportFile(days: ReviewDay[], which: (d: ReviewDay) => boolean = d => d.include): File {
+  const entries = days.filter(which).map(d => {
     const title = d.precision === 'day' ? '' : normalizeTitle(d.title);
     return {
       date: periodKey(d.precision, d.date, d.end), content: d.content, tags: tagList(d.tags), summary: d.summary ?? null,
@@ -117,6 +168,7 @@ export function toImportFile(days: ReviewDay[]): File {
       ...(tagList(d.journals).length ? { journals: tagList(d.journals).map(name => ({ name, color: d.journalColors?.[fold(name)] ?? null })) } : {}),
       ...(d.starred ? { starred: true } : {}),
       ...(d.precision === 'day' && d.mood ? { mood: d.mood } : {}),
+      ref: String(d.key),
     };
   });
   const json = JSON.stringify({ format: 'journal-export', version: 1, exportedAt: new Date().toISOString(), entries });

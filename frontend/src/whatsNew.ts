@@ -16,6 +16,8 @@ export const WHATS_NEW: WhatsNewEntry[] = [
   {
     date: '2026-12-05',
     items: [
+      'Importing is simpler. Empty entries, entries repeated in the file, and entries already in your journal are now found and left out for you, each marked with the reason. Show all entries, only those being imported, only those left out, or only those that need a look. When your journal already has an entry for the same date, the choices are now clearer, and the new default keeps both as separate entries. Each entry shows what importing will do with it, kept up to date as you make changes.',
+      '"On this day" and "This date in other years" now show each past entry\'s AI summary (or its first lines when there is none). Click one to jump to the whole entry in your journal.',
       'A day can now have as many entries as you like, each kept separate. Use "Add another entry for this day" on a day\'s page, or "New entry" in your journal. A day\'s rating now belongs to the day itself, shown once on its first entry.',
       'Entries can now cover a range of days, like a trip or a busy week: choose "New entry", then "A range of days", pick the first and last day, and give it a title if you like. It appears in your journal at its first day, is found by searches and date filters that overlap it, and shows as a bar across its days in the calendar. Any entry can be moved to another day, range, month or year from its ••• menu.',
       'Imports now keep entries for the same day separate instead of joining them, and read headings like "June 1–5, 2019" as range entries. Exports keep ranges and several entries per day, and bring them back the same way.',

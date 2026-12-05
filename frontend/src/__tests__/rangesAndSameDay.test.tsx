@@ -120,6 +120,23 @@ describe('making entries', () => {
 describe('a day with several entries', () => {
   const page = (path: string, settings = {}) => renderApp(<Routes><Route path="/day/:date" element={<Day />} /></Routes>, { path, auth: fakeAuth({}, settings) });
 
+  it('shows other years as their AI summary, linking to the whole entry in the journal', async () => {
+    vi.mocked(entriesApi.day).mockResolvedValue([makeEntry('2026-06-02', 'Today.')]);
+    vi.mocked(entriesApi.onThisDay).mockResolvedValue([
+      makeEntry('2024-06-02', 'A long day at the lake with everyone, swimming and then a fire.', 1, { id: 'e1', summary: 'A day at the lake.' }),
+      makeEntry('2023-06-02', '**Rain** all day.', 1, { id: 'e2' }),
+    ]);
+    page('/day/2026-06-02');
+    const others = await screen.findByRole('region', { name: 'This date in other years' });
+    const links = await within(others).findAllByRole('link');
+    expect(links[0]).toHaveTextContent('A day at the lake.');
+    expect(links[0]).not.toHaveTextContent('swimming');
+    expect(links[0]).toHaveAttribute('href', '/?date=2024-06-02&entry=e1');
+    // No summary yet: the start of the text, without the Markdown.
+    expect(links[1]).toHaveTextContent('Rain all day.');
+    expect(links[1]).toHaveAttribute('href', '/?date=2023-06-02&entry=e2');
+  });
+
   it('lists them oldest first, rates the day once, and adds another', async () => {
     const user = userEvent.setup();
     const a = makeEntry('2026-06-02', 'Morning walk.', 1, { id: 'a' });

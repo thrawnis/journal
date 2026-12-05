@@ -20,7 +20,8 @@ import FeedCalendar from '../components/FeedCalendar';
 import { useMediaQuery } from '../hooks/useMediaQuery';
 import { type CalendarMarks, type SeenCard, visibleCards, withDay } from '../utils/feedCalendar';
 import type { Precision } from '../api/types';
-import { entryName, entryPath, parseAnchor, periodLabel } from '../utils/period';
+import { entryName, entryPath, feedPath, parseAnchor, periodLabel } from '../utils/period';
+import { previewOf } from '../utils/preview';
 import Icon from '../components/Icon';
 import styles from './Feed.module.css';
 
@@ -48,6 +49,8 @@ function Feed() {
   const aiOn = !!settings?.aiEnabled && !!settings?.aiServerConfigured;
   // Opened at a date (?date=2019-06-10, 2019-06 or 2019): entries around it, with newer ones loaded on the way up.
   const anchor = parseAnchor(params.get('date'));
+  // …and, from "On this day" and the like, the one entry to show there.
+  const [jumpTo] = useState(() => params.get('entry'));
 
   const [entries, setEntries] = useState<Entry[]>([]);
   const [next, setNext] = useState<string | null>(null);
@@ -119,10 +122,17 @@ function Feed() {
     if (!anchor || loading || scrolledToAnchor.current || !feedRef.current) return;
     scrolledToAnchor.current = true;
     const cards = [...feedRef.current.querySelectorAll<HTMLElement>('article[data-key]')];
-    const target = cards.find(el => el.dataset.precision === anchor.precision && el.dataset.date === anchor.start)
+    const entry = jumpTo ? cards.find(el => el.dataset.key === jumpTo) : undefined;
+    const target = entry
+      ?? cards.find(el => el.dataset.precision === anchor.precision && el.dataset.date === anchor.start)
       ?? cards.find(el => (el.dataset.date ?? '') <= anchor.start);
     target?.scrollIntoView?.({ block: 'start' });
-  }, [anchor, loading]);
+    if (entry) {
+      // Picked out for a moment, so it's clear which entry this is.
+      entry.dataset.jumped = '';
+      setTimeout(() => { delete entry.dataset.jumped; }, 2500);
+    }
+  }, [anchor, loading, jumpTo]);
 
   /** Newer entries, above the ones shown, without moving what's on screen. */
   const loadNewer = useCallback(() => {
@@ -257,6 +267,7 @@ function Feed() {
       return;
     }
     const next = new URLSearchParams(params);
+    next.delete('entry');
     next.set('date', precision === 'day' ? date : precision === 'range' ? `${date}/${end ?? date}` : precision === 'month' ? date.slice(0, 7) : date.slice(0, 4));
     setParams(next);
     window.scrollTo(0, 0);
@@ -292,7 +303,7 @@ function Feed() {
           <div className={styles.jumped}>
             <span>From <strong>{periodLabel(anchor.precision, anchor.start, anchor.end)}</strong></span>
             <button type="button" className="btn btn-small btn-ghost"
-              onClick={() => { const next = new URLSearchParams(params); next.delete('date'); setParams(next); window.scrollTo(0, 0); }}>
+              onClick={() => { const next = new URLSearchParams(params); next.delete('date'); next.delete('entry'); setParams(next); window.scrollTo(0, 0); }}>
               Back to today
             </button>
           </div>
@@ -309,7 +320,7 @@ function Feed() {
             <ul>
               {onThisDay.slice(0, 5).map(e => (
                 <li key={e.id}>
-                  <Link to={`/day/${e.date}`}><strong>{e.date.slice(0, 4)}</strong> — {e.summary ?? previewOf(e.content)}</Link>
+                  <Link to={feedPath(e)} title="Read the whole entry"><strong>{e.date.slice(0, 4)}</strong> — {e.summary ?? previewOf(e.content)}</Link>
                 </li>
               ))}
             </ul>
@@ -352,8 +363,3 @@ function Feed() {
 }
 
 const beginning = (e: Entry) => (e.precision === 'day' ? shortDate(e.date) : entryName(e));
-
-function previewOf(md: string): string {
-  const t = md.replace(/[#*_>`~[\]()|-]/g, ' ').replace(/<\/?u>/g, '').replace(/\s+/g, ' ').trim();
-  return t.length > 110 ? `${t.slice(0, 107)}…` : t;
-}

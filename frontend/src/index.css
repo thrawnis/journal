@@ -191,3 +191,11 @@ html[data-focus] article[data-focused] {
   background: var(--bg); padding-top: 24px; padding-bottom: 40vh;
 }
 html[data-focus] article[data-focused] footer { display: none; }
+
+/* An entry jumped to from elsewhere (e.g. "On this day"): picked out for a moment. */
+article[data-jumped] { animation: jumped 2.4s ease-out; }
+@keyframes jumped {
+  0%, 40% { box-shadow: 0 0 0 3px var(--accent); }
+  100% { box-shadow: 0 0 0 3px transparent; }
+}
+@media (prefers-reduced-motion: reduce) { article[data-jumped] { animation: none; outline: 3px solid var(--accent); } }

@@ -10,11 +10,12 @@ namespace Journal.Services.Formats;
 /// <summary>
 /// One entry read from a file: a day, or a range, month or year entry (with an
 /// optional title; a range ends on <c>End</c>). <c>Note</c> says why the review
-/// screen should point it out (a heading with only part of a date).
+/// screen should point it out (a heading with only part of a date). <c>Ref</c> is the
+/// review screen's own name for the entry (JSON only), handed back with what the import does with it.
 /// </summary>
 public record ImportedEntry(DateOnly Date, string Markdown, List<string> Tags, string? Summary,
     DatePrecision Precision = DatePrecision.Day, string? Title = null, string? Note = null, bool Starred = false, int? Mood = null,
-    List<JournalRef>? Journals = null, DateOnly? End = null)
+    List<JournalRef>? Journals = null, DateOnly? End = null, string? Ref = null)
 {
     public Period Period => Precision == DatePrecision.Range && End is { } end ? new(Date, Precision, end) : new(Date, Precision == DatePrecision.Range ? DatePrecision.Day : Precision);
 }
@@ -138,7 +139,7 @@ public static partial class JournalImport
             var title = p.IsDay ? "" : EntryService.NormalizeTitle(e.Title);
             yield return new ImportedEntry(p.Start, e.Content ?? "", e.Tags?.Where(t => !string.IsNullOrWhiteSpace(t)).ToList() ?? [], e.Summary,
                 p.Precision, title.Length > 0 ? title : null, Starred: e.Starred == true, Mood: p.IsDay ? ValidMood(e.Mood) : null,
-                Journals: CleanJournals(e.Journals), End: p.RangeEnd);
+                Journals: CleanJournals(e.Journals), End: p.RangeEnd, Ref: e.Ref is { Length: > 0 and <= 40 } r ? r : null);
         }
     }
 
