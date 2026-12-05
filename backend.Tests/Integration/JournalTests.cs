@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Journal.Tests.Integration;
 
-/// <summary>Journals: tags of their own kind, with a colour, that the AI never touches.</summary>
+/// <summary>Journals: tags of their own kind, with a color, that the AI never touches.</summary>
 [Collection("app")]
 public class JournalTests(TestApp app)
 {
@@ -32,7 +32,7 @@ public class JournalTests(TestApp app)
     }
 
     [Fact]
-    public async Task JournalsAreColouredTagsListedFirstThatStayWhenEmpty()
+    public async Task JournalsAreColoredTagsListedFirstThatStayWhenEmpty()
     {
         var u = await app.NewUserAsync();
         var work = await NewJournal(u, " Work ", "green");
@@ -56,7 +56,7 @@ public class JournalTests(TestApp app)
         Assert.Equal("green", first.GetProperty("color").GetString());
         Assert.False(day.GetProperty("tags")[2].GetProperty("journal").GetBoolean());
 
-        // Colours: only ours, only on journals, only your own.
+        // Colors: only ours, only on journals, only your own.
         var workId = work.GetProperty("id").GetInt32();
         Assert.Equal(HttpStatusCode.OK, (await u.Client.PutAsJsonAsync($"/api/tags/{workId}/color", new { color = "purple" })).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await u.Client.PutAsJsonAsync($"/api/tags/{workId}/color", new { color = "#ff0000" })).StatusCode);
@@ -120,7 +120,7 @@ public class JournalTests(TestApp app)
         Assert.Equal(["Work", "notes"], tags.Select(t => t.GetProperty("name").GetString()));
         Assert.True(tags[0].GetProperty("journal").GetBoolean());
         Assert.False(tags[1].GetProperty("journal").GetBoolean());
-        // JSON (the complete backup) keeps the colour too.
+        // JSON (the complete backup) keeps the color too.
         Assert.Equal(format == "json" ? "teal" : "blue", tags[0].GetProperty("color").GetString());
     }
 }

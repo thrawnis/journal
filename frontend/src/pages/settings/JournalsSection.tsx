@@ -11,7 +11,7 @@ import { JOURNAL_COLORS, isJournal, journalColor, nextColor, validColor } from '
 import { useUnsavedChanges } from '../../hooks/useUnsavedChanges';
 import styles from './Settings.module.css';
 
-/** Settings → Journals: make journals, choose their colours, rename, turn back into tags or delete. */
+/** Settings → Journals: make journals, choose their colors, rename, turn back into tags or delete. */
 export default function JournalsSection() {
   const tags = useSyncExternalStore(tagStore.subscribe, tagStore.get);
   const journals = tags.filter(isJournal);
@@ -43,7 +43,7 @@ export default function JournalsSection() {
 
   const recolor = async (j: TagSummary, c: JournalColor) => {
     try { await tagsApi.setColor(j.id, c); await tagStore.refresh(); }
-    catch (err) { await alertDialog(errorMessage(err, "The colour couldn't be changed.")); }
+    catch (err) { await alertDialog(errorMessage(err, "The color couldn't be changed.")); }
   };
 
   const rename = async (j: TagSummary) => {
@@ -86,7 +86,7 @@ export default function JournalsSection() {
               <div className={styles.itemMain}>
                 <Link to={`/?journal=${j.id}`}>{j.count} {j.count === 1 ? 'entry' : 'entries'}</Link>
               </div>
-              <ColorPicker label={`Colour of ${j.name}`} value={validColor(j.color)} onChange={c => void recolor(j, c)} />
+              <ColorPicker label={`Color of ${j.name}`} value={validColor(j.color)} onChange={c => void recolor(j, c)} />
               <button type="button" className="btn btn-small btn-ghost" onClick={() => void rename(j)}>Rename</button>
               <button type="button" className="btn btn-small btn-ghost" onClick={() => void toTag(j)}>Make a tag</button>
               <button type="button" className="btn btn-small btn-ghost" style={{ color: 'var(--danger)' }} onClick={() => void remove(j)}>Delete</button>
@@ -102,7 +102,7 @@ export default function JournalsSection() {
           <input id={`${id}-name`} className="input" value={name} maxLength={100} placeholder="e.g. Travel"
             onChange={e => setName(e.target.value)} />
         </div>
-        <ColorPicker label="Colour" value={chosen} onChange={setColor} showLabel />
+        <ColorPicker label="Color" value={chosen} onChange={setColor} showLabel />
         <div><button type="submit" className="btn btn-primary" disabled={busy || !normalizeTag(name)}>Create journal</button></div>
       </form>
     </section>

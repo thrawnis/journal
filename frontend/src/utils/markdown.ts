@@ -77,7 +77,7 @@ export function wordCount(text: string): number {
   return plain.match(/[\p{L}\p{N}][\p{L}\p{N}'’-]*/gu)?.length ?? 0;
 }
 
-/** Exactly the server's normalisation (EntryService.Normalize), so "unchanged" checks agree. */
+/** Exactly the server's normalization (EntryService.Normalize), so "unchanged" checks agree. */
 export function normalizeMarkdown(text: string): string {
   let s = (text ?? '').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
   s = s.split('\n').map(l => (l.replace(/[ \t]+$/, '').length === 0 ? '' : l)).join('\n').replace(/^\n+|\n+$/g, '');

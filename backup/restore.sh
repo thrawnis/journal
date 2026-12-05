@@ -43,7 +43,7 @@ pg_restore --list /backups/.restore.dump > /dev/null
 if [ "${RESTORE_CONFIRM:-}" != "yes" ]; then
   printf 'This replaces everything in database "%s" with this backup. Type RESTORE to continue: ' "$PGDATABASE"
   read -r answer
-  [ "$answer" = "RESTORE" ] || { echo "Cancelled."; exit 1; }
+  [ "$answer" = "RESTORE" ] || { echo "Canceled."; exit 1; }
 fi
 
 echo "Restoring…"

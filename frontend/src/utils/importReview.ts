@@ -19,7 +19,7 @@ export interface ReviewDay {
   tags: string;
   /** The journals it goes in: comma-separated, as typed (made on import if missing). */
   journals: string;
-  /** The colours the file gave its journals, by name without case (new journals get them). */
+  /** The colors the file gave its journals, by name without case (new journals get them). */
   journalColors?: Record<string, JournalColor | null | undefined>;
   summary?: string | null;
   starred?: boolean;

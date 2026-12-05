@@ -20,8 +20,8 @@ public record ExportOptions(bool IncludeTags = true, bool IncludeSummaries = fal
 /// Writes a journal (oldest first) as Markdown, plain text, Word, a zip of
 /// one Markdown file per entry, or JSON. Every format can be imported back:
 /// entries are headed by their date (a day with several entries has several headings),
-/// and tags, summaries, stars and ratings use the labelled lines
-/// <see cref="JournalImport"/> recognises.
+/// and tags, summaries, stars and ratings use the labeled lines
+/// <see cref="JournalImport"/> recognizes.
 /// </summary>
 public static class JournalExport
 {
@@ -153,5 +153,5 @@ public record JsonExport(string Format, int Version, DateTime ExportedAt, List<J
 public record JsonExportEntry(string Date, string Content, List<string>? Tags, string? Summary, DateTime? CreatedAt, DateTime? UpdatedAt, string? Title = null,
     bool? Starred = null, int? Mood = null, List<JournalRef>? Journals = null);
 
-/// <summary>A journal an entry is in: its name, and (in JSON) its colour.</summary>
+/// <summary>A journal an entry is in: its name, and (in JSON) its color.</summary>
 public record JournalRef(string Name, string? Color = null);

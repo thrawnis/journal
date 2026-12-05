@@ -23,7 +23,7 @@
   background: var(--surface); font-size: 16px; outline: none;
 }
 @media (min-width: 721px) { .input { font-size: 0.8125rem; } }
-/* Journals: solid chips in the journal's colour, before the other tags. */
+/* Journals: solid chips in the journal's color, before the other tags. */
 .journal { border-color: transparent; color: var(--journal-text); font-weight: 600; }
 .journal .chipLink { color: var(--journal-text); }
 .journal .remove { color: var(--journal-text); opacity: 0.85; }

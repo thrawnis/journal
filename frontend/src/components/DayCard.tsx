@@ -123,16 +123,16 @@ export default function DayCard({ date, entry, today, onEntryChange, startEditin
   const waitFrom = summaryComing && !editing ? entry!.updatedAt : null;
   useEffect(() => {
     if (!waitFrom) return;
-    let cancelled = false, tries = 0, timer: ReturnType<typeof setTimeout>;
+    let canceled = false, tries = 0, timer: ReturnType<typeof setTimeout>;
     const check = () => {
       entriesApi.get(key).then(e => {
-        if (cancelled) return;
+        if (canceled) return;
         if (!e.aiStale || e.aiError || ++tries >= SUMMARY_CHECKS) changeRef.current(key, e);
         else timer = setTimeout(check, 60_000);
-      }).catch(() => { if (!cancelled && ++tries < SUMMARY_CHECKS) timer = setTimeout(check, 60_000); });
+      }).catch(() => { if (!canceled && ++tries < SUMMARY_CHECKS) timer = setTimeout(check, 60_000); });
     };
     timer = setTimeout(check, Math.max(5_000, Date.parse(waitFrom) + SUMMARY_DELAY_MS - Date.now()));
-    return () => { cancelled = true; clearTimeout(timer); };
+    return () => { canceled = true; clearTimeout(timer); };
   }, [waitFrom, key]);
 
   useEffect(() => {

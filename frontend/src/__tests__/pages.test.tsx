@@ -223,7 +223,7 @@ describe('AI settings', () => {
 });
 
 describe('Export', () => {
-  it('includes tags and AI summaries unless they are unticked', async () => {
+  it('includes tags and AI summaries unless they are unchecked', async () => {
     const user = userEvent.setup();
     vi.mocked(transferApi.export).mockResolvedValue({ blob: new Blob(['x']), fileName: 'journal.docx' });
     renderApp(<TransferSection />);
@@ -287,7 +287,7 @@ describe('Import', () => {
     expect(await screen.findByText('Import finished')).toBeInTheDocument();
   });
 
-  it('leaves out unticked days and asks before replacing', async () => {
+  it('leaves out unchecked days and asks before replacing', async () => {
     const user = userEvent.setup();
     vi.mocked(transferApi.parse).mockResolvedValue(parsed);
     vi.mocked(transferApi.import).mockResolvedValueOnce(result({ created: 0, replaced: 1 })).mockResolvedValueOnce(result({ dryRun: false }));

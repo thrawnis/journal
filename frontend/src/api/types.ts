@@ -2,11 +2,11 @@ export interface Tokens { accessToken: string; expiresAt: string; role: string; 
 
 export interface Tag {
   id: number; name: string; source: 'user' | 'ai' | 'import';
-  /** A journal: a tag of its own kind, shown first in its colour. */
+  /** A journal: a tag of its own kind, shown first in its color. */
   journal?: boolean; color?: JournalColor | null;
 }
 
-/** The colours a journal can have (the same list as the server's). */
+/** The colors a journal can have (the same list as the server's). */
 export type JournalColor = 'blue' | 'green' | 'teal' | 'purple' | 'pink' | 'red' | 'orange' | 'amber' | 'slate';
 
 /** How an entry is dated: a day, a range of days, or only a month or a year. */
@@ -31,7 +31,7 @@ export interface Entry {
   aiStale: boolean;
   aiProcessedAt: string | null;
   aiError: string | null;
-  /** A favourite. */
+  /** A favorite. */
   starred: boolean;
 }
 

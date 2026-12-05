@@ -14,11 +14,11 @@ export default function Backlinks({ entryKey }: { entryKey: string }) {
   const [loaded, setLoaded] = useState<{ key: string; links: Backlink[] }>({ key: '', links: [] });
 
   useEffect(() => {
-    let cancelled = false;
+    let canceled = false;
     entriesApi.backlinks(entryKey)
-      .then(links => { if (!cancelled) setLoaded({ key: entryKey, links }); })
-      .catch(() => { if (!cancelled) setLoaded({ key: entryKey, links: [] }); });
-    return () => { cancelled = true; };
+      .then(links => { if (!canceled) setLoaded({ key: entryKey, links }); })
+      .catch(() => { if (!canceled) setLoaded({ key: entryKey, links: [] }); });
+    return () => { canceled = true; };
   }, [entryKey]);
 
   const links = loaded.key === entryKey ? loaded.links : [];

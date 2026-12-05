@@ -239,7 +239,7 @@ public static partial class JournalImport
     [GeneratedRegex(@"^\s*[*_]?\s*Tags:\s*(.+?)\s*[*_]?\s*$", RegexOptions.IgnoreCase)] private static partial Regex TagsLine();
     [GeneratedRegex(@"^\s*[*_]?\s*Journals?:\s*(.+?)\s*[*_]?\s*$", RegexOptions.IgnoreCase)] private static partial Regex JournalsLine();
 
-    /// <summary>Journals with usable names (tidied like tags), once each; a colour that isn't one of ours is dropped.</summary>
+    /// <summary>Journals with usable names (tidied like tags), once each; a color that isn't one of ours is dropped.</summary>
     public static List<JournalRef>? CleanJournals(IEnumerable<JournalRef?>? journals)
     {
         var list = (journals ?? []).OfType<JournalRef>()
@@ -275,7 +275,7 @@ public static partial class JournalImport
 
     private record struct Meta(List<string> Tags, string? Summary, bool Starred, int? Mood, string Content, List<string> Journals);
 
-    /// <summary>Reads the labelled "Tags:" / "Summary:" / "Starred:" / "Mood:" lines at the top of a day, returning the rest as Markdown.</summary>
+    /// <summary>Reads the labeled "Tags:" / "Summary:" / "Starred:" / "Mood:" lines at the top of a day, returning the rest as Markdown.</summary>
     private static Meta SectionMeta(List<string> lines, bool plain = false)
     {
         var tags = new List<string>();

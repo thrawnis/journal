@@ -47,7 +47,7 @@ public class AiController(AppDbContext db, IAiClient ai, AiEntryProcessor proces
         });
     }
 
-    /// <summary>Summarise and tag one day now, instead of waiting for the background pass.</summary>
+    /// <summary>Summarize and tag one day now, instead of waiting for the background pass.</summary>
     [HttpPost("entries/{key}/process")]
     [EnableRateLimiting("ai")]
     public async Task<IActionResult> Process(string key, CancellationToken ct)

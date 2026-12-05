@@ -7,7 +7,7 @@ export const SETTINGS_SCREENS: SettingsScreenInfo[] = [
   { id: 'reminders', title: 'Reminders', icon: 'bell', blurb: 'An email when you missed a day', hash: 'reminders' },
   { id: 'ai', title: 'AI', icon: 'sparkle', blurb: 'Summaries, suggested tags and Ask AI', hash: 'ai' },
   { id: 'transfer', title: 'Import & export', icon: 'download', blurb: 'Download your journal or bring writing in', hash: 'transfer' },
-  { id: 'journals', title: 'Journals', icon: 'journal', blurb: 'Separate journals, each in its own colour', hash: 'journals' },
+  { id: 'journals', title: 'Journals', icon: 'journal', blurb: 'Separate journals, each in its own color', hash: 'journals' },
   { id: 'tags', title: 'Tags', icon: 'tag', blurb: 'Rename, merge and delete tags', hash: 'tags' },
   { id: 'security', title: 'Security', icon: 'shield', blurb: 'Password, passkeys, authenticator, devices', hash: 'security' },
 ];

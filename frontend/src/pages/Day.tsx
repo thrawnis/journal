@@ -40,16 +40,16 @@ export default function Day() {
 
   useEffect(() => {
     if (!valid) return;
-    let cancelled = false;
+    let canceled = false;
     const put = (patch: { entries?: Entry[]; error?: string; others?: Entry[] }) => {
-      if (!cancelled) setLoaded(l => ({ ...(l.date === date ? l : { date }), ...patch }));
+      if (!canceled) setLoaded(l => ({ ...(l.date === date ? l : { date }), ...patch }));
     };
     entriesApi.day(date)
       .then(list => put({ entries: list }))
       .catch(err => put({ error: errorMessage(err, "This day couldn't be loaded.") }));
     entriesApi.onThisDay(date).then(o => put({ others: o })).catch(() => undefined);
     window.scrollTo({ top: 0 });
-    return () => { cancelled = true; };
+    return () => { canceled = true; };
   }, [date, valid]);
 
   // `key` is an entry's id, or the date before the day's first save. An entry moved to another date leaves the page.

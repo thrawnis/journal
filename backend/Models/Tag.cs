@@ -17,7 +17,7 @@ public class Tag
     /// <summary>Whether the tag names a person or a place (People &amp; places). Set by the AI, or by the person (then the AI leaves it alone).</summary>
     public TagKind Kind { get; set; }
     public bool KindByUser { get; set; }
-    /// <summary>A journal's colour (one of <see cref="Journals.Colors"/>); null for other tags.</summary>
+    /// <summary>A journal's color (one of <see cref="Journals.Colors"/>); null for other tags.</summary>
     [MaxLength(16)] public string? Color { get; set; }
     public ICollection<EntryTag> Entries { get; set; } = [];
 }

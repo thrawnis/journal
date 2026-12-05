@@ -41,7 +41,7 @@ public class SearchParsingTests
     }
 
     [Fact]
-    public void SnippetsCentreOnTheFirstMatchWithHighlights()
+    public void SnippetsCenterOnTheFirstMatchWithHighlights()
     {
         var text = new string('x', 300) + " the needle here " + new string('y', 300);
         var hit = (text.IndexOf("needle", StringComparison.Ordinal), 6);
@@ -127,7 +127,7 @@ public class AiParsingTests
     }
 
     [Fact]
-    public void TagNormalisation()
+    public void TagNormalization()
     {
         Assert.Equal("Family time", TagService.Normalize("  #Family   time "));
         Assert.Equal("", TagService.Normalize("###"));
@@ -135,7 +135,7 @@ public class AiParsingTests
     }
 
     [Fact]
-    public void EntryNormalisation()
+    public void EntryNormalization()
     {
         Assert.Equal("", EntryService.Normalize(" \n \n"));
         // Trailing double spaces are a Markdown line break, so they're kept; blank lines are emptied.

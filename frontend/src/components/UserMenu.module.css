@@ -21,7 +21,7 @@
 }
 .menu button:hover, .menu button:focus-visible { background: var(--surface-2); outline: none; }
 @media (max-width: 720px) {
-  /* The top bar centres the name of the app; the menu sits at its right edge. */
+  /* The top bar centers the name of the app; the menu sits at its right edge. */
   .wrap { position: absolute; right: max(12px, env(safe-area-inset-right)); top: 50%; transform: translateY(-50%); }
   .name { display: none; }
   .button { padding: 4px; }

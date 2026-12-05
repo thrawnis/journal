@@ -107,7 +107,7 @@ describe('importReview', () => {
     expect(tagIncluded(rows, '  ')).toBe(rows);
   });
 
-  it('carries journals, with the colours the file gave them, into the import file', async () => {
+  it('carries journals, with the colors the file gave them, into the import file', async () => {
     const rows = toReview({ days: [{ date: '2026-06-01', content: 'A', tags: [], words: 1, journals: [{ name: 'Travel', color: 'teal' }] }], warnings: [], undated: null });
     expect(rows[0].journals).toBe('Travel');
     const edited = [{ ...rows[0], journals: 'travel, Work ,travel' }];

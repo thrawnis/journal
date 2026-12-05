@@ -1,7 +1,7 @@
 /**
  * "Confirm it's you" before sensitive changes (security settings, deleting
  * the account). requestReauth() opens the dialog (ReauthHost) and resolves
- * with a short-lived single-use token, or null if cancelled.
+ * with a short-lived single-use token, or null if canceled.
  */
 type Pending = { id: number; reason: string; resolve: (token: string | null) => void };
 let current: Pending | null = null;

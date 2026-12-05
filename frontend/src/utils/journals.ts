@@ -1,6 +1,6 @@
 import type { JournalColor, Tag, TagSummary } from '../api/types';
 
-/** The colours a journal can have, in the order the picker shows them (the same list as the server's). */
+/** The colors a journal can have, in the order the picker shows them (the same list as the server's). */
 export const JOURNAL_COLORS: { id: JournalColor; label: string }[] = [
   { id: 'blue', label: 'Blue' }, { id: 'green', label: 'Green' }, { id: 'teal', label: 'Teal' },
   { id: 'purple', label: 'Purple' }, { id: 'pink', label: 'Pink' }, { id: 'red', label: 'Red' },
@@ -10,10 +10,10 @@ export const JOURNAL_COLORS: { id: JournalColor; label: string }[] = [
 const known = new Set<string>(JOURNAL_COLORS.map(c => c.id));
 export const validColor = (c: string | null | undefined): JournalColor => (c && known.has(c) ? c as JournalColor : 'blue');
 
-/** A journal chip's background (its text uses --journal-text, readable on every journal colour). */
+/** A journal chip's background (its text uses --journal-text, readable on every journal color). */
 export const journalColor = (c: string | null | undefined) => `var(--journal-${validColor(c)})`;
 
-/** The colour a new journal gets: the first one no journal uses yet. */
+/** The color a new journal gets: the first one no journal uses yet. */
 export function nextColor(journals: Pick<TagSummary, 'color'>[]): JournalColor {
   const used = new Set(journals.map(j => validColor(j.color)));
   return JOURNAL_COLORS.find(c => !used.has(c.id))?.id ?? 'blue';

@@ -85,7 +85,7 @@ public class EntryService(AppDbContext db, EncryptionService encryption, TagServ
     public Task<EntryAiData?> AiDataAsync(Guid entryId) =>
         db.EntryAiData.AsNoTracking().FirstOrDefaultAsync(a => a.EntryId == entryId);
 
-    /// <summary>An entry's tags as the app shows them: journals first (with their colours), then the rest, each by name.</summary>
+    /// <summary>An entry's tags as the app shows them: journals first (with their colors), then the rest, each by name.</summary>
     public static List<TagDto> TagDtos(IEnumerable<EntryTag> entryTags, Dictionary<int, string> tagNames) =>
         entryTags.Where(t => tagNames.ContainsKey(t.TagId))
             .Select(t => (tagNames as TagNames)?.Journals.TryGetValue(t.TagId, out var color) == true

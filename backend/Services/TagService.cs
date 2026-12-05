@@ -26,7 +26,7 @@ public partial class TagService(AppDbContext db)
 
     public static string IndexOf(UserKey key, string name) => key.Hash("tag:" + name.ToLowerInvariant());
 
-    /// <summary>The user's tags, decrypted, by id (with which are journals, and their colours).</summary>
+    /// <summary>The user's tags, decrypted, by id (with which are journals, and their colors).</summary>
     public async Task<TagNames> NamesAsync(string userId, UserKey key)
     {
         var tags = await db.Tags.AsNoTracking().Where(t => t.UserId == userId).ToListAsync();
@@ -74,7 +74,7 @@ public partial class TagService(AppDbContext db)
         await db.Tags.Where(t => t.UserId == userId && t.Kind != TagKind.Journal && !t.Entries.Any()).ExecuteDeleteAsync();
 }
 
-/// <summary>Tag names by id; <see cref="Journals"/> holds the journals among them, with their colours.</summary>
+/// <summary>Tag names by id; <see cref="Journals"/> holds the journals among them, with their colors.</summary>
 public class TagNames : Dictionary<int, string>
 {
     public Dictionary<int, string> Journals { get; } = [];

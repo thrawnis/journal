@@ -128,7 +128,7 @@ public class FakeAi : IAiClient
     public string? EmbeddingModel => "fake-embed";
     public List<string> Sent { get; } = [];
     public Func<string, string>? AnswerOverride { get; set; }
-    /// <summary>When set, summarising fails with this message (as if the AI server were down).</summary>
+    /// <summary>When set, summarizing fails with this message (as if the AI server were down).</summary>
     public string? FailSummaries { get; set; }
 
     public Task<string> ChatAsync(IReadOnlyList<ChatMessage> messages, bool json, CancellationToken ct = default)
@@ -151,9 +151,9 @@ public class FakeAi : IAiClient
             string List(params string[] known) => string.Join(",", names.Where(known.Contains).Select(n => $"\"{n}\""));
             return Task.FromResult($"{{\"people\":[{List("Sam", "Alex")}],\"places\":[{List("Lisbon", "Paris")}]}}");
         }
-        if (system.Contains("organise their private journal") && FailSummaries is not null)
+        if (system.Contains("organize their private journal") && FailSummaries is not null)
             throw new AiUnavailableException(FailSummaries);
-        if (system.Contains("organise their private journal"))
+        if (system.Contains("organize their private journal"))
             return Task.FromResult("{\"summary\":\"You wrote about your day.\",\"tags\":[\"daily life\",\"Sam\"],\"people\":[\"Sam\"],\"places\":["
                 + (user[Math.Max(0, user.IndexOf("\"\"\"", StringComparison.Ordinal))..].Contains("Lisbon") ? "\"Lisbon\"" : "") + "]}");
         var dates = System.Text.RegularExpressions.Regex.Matches(user, @"=== (\d{4}-\d{2}-\d{2})").Select(m => m.Groups[1].Value).ToList();

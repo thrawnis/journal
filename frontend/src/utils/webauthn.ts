@@ -82,7 +82,7 @@ function credentialJson(cred: PublicKeyCredential): string {
 /** Turns a browser/authenticator failure into something to show the user. */
 export function passkeyErrorMessage(err: unknown): string {
   const name = (err as { name?: string })?.name;
-  if (name === 'NotAllowedError') return 'The passkey prompt was cancelled or timed out.';
+  if (name === 'NotAllowedError') return 'The passkey prompt was canceled or timed out.';
   if (name === 'InvalidStateError') return 'This device already has a passkey for your account.';
   if (name === 'SecurityError') return "The browser won't use passkeys at this address. Passkeys need HTTPS, and the server's APP_ORIGINS setting must list this exact address.";
   if (name === 'NotSupportedError') return "This browser or device doesn't support passkeys.";

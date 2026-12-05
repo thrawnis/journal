@@ -49,7 +49,7 @@ public class JournalEntry
     /// </summary>
     public DateTime? DeletedAt { get; set; }
 
-    /// <summary>Starred by the user (a favourite). A plain flag, so the feed and search can filter by it in the database.</summary>
+    /// <summary>Starred by the user (a favorite). A plain flag, so the feed and search can filter by it in the database.</summary>
     public bool Starred { get; set; }
 
     /// <summary>Incremented on every save; a save must name the version it edited (optimistic concurrency between devices).</summary>

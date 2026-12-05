@@ -8,7 +8,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Journal.Services.Ai;
 
 /// <summary>
-/// Summarises an entry, suggests tags, and makes its embedding (for semantic
+/// Summarizes an entry, suggests tags, and makes its embedding (for semantic
 /// search) — only for users who have AI turned on, and only what they chose.
 /// </summary>
 public class AiEntryProcessor(AppDbContext db, IAiClient ai, EntryService entries, TagService tags, ILogger<AiEntryProcessor> log)
@@ -17,7 +17,7 @@ public class AiEntryProcessor(AppDbContext db, IAiClient ai, EntryService entrie
     public const int MaxCharsToAi = 12_000;
 
     public static string SystemPrompt =>
-        "You help someone organise their private journal. Read one day's entry and reply with JSON only: " +
+        "You help someone organize their private journal. Read one day's entry and reply with JSON only: " +
         "{\"summary\": string, \"tags\": string[], \"people\": string[], \"places\": string[]}. The summary is 1–3 sentences " +
         "in the second person (\"You…\"), factual, warm, no advice, no information that isn't in the entry. Tags: up to 5 short " +
         "lowercase topics (activities, feelings, themes). People: up to 5 people the writer mentions by name, as they're named " +

@@ -25,17 +25,17 @@ export default function EntryPage() {
   const mine = loaded.id === id ? loaded : { id };
 
   useEffect(() => {
-    let cancelled = false;
+    let canceled = false;
     (GUID.test(id) ? entriesApi.get(id) : entriesApi.byTitle(id))
       .then(e => {
-        if (cancelled) return;
+        if (canceled) return;
         // A day has its own page; a title becomes the entry's own address.
         if (e.precision === 'day') navigate(`/day/${e.date}${params.get('edit') === '1' ? `?edit=${e.id}` : ''}`, { replace: true });
         else if (e.id !== id) navigate(`/entry/${e.id}${params.get('edit') === '1' ? '?edit=1' : ''}`, { replace: true });
         else setLoaded({ id, entry: e });
       })
-      .catch(err => { if (!cancelled) setLoaded({ id, ...(statusOf(err) === 404 ? { entry: null } : { error: errorMessage(err, "This entry couldn't be loaded.") }) }); });
-    return () => { cancelled = true; };
+      .catch(err => { if (!canceled) setLoaded({ id, ...(statusOf(err) === 404 ? { entry: null } : { error: errorMessage(err, "This entry couldn't be loaded.") }) }); });
+    return () => { canceled = true; };
   }, [id, navigate]); // eslint-disable-line react-hooks/exhaustive-deps -- `params` only matters on the first load
 
   const onEntryChange = useCallback((_key: string, e: Entry | null) => {

@@ -150,7 +150,7 @@ public static class DocxReader
     {
         var segments = new List<(string text, Fmt fmt)>();
         Collect(container, ctx, null, segments);
-        // Merge neighbours with the same formatting so "**a****b**" becomes "**ab**".
+        // Merge neighbors with the same formatting so "**a****b**" becomes "**ab**".
         var merged = new List<(string text, Fmt fmt)>();
         foreach (var s in segments)
         {

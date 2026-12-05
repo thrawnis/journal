@@ -33,7 +33,7 @@ describe('journals', () => {
     expect(nextColor([{ color: 'blue' }, { color: 'green' }])).toBe('teal');
   });
 
-  it('shows an entry\'s journals as coloured chips before its tags, linking to the journal', async () => {
+  it('shows an entry\'s journals as colored chips before its tags, linking to the journal', async () => {
     const tags: Tag[] = [{ id: 1, name: 'family', source: 'user' }, { id: 9, name: 'Travel', source: 'user', journal: true, color: 'teal' }];
     renderApp(<TagEditor date="2026-06-01" tags={tags} onChange={() => {}} />);
     const links = screen.getAllByRole('link');
@@ -77,16 +77,16 @@ describe('journals', () => {
     expect(screen.queryByRole('combobox', { name: 'Journal' })).not.toBeInTheDocument();
   });
 
-  it('makes journals and changes their colour in Settings; the Tags screen leaves them out', async () => {
+  it('makes journals and changes their color in Settings; the Tags screen leaves them out', async () => {
     vi.mocked(tagsApi.newJournal).mockResolvedValue({ id: 10, name: 'Dreams', kind: 'journal', color: 'purple' });
     vi.mocked(tagsApi.setColor).mockResolvedValue({ id: 9, color: 'red' });
     renderApp(<JournalsSection />);
     expect(await screen.findByText('3 entries')).toHaveAttribute('href', '/?journal=9');
-    await userEvent.click(within(screen.getByRole('group', { name: 'Colour of Travel' })).getByRole('radio', { name: 'Red' }));
+    await userEvent.click(within(screen.getByRole('group', { name: 'Color of Travel' })).getByRole('radio', { name: 'Red' }));
     expect(tagsApi.setColor).toHaveBeenCalledWith(9, 'red');
 
     await userEvent.type(screen.getByLabelText('Name'), 'Dreams');
-    await userEvent.click(within(screen.getByRole('group', { name: 'Colour' })).getByRole('radio', { name: 'Purple' }));
+    await userEvent.click(within(screen.getByRole('group', { name: 'Color' })).getByRole('radio', { name: 'Purple' }));
     await userEvent.click(screen.getByRole('button', { name: 'Create journal' }));
     await waitFor(() => expect(tagsApi.newJournal).toHaveBeenCalledWith('Dreams', 'purple'));
   });

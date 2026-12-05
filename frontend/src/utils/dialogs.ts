@@ -6,7 +6,7 @@
  *   const name = await promptDialog('Rename this tag:', { defaultValue: tag.name });
  *
  * A confirmation whose message starts with Delete / Remove / Discard / Reset /
- * Sign out / Void / Unlink gets a red button labelled with that verb unless
+ * Sign out / Void / Unlink gets a red button labeled with that verb unless
  * `confirmLabel` / `danger` say otherwise.
  */
 export interface DialogOptions {

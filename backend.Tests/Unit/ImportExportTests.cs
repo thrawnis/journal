@@ -22,7 +22,7 @@ public class ImportExportTests
     [InlineData("12/2/2026", 2026, 12, 2)]
     [InlineData("2026/12/02", 2026, 12, 2)]
     [InlineData("Monday 1 January 2024", 2024, 1, 1)]
-    public void RecognisesDateHeadings(string heading, int y, int m, int d) =>
+    public void RecognizesDateHeadings(string heading, int y, int m, int d) =>
         Assert.Equal(new DateOnly(y, m, d), JournalImport.ParseDateHeading(heading));
 
     [Theory]

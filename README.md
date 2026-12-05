@@ -27,11 +27,11 @@ Entries are stored as Markdown, so they stay portable.
   `#tags`, date ranges, stars and ratings, and save searches to run again. Or
   jump to any day from the calendar.
 - **Several journals.** Keep journals like Travel or Work side by side, each
-  in its own colour; an entry can be in any number of them, and the journal
+  in its own color; an entry can be in any number of them, and the journal
   shows all of them or one at a time.
-- **Favourites and filters.** Star entries, filter the journal to starred
+- **Favorites and filters.** Star entries, filter the journal to starred
   entries, several tags, or just days or range, month and year entries.
-- **Optional day ratings** from 1 to 5, encrypted like the writing, colour the
+- **Optional day ratings** from 1 to 5, encrypted like the writing, color the
   calendars.
 - **Links between entries.** Write `[[2019-06-10]]` or `[[Moving house]]` to
   link to another entry; each entry shows the ones that mention it.

@@ -82,7 +82,7 @@ public class TagsController(AppDbContext db, EntryService entries, TagService ta
     }
 
     /// <summary>
-    /// A new journal (a tag of its own kind, with a colour). A tag that already has the name becomes the journal,
+    /// A new journal (a tag of its own kind, with a color). A tag that already has the name becomes the journal,
     /// so its entries are in it at once.
     /// </summary>
     [HttpPost("journals")]
@@ -90,7 +90,7 @@ public class TagsController(AppDbContext db, EntryService entries, TagService ta
     {
         var name = TagService.Normalize(request.Name);
         if (name.Length == 0) return Problem400("Give the journal a name.");
-        if (request.Color is not null && Journals.ValidColor(request.Color) is null) return Problem400("Choose one of the colours.");
+        if (request.Color is not null && Journals.ValidColor(request.Color) is null) return Problem400("Choose one of the colors.");
         var key = await entries.KeyAsync(UserId);
         var tag = (await tags.GetOrCreateAsync(UserId, key, [name]))[0];
         if (tag.Kind == TagKind.Journal) return Conflict(new { message = $"There's already a journal called \"{name}\"." });
@@ -105,10 +105,10 @@ public class TagsController(AppDbContext db, EntryService entries, TagService ta
     public async Task<IActionResult> SetColor(int id, TagColorRequest request)
     {
         var color = Journals.ValidColor(request.Color);
-        if (color is null) return Problem400("Choose one of the colours.");
+        if (color is null) return Problem400("Choose one of the colors.");
         var tag = await db.Tags.FirstOrDefaultAsync(t => t.Id == id && t.UserId == UserId);
         if (tag is null) return NotFound();
-        if (tag.Kind != TagKind.Journal) return Problem400("Only journals have a colour.");
+        if (tag.Kind != TagKind.Journal) return Problem400("Only journals have a color.");
         tag.Color = color;
         await db.SaveChangesAsync();
         return Ok(new { id, color });

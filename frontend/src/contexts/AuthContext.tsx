@@ -45,16 +45,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     setSignedOutHandler(() => dropSession());
-    let cancelled = false;
+    let canceled = false;
     refreshTokens()
       .then(async () => {
         const s = await settingsApi.get().catch(() => null);
-        if (cancelled) return;
+        if (canceled) return;
         setSettings(s);
         setStatus('signedIn');
       })
-      .catch(() => { if (!cancelled) setStatus('signedOut'); });
-    return () => { cancelled = true; };
+      .catch(() => { if (!canceled) setStatus('signedOut'); });
+    return () => { canceled = true; };
   }, [dropSession]);
 
   useEffect(() => {

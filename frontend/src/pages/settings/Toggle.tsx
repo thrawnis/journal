@@ -1,6 +1,6 @@
 import styles from './Settings.module.css';
 
-/** A labelled on/off switch with help text. */
+/** A labeled on/off switch with help text. */
 export default function Toggle({ id, label, help, checked, disabled, onChange }: { id: string; label: string; help: string; checked: boolean; disabled?: boolean; onChange: (v: boolean) => void }) {
   return (
     <div className={styles.toggle}>

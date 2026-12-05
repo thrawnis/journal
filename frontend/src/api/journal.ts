@@ -81,7 +81,7 @@ export const tagsApi = {
   /** A new journal. A tag that already has the name becomes it (with its entries). */
   newJournal: (name: string, color: JournalColor) =>
     api.post<{ id: number; name: string; kind: 'journal'; color: JournalColor }>('/tags/journals', { name, color }).then(r => r.data),
-  /** A journal's colour. */
+  /** A journal's color. */
   setColor: (id: number, color: JournalColor) => api.put<{ id: number; color: JournalColor }>(`/tags/${id}/color`, { color }).then(r => r.data),
 };
 

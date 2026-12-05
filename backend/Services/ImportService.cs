@@ -126,7 +126,7 @@ public class ImportService(AppDbContext db, EntryService entries, TagService tag
         if (entry is null) return;
         // A star is added (never removed).
         if (item.Starred) entry.Starred = true;
-        // Journals: made if missing (in the colour the file gives), and the entry put in them.
+        // Journals: made if missing (in the color the file gives), and the entry put in them.
         var journals = JournalImport.CleanJournals(item.Journals) ?? [];
         var journalTags = await tags.GetOrCreateAsync(userId, key, journals.Select(j => j.Name));
         foreach (var t in journalTags)

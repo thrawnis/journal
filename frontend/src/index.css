@@ -20,7 +20,7 @@
   --star: #c98f00;
   /* Day ratings 1–5 (calendar backgrounds; text stays --text). */
   --mood-1: #f4c4bc; --mood-2: #f7d9b4; --mood-3: #efe6b4; --mood-4: #d2e9c2; --mood-5: #b5dec1;
-  /* Journal colours: solid chip backgrounds, with --journal-text on them. */
+  /* Journal colors: solid chip backgrounds, with --journal-text on them. */
   --journal-text: #ffffff;
   --journal-blue: #3b6ea8; --journal-green: #3f7d4a; --journal-teal: #2b7a78; --journal-purple: #6b4fa0; --journal-pink: #b04a7c;
   --journal-red: #b23b33; --journal-orange: #b85a1c; --journal-amber: #8a6a0a; --journal-slate: #55606e;

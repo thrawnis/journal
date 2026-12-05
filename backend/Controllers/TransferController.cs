@@ -137,7 +137,7 @@ public class TransferController(AppDbContext db, EntryService entries, TagServic
         var list = await q.OrderBy(e => e.EntryDate).ThenByDescending(Period.RankOf).ThenBy(e => e.CreatedAt).ToListAsync();
         var key = await entries.KeyAsync(UserId);
         var names = await tags.NamesAsync(UserId, key);
-        // Journals are listed apart from tags (and always exported: they're how the journal is organised).
+        // Journals are listed apart from tags (and always exported: they're how the journal is organized).
         var items = list.Select(e => new ExportEntry(e.EntryDate, entries.Decrypt(key, e),
             e.Tags.Where(t => !names.Journals.ContainsKey(t.TagId)).Select(t => names.GetValueOrDefault(t.TagId)).OfType<string>()
                 .OrderBy(n => n, StringComparer.OrdinalIgnoreCase).ToList(),
