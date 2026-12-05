@@ -1,6 +1,6 @@
 import api from './client';
 import type {
-  ActivityItem, AiImportStatus, AiStatus, AskResponse, AskTurn, Entry, FeedPage, ImportResult, ParsedImport, ReminderStatus, Revision, SavedSearch, SearchResponse, Settings, TagSummary, TrashedEntry, FeedFilter, Backlink,
+  ActivityItem, AiImportStatus, AiStatus, AskResponse, AskTurn, Entry, FeedPage, ImportResult, ParsedImport, ReminderStatus, Revision, SavedSearch, SearchResponse, Settings, TagSummary, TrashedEntry, FeedFilter, Backlink, PersonOrPlace, TagKind,
 } from './types';
 
 export type SaveResponse = { status: 'saved' | 'unchanged'; entry: Entry | null };
@@ -66,6 +66,10 @@ export const tagsApi = {
   rename: (id: number, name: string) => api.put<{ id: number; name: string }>(`/tags/${id}`, { name }).then(r => r.data),
   merge: (id: number, intoId: number) => api.post(`/tags/${id}/merge`, { intoId }),
   remove: (id: number) => api.delete(`/tags/${id}`),
+  /** Tags marked as people or places, most used first. */
+  people: () => api.get<PersonOrPlace[]>('/tags/people').then(r => r.data),
+  /** Marks a tag as a person, a place or neither; the AI leaves it alone after that. */
+  setKind: (id: number, kind: TagKind) => api.put<{ id: number; kind: TagKind }>(`/tags/${id}/kind`, { kind }).then(r => r.data),
 };
 
 export interface SearchParams {
@@ -90,6 +94,8 @@ export const searchApi = {
 export const aiApi = {
   status: () => api.get<AiStatus>('/ai/status').then(r => r.data),
   process: (key: string) => api.post(`/ai/entries/${key}/process`),
+  /** Asks the AI which existing tags are people or places (only the tag names are sent). */
+  peoplePlaces: () => api.post<{ people: number; places: number }>('/ai/people-places').then(r => r.data),
   ask: (question: string, history: AskTurn[], from?: string, to?: string, signal?: AbortSignal) =>
     api.post<AskResponse>('/ai/ask', { question, history, from: from || null, to: to || null }, { signal }).then(r => r.data),
   deleteData: () => api.delete<{ entries: number }>('/ai/data').then(r => r.data),

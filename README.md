@@ -33,7 +33,8 @@ Entries are stored as Markdown, so they stay portable.
   link to another entry; each entry shows the ones that mention it.
 - **Trash.** Deleted entries can be restored for 30 days.
 - **Optional AI** through any OpenAI-compatible server: a summary of each entry,
-  suggested tags, and an **Ask** page for questions about your journal ("When did
+  suggested tags, a **People & places** page of who and where your journal
+  mentions, and an **Ask** page for questions about your journal ("When did
   I start running?"), with answers that cite the days they came from. **Each
   person opts in or out in Settings at any time**, and can delete everything the
   AI made.

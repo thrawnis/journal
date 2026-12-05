@@ -10,6 +10,7 @@ namespace Journal.Controllers;
 
 public record RenameTagRequest(string Name);
 public record MergeTagRequest(int IntoId);
+public record TagKindRequest(string Kind);
 
 [ApiController]
 [Authorize]
@@ -21,6 +22,7 @@ public class TagsController(AppDbContext db, EntryService entries, TagService ta
     {
         var key = await entries.KeyAsync(UserId);
         var names = await tags.NamesAsync(UserId, key);
+        var kinds = await db.Tags.AsNoTracking().Where(t => t.UserId == UserId).ToDictionaryAsync(t => t.Id, t => t.Kind);
         var counts = await db.EntryTags.AsNoTracking().Where(t => t.Entry.UserId == UserId && t.Entry.DeletedAt == null)
             .GroupBy(t => t.TagId).Select(g => new { id = g.Key, count = g.Count(), ai = g.Count(x => x.Source == TagSource.Ai) })
             .ToDictionaryAsync(x => x.id);
@@ -29,7 +31,50 @@ public class TagsController(AppDbContext db, EntryService entries, TagService ta
             id = n.Key, name = n.Value,
             count = counts.GetValueOrDefault(n.Key)?.count ?? 0,
             aiCount = counts.GetValueOrDefault(n.Key)?.ai ?? 0,
+            kind = KindName(kinds.GetValueOrDefault(n.Key)),
         }).OrderBy(t => t.name, StringComparer.OrdinalIgnoreCase));
+    }
+
+    private static string KindName(TagKind k) => k.ToString().ToLowerInvariant();
+
+    /// <summary>
+    /// People &amp; places: tags marked as a person or a place, with how many entries have them and
+    /// the first and last of those entries (trashed ones don't count; tags no entry uses aren't listed).
+    /// </summary>
+    [HttpGet("people")]
+    public async Task<IActionResult> People()
+    {
+        var marked = await db.Tags.AsNoTracking().Where(t => t.UserId == UserId && t.Kind != TagKind.Topic).ToListAsync();
+        if (marked.Count == 0) return Ok(Array.Empty<object>());
+        var ids = marked.Select(t => t.Id).ToList();
+        var uses = await db.EntryTags.AsNoTracking().Where(t => ids.Contains(t.TagId) && t.Entry.UserId == UserId && t.Entry.DeletedAt == null)
+            .Select(t => new { t.TagId, t.Entry.EntryDate, t.Entry.Precision }).ToListAsync();
+        var key = await entries.KeyAsync(UserId);
+        return Ok(marked.Select(t =>
+        {
+            var mine = uses.Where(u => u.TagId == t.Id).OrderBy(u => u.EntryDate).ThenBy(u => u.Precision).ToList();
+            if (mine.Count == 0) return null;
+            string Of(DateOnly d, DatePrecision p) => new Period(d, p).Key;
+            return new
+            {
+                id = t.Id, name = key.Decrypt(t.NameEncrypted, Purpose.TagName), kind = KindName(t.Kind), byUser = t.KindByUser,
+                count = mine.Count, first = Of(mine[0].EntryDate, mine[0].Precision), last = Of(mine[^1].EntryDate, mine[^1].Precision),
+            };
+        }).Where(x => x is not null).OrderByDescending(x => x!.count).ThenBy(x => x!.name, StringComparer.OrdinalIgnoreCase));
+    }
+
+    /// <summary>Marks a tag as a person, a place or neither ("topic"). The AI never changes it after this.</summary>
+    [HttpPut("{id:int}/kind")]
+    public async Task<IActionResult> SetKind(int id, TagKindRequest request)
+    {
+        if (!Enum.TryParse<TagKind>(request.Kind, ignoreCase: true, out var kind) || !Enum.IsDefined(kind) || int.TryParse(request.Kind, out _))
+            return Problem400("Choose person, place or topic.");
+        var tag = await db.Tags.FirstOrDefaultAsync(t => t.Id == id && t.UserId == UserId);
+        if (tag is null) return NotFound();
+        tag.Kind = kind;
+        tag.KindByUser = true;
+        await db.SaveChangesAsync();
+        return Ok(new { id, kind = KindName(kind) });
     }
 
     [HttpPut("{id:int}")]
@@ -57,6 +102,7 @@ public class TagsController(AppDbContext db, EntryService entries, TagService ta
         var from = await db.Tags.FirstOrDefaultAsync(t => t.Id == id && t.UserId == UserId);
         var into = await db.Tags.FirstOrDefaultAsync(t => t.Id == request.IntoId && t.UserId == UserId);
         if (from is null || into is null) return NotFound();
+        if (into.Kind == TagKind.Topic && !into.KindByUser && from.Kind != TagKind.Topic) (into.Kind, into.KindByUser) = (from.Kind, from.KindByUser);
         var uses = await db.EntryTags.Where(t => t.TagId == id).ToListAsync();
         var already = await db.EntryTags.Where(t => t.TagId == into.Id).Select(t => t.EntryId).ToListAsync();
         foreach (var u in uses)

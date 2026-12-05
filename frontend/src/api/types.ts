@@ -74,7 +74,10 @@ export interface Settings {
   moodEnabled: boolean;
 }
 
-export interface TagSummary { id: number; name: string; count: number; aiCount: number }
+export type TagKind = 'topic' | 'person' | 'place';
+export interface TagSummary { id: number; name: string; count: number; aiCount: number; kind?: TagKind }
+/** A tag marked as a person or a place, with how many entries have it and the first and last ("2019-06-10" / "2019-06" / "2019"). */
+export interface PersonOrPlace { id: number; name: string; kind: 'person' | 'place'; byUser: boolean; count: number; first: string; last: string }
 
 export interface SearchHit {
   date: string; snippet: string; highlights: [number, number][]; score: number;

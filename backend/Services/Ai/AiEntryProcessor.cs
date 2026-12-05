@@ -13,14 +13,17 @@ namespace Journal.Services.Ai;
 /// </summary>
 public class AiEntryProcessor(AppDbContext db, IAiClient ai, EntryService entries, TagService tags, ILogger<AiEntryProcessor> log)
 {
-    public const int MaxTagsFromAi = 5;
+    public const int MaxTagsFromAi = 5, MaxPeopleFromAi = 5, MaxPlacesFromAi = 3;
     public const int MaxCharsToAi = 12_000;
 
     public static string SystemPrompt =>
         "You help someone organise their private journal. Read one day's entry and reply with JSON only: " +
-        "{\"summary\": string, \"tags\": string[]}. The summary is 1–3 sentences in the second person (\"You…\"), " +
-        "factual, warm, no advice, no information that isn't in the entry. Tags: up to 5 short lowercase topics " +
-        "(people's first names, places, activities, feelings, themes). Prefer the person's existing tags when they fit.";
+        "{\"summary\": string, \"tags\": string[], \"people\": string[], \"places\": string[]}. The summary is 1–3 sentences " +
+        "in the second person (\"You…\"), factual, warm, no advice, no information that isn't in the entry. Tags: up to 5 short " +
+        "lowercase topics (activities, feelings, themes). People: up to 5 people the writer mentions by name, as they're named " +
+        "(first names are fine; not the writer, not \"mum\" or \"my boss\" unless that's how they're always called). Places: " +
+        "up to 3 named places (towns, countries, parks, venues; not \"home\" or \"work\"). Use [] when there are none. " +
+        "Prefer the person's existing tags when they fit.";
 
     public static string UserPrompt(DateOnly date, string plain, IEnumerable<string> existingTags) => UserPrompt(Period.Day(date), plain, existingTags);
 
@@ -46,6 +49,30 @@ public class AiEntryProcessor(AppDbContext db, IAiClient ai, EntryService entrie
                     if (n.Length > 0 && n.Length <= 30 && !list.Contains(n, StringComparer.OrdinalIgnoreCase)) list.Add(n);
                 }
         return (summary, list.Take(MaxTagsFromAi).ToList());
+    }
+
+    /// <summary>The people and places in the model's reply (cleaned like tags); a name in both counts as a person.</summary>
+    public static Dictionary<string, TagKind> ParseNames(string reply, int maxPeople = MaxPeopleFromAi, int maxPlaces = MaxPlacesFromAi)
+    {
+        var json = AiClient.ExtractJson(reply);
+        var found = new Dictionary<string, TagKind>(StringComparer.OrdinalIgnoreCase);
+        if (json is null) return found;
+        void Read(string field, TagKind kind, int max)
+        {
+            if (json[field] is not JsonArray arr) return;
+            var n = 0;
+            foreach (var t in arr)
+                if (n < max && t is JsonValue v && v.TryGetValue<string>(out var name))
+                {
+                    var clean = TagService.Normalize(name);
+                    if (clean.Length == 0 || clean.Length > 30 || found.ContainsKey(clean)) continue;
+                    found[clean] = kind;
+                    n++;
+                }
+        }
+        Read("people", TagKind.Person, maxPeople);
+        Read("places", TagKind.Place, maxPlaces);
+        return found;
     }
 
     public static string EmbeddingText(DateOnly date, string plain, string? summary) => EmbeddingText(Period.Day(date), plain, summary);
@@ -91,11 +118,13 @@ public class AiEntryProcessor(AppDbContext db, IAiClient ai, EntryService entrie
             string? summary = key.DecryptOrNull(data.SummaryEncrypted, Purpose.Summary);
             if (user.AiAutoSummary || user.AiAutoTags)
             {
-                var names = await tags.NamesAsync(user.Id, key);
+                var existing = await tags.NamesAsync(user.Id, key);
                 var reply = await ai.ChatAsync(
-                    [new ChatMessage("system", SystemPrompt), new ChatMessage("user", UserPrompt(Period.Of(entry), plain, names.Values.OrderBy(n => n), title))],
+                    [new ChatMessage("system", SystemPrompt), new ChatMessage("user", UserPrompt(Period.Of(entry), plain, existing.Values.OrderBy(n => n), title))],
                     json: true, ct);
                 var (newSummary, newTags) = ParseReply(reply);
+                var names = ParseNames(reply);
+                newTags = [.. names.Keys, .. newTags.Where(t => !names.ContainsKey(t))];
                 if (newSummary is null && newTags.Count == 0) throw new AiUnavailableException("The AI's reply couldn't be read.");
 
                 if (user.AiAutoSummary && newSummary is not null)
@@ -103,7 +132,7 @@ public class AiEntryProcessor(AppDbContext db, IAiClient ai, EntryService entrie
                     summary = newSummary;
                     data.SummaryEncrypted = key.Encrypt(newSummary, Purpose.Summary);
                 }
-                if (user.AiAutoTags) await ApplyAiTagsAsync(user.Id, key, entry, newTags);
+                if (user.AiAutoTags) await ApplyAiTagsAsync(user.Id, key, entry, newTags, names);
             }
             if (user.AiSearch && ai.EmbeddingsConfigured)
             {
@@ -139,12 +168,15 @@ public class AiEntryProcessor(AppDbContext db, IAiClient ai, EntryService entrie
         return true;
     }
 
-    private async Task ApplyAiTagsAsync(string userId, UserKey key, JournalEntry entry, List<string> suggested)
+    private async Task ApplyAiTagsAsync(string userId, UserKey key, JournalEntry entry, List<string> suggested, Dictionary<string, TagKind> kinds)
     {
         var rejected = EntryService.RejectedTags(key, entry.Ai);
         var allowed = suggested.Where(t => !rejected.Contains(t)).ToList();
         var wanted = await tags.GetOrCreateAsync(userId, key, allowed);
         var wantedIds = wanted.Select(t => t.Id).ToHashSet();
+        // People and places: the AI marks a tag once; it never changes what the person chose, or one already marked.
+        foreach (var t in wanted.Where(t => !t.KindByUser && t.Kind == TagKind.Topic))
+            if (kinds.TryGetValue(key.Decrypt(t.NameEncrypted, Purpose.TagName), out var kind)) t.Kind = kind;
         foreach (var t in entry.Tags.Where(t => t.Source == TagSource.Ai && !wantedIds.Contains(t.TagId)).ToList()) entry.Tags.Remove(t);
         foreach (var t in wanted)
             if (entry.Tags.All(x => x.TagId != t.Id) && entry.Tags.Count < TagService.MaxPerEntry)
@@ -159,6 +191,8 @@ public class AiEntryProcessor(AppDbContext db, IAiClient ai, EntryService entrie
     public static async Task<int> DeleteAiDataAsync(AppDbContext db, string userId)
     {
         await db.EntryTags.Where(t => t.Source == TagSource.Ai && t.Entry.UserId == userId).ExecuteDeleteAsync();
+        await db.Tags.Where(t => t.UserId == userId && !t.KindByUser && t.Kind != TagKind.Topic)
+            .ExecuteUpdateAsync(s => s.SetProperty(t => t.Kind, TagKind.Topic));
         var n = await db.EntryAiData.Where(a => a.UserId == userId).ExecuteDeleteAsync();
         await db.Tags.Where(t => t.UserId == userId && !t.Entries.Any()).ExecuteDeleteAsync();
         return n;

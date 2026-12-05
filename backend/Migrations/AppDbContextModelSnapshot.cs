@@ -482,6 +482,12 @@ namespace Journal.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<int>("Kind")
+                        .HasColumnType("integer");
+
+                    b.Property<bool>("KindByUser")
+                        .HasColumnType("boolean");
+
                     b.Property<string>("NameEncrypted")
                         .IsRequired()
                         .HasColumnType("text");

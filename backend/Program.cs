@@ -160,6 +160,7 @@ builder.Services.AddHttpClient(AiClient.HttpClientName, (sp, c) =>
     c.Timeout = TimeSpan.FromSeconds(Math.Max(10, config.GetValue("Ai:TimeoutSeconds", 180))));
 builder.Services.AddSingleton<IAiClient, AiClient>();
 builder.Services.AddScoped<AiEntryProcessor>();
+builder.Services.AddScoped<AiTagClassifier>();
 builder.Services.AddScoped<AiAskService>();
 builder.Services.AddSingleton<AiImportJobs>();
 builder.Services.AddHostedService<AiBackgroundService>();

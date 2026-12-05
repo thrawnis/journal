@@ -14,8 +14,13 @@ public class Tag
     public string NameEncrypted { get; set; } = string.Empty;
     [Required, MaxLength(64)] public string NameIndex { get; set; } = string.Empty;
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    /// <summary>Whether the tag names a person or a place (People &amp; places). Set by the AI, or by the person (then the AI leaves it alone).</summary>
+    public TagKind Kind { get; set; }
+    public bool KindByUser { get; set; }
     public ICollection<EntryTag> Entries { get; set; } = [];
 }
+
+public enum TagKind { Topic = 0, Person = 1, Place = 2 }
 
 public enum TagSource { User = 0, Ai = 1, Import = 2 }
 

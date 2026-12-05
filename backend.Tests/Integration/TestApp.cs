@@ -145,10 +145,17 @@ public class FakeAi : IAiClient
                 .Select(m => $"{{\"line\":{m.Groups[1].Value},\"date\":\"{m.Groups[3].Value}\",\"heading\":{(m.Groups[2].Value == "Day" ? "true" : "false")}}}");
             return Task.FromResult("{\"days\":[" + string.Join(",", days) + "]}");
         }
+        if (system.Contains("sort the tags"))
+        {
+            var names = user.Split('\n');
+            string List(params string[] known) => string.Join(",", names.Where(known.Contains).Select(n => $"\"{n}\""));
+            return Task.FromResult($"{{\"people\":[{List("Sam", "Alex")}],\"places\":[{List("Lisbon", "Paris")}]}}");
+        }
         if (system.Contains("organise their private journal") && FailSummaries is not null)
             throw new AiUnavailableException(FailSummaries);
         if (system.Contains("organise their private journal"))
-            return Task.FromResult("{\"summary\":\"You wrote about your day.\",\"tags\":[\"daily life\",\"Sam\"]}");
+            return Task.FromResult("{\"summary\":\"You wrote about your day.\",\"tags\":[\"daily life\",\"Sam\"],\"people\":[\"Sam\"],\"places\":["
+                + (user[Math.Max(0, user.IndexOf("\"\"\"", StringComparison.Ordinal))..].Contains("Lisbon") ? "\"Lisbon\"" : "") + "]}");
         var dates = System.Text.RegularExpressions.Regex.Matches(user, @"=== (\d{4}-\d{2}-\d{2})").Select(m => m.Groups[1].Value).ToList();
         return Task.FromResult(AnswerOverride?.Invoke(user) ?? (dates.Count == 0 ? "I couldn't find that in your journal." : $"You went to the beach [{dates[0]}]."));
     }

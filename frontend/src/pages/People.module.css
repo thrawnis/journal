@@ -1,0 +1,14 @@
+.page { max-width: max(760px, var(--content-width)); margin: 0 auto; }
+.intro { margin-bottom: 18px; }
+.intro h1 { margin: 0 0 6px; font-size: 1.4rem; }
+.intro p { margin: 0 0 12px; }
+.search { flex: 1 1 220px; min-width: 0; }
+.section { margin-top: 22px; }
+.heading { font-size: 0.8125rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin: 0 0 10px; }
+.list { list-style: none; margin: 0; padding: 0; }
+.item { display: flex; align-items: center; gap: 12px; padding: 12px 16px; margin-bottom: 8px; }
+.main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.name { font-weight: 700; color: var(--accent); text-decoration: none; overflow-wrap: anywhere; }
+.name:hover { text-decoration: underline; }
+.meta { font-size: 0.8125rem; color: var(--muted); }
+.kind { flex: none; width: auto; font-size: 0.875rem; padding: 4px 8px; }

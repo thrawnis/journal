@@ -255,6 +255,7 @@ function Feed() {
             <FeedFilters filter={filter} aiOn={aiOn} onChange={f => { setParams(withFilter(params, f)); window.scrollTo(0, 0); }} />
             <button type="button" className="btn" onClick={() => setCalendar(true)}><Icon name="calendar" size={18} /> Go to a day</button>
             <Link className="btn btn-ghost" to="/periods" title="Entries for a month or a year, without an exact day">Month &amp; year</Link>
+            {aiOn && <Link className="btn btn-ghost" to="/people" title="The people and places your journal mentions">People &amp; places</Link>}
           </div>
         </div>
 

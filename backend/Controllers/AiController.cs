@@ -17,7 +17,7 @@ namespace Journal.Controllers;
 [ApiController]
 [Authorize]
 [Route("api/ai")]
-public class AiController(AppDbContext db, IAiClient ai, AiEntryProcessor processor, AiAskService ask, BusyTracker busy, AuditService audit) : ApiControllerBase
+public class AiController(AppDbContext db, IAiClient ai, AiEntryProcessor processor, AiTagClassifier classifier, AiAskService ask, BusyTracker busy, AuditService audit) : ApiControllerBase
 {
     private async Task<(ApplicationUser? user, IActionResult? refusal)> AllowedAsync()
     {
@@ -58,6 +58,22 @@ public class AiController(AppDbContext db, IAiClient ai, AiEntryProcessor proces
         var ok = await processor.ProcessAsync(user!, id.Value, ct);
         var error = await db.EntryAiData.Where(a => a.EntryId == id && a.UserId == UserId).Select(a => a.Error).FirstOrDefaultAsync(ct);
         return ok ? Ok(new { ok }) : StatusCode(502, new { message = error ?? "The AI couldn't process this entry." });
+    }
+
+    /// <summary>People &amp; places: asks the AI which of the person's tags are people or places (sends tag names only).</summary>
+    [HttpPost("people-places")]
+    [EnableRateLimiting("ai")]
+    public async Task<IActionResult> PeoplePlaces(CancellationToken ct)
+    {
+        var (user, refusal) = await AllowedAsync();
+        if (refusal is not null) return refusal;
+        try
+        {
+            using var _ = busy.Ai();
+            var (people, places) = await classifier.ClassifyAsync(user!, ct);
+            return Ok(new { people, places });
+        }
+        catch (AiUnavailableException ex) { return StatusCode(502, new { message = ex.Message }); }
     }
 
     [HttpPost("ask")]

@@ -64,6 +64,17 @@ public class AiParsingTests
     }
 
     [Fact]
+    public void ReadsPeopleAndPlaces()
+    {
+        var kinds = AiEntryProcessor.ParseNames("{\"people\": [\"Sam\", \"#Alex\", \"sam\", \"\", 3, \"A\", \"B\", \"C\", \"D\"], \"places\": [\"Lisbon\", \"Alex\", \"P1\", \"P2\", \"P3\"]}");
+        Assert.Equal(["Sam", "Alex", "A", "B", "C", "Lisbon", "P1", "P2"], kinds.Keys.ToArray());
+        Assert.Equal(Journal.Models.TagKind.Person, kinds["alex"]);
+        Assert.Equal(Journal.Models.TagKind.Place, kinds["Lisbon"]);
+        Assert.Empty(AiEntryProcessor.ParseNames("{\"summary\": \"x\"}"));
+        Assert.Empty(AiEntryProcessor.ParseNames("nope"));
+    }
+
+    [Fact]
     public void UnreadableRepliesGiveNothing()
     {
         var (summary, tags) = AiEntryProcessor.ParseReply("I can't do that");
