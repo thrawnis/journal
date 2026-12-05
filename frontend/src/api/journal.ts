@@ -1,6 +1,6 @@
 import api from './client';
 import type {
-  ActivityItem, AiImportStatus, AiStatus, AskResponse, AskTurn, Entry, FeedPage, ImportResult, ParsedImport, ReminderStatus, Revision, SavedSearch, SearchResponse, Settings, TagSummary, TrashedEntry, FeedFilter,
+  ActivityItem, AiImportStatus, AiStatus, AskResponse, AskTurn, Entry, FeedPage, ImportResult, ParsedImport, ReminderStatus, Revision, SavedSearch, SearchResponse, Settings, TagSummary, TrashedEntry, FeedFilter, Backlink,
 } from './types';
 
 export type SaveResponse = { status: 'saved' | 'unchanged'; entry: Entry | null };
@@ -37,6 +37,10 @@ export const entriesApi = {
   restore: (key: string, id: number) => api.post<Entry>(`/entries/${key}/revisions/${id}/restore`).then(r => r.data),
   /** A new month or year entry: `period` is "2019-06" or "2019". */
   create: (period: string, title: string, content?: string) => api.post<Entry>('/entries', { period, title, content }).then(r => r.data),
+  /** The newest month or year entry with this title (what `[[Title]]` links to). */
+  byTitle: (title: string) => api.get<Entry>('/entries/by-title', { params: { title } }).then(r => r.data),
+  /** The entries that link to this one with `[[…]]`, newest first. */
+  backlinks: (key: string) => api.get<Backlink[]>(`/entries/${key}/backlinks`).then(r => r.data),
   /** Every month and year entry, newest first. */
   periods: () => api.get<Entry[]>('/entries/periods').then(r => r.data),
   /** Moves a month or year entry to another month or year, and sets its title. */

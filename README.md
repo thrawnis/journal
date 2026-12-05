@@ -29,6 +29,8 @@ Entries are stored as Markdown, so they stay portable.
   entries, several tags, or just days or month and year entries.
 - **Optional day ratings** from 1 to 5, encrypted like the writing, colour the
   calendars.
+- **Links between entries.** Write `[[2019-06-10]]` or `[[Moving house]]` to
+  link to another entry; each entry shows the ones that mention it.
 - **Trash.** Deleted entries can be restored for 30 days.
 - **Optional AI** through any OpenAI-compatible server: a summary of each entry,
   suggested tags, and an **Ask** page for questions about your journal ("When did

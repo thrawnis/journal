@@ -1,0 +1,8 @@
+.section { margin-top: 28px; }
+.title { font-size: 0.8125rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin: 0 0 10px; }
+.list { list-style: none; margin: 0; padding: 0; }
+.item { padding: 12px 18px; margin-bottom: 10px; }
+.name { display: inline-block; font-weight: 700; color: var(--accent); text-decoration: none; margin-bottom: 4px; }
+.name:hover { text-decoration: underline; }
+.period { font-weight: 400; color: var(--muted); }
+.snippet { font-size: 0.9375rem; }

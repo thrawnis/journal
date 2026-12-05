@@ -17,6 +17,12 @@ describe('rich editor ↔ Markdown', () => {
     same('Line one\n\nLine two');
   });
 
+  it('keeps [[links]] to other entries as written', () => {
+    same('See [[2019-06-10]] and [[Moving house]].');
+    same('Back to [[2019-06|the move]] in [[2019]].');
+    expect(roundTrip('Not a link: [[ ]] or [single].')).not.toContain('\\[\\[x');
+  });
+
   it('keeps tables and images (they are not dropped)', () => {
     const t = roundTrip('| a | b |\n| --- | --- |\n| 1 | 2 |');
     expect(t).toContain('| a');

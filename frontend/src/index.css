@@ -158,6 +158,14 @@ img { max-width: 100%; }
 .prose ul[data-type='taskList'] li > div { flex: 1; }
 .prose ul[data-type='taskList'] li[data-checked='true'] > div { color: var(--muted); text-decoration: line-through; }
 .prose input[type=checkbox] { accent-color: var(--accent); width: 1em; height: 1em; }
+/* [[Links]] to other entries: in the reader (a.wiki-link) and as a chip in the editor (span.wiki-link). */
+.wiki-link {
+  color: var(--accent); text-decoration: none; background: var(--accent-soft); border-radius: 4px; padding: 0 0.25em;
+  box-decoration-break: clone; -webkit-box-decoration-break: clone;
+}
+a.wiki-link:hover { text-decoration: underline; }
+span.wiki-link { cursor: default; }
+span.wiki-link.ProseMirror-selectednode { outline: 2px solid var(--accent); }
 .prose img { border-radius: var(--radius-sm); }
 .prose img:not([src]) { display: inline-block; font-size: 0.85em; color: var(--muted); font-family: var(--font); }
 .prose mark, mark { background: var(--mark); color: inherit; border-radius: 2px; padding: 0 1px; }

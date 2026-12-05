@@ -154,6 +154,55 @@ public class EntriesController(AppDbContext db, EntryService entries, TagService
         return StatusCode(201, await DtoAsync(key, e));
     }
 
+    /// <summary>A month or year entry by its title (for <c>[[Title]]</c> links): the newest with that title.</summary>
+    [HttpGet("by-title")]
+    public async Task<IActionResult> ByTitle([FromQuery] string? title)
+    {
+        var wanted = EntryLinks.TitleKey(title);
+        if (wanted.Length == 0) return Problem400("Give a title.");
+        var key = await entries.KeyAsync(UserId);
+        var list = await db.Entries.AsNoTracking().Include(e => e.Tags).Include(e => e.Ai)
+            .Where(e => e.UserId == UserId && e.Precision != DatePrecision.Day && e.TitleEncrypted != "")
+            .OrderByDescending(e => e.EntryDate).ThenByDescending(e => e.CreatedAt).ToListAsync();
+        var e = list.FirstOrDefault(x => EntryLinks.TitleKey(EntryService.DecryptTitle(key, x)) == wanted);
+        if (e is null) return NotFound(new { message = "No month or year entry has that title." });
+        return Ok(entries.ToDto(key, e, e.Tags, await tags.NamesAsync(UserId, key), e.Ai));
+    }
+
+    /// <summary>
+    /// The entries that link to this one ("Mentioned in"): by its date, its month or year, or its title.
+    /// Content is encrypted, so the user's entries are decrypted and read in memory, like search.
+    /// </summary>
+    [HttpGet("{key}/backlinks")]
+    public async Task<IActionResult> Backlinks(string key)
+    {
+        if (!EntryRef.TryParse(key, out var r)) return BadRef();
+        var k = await entries.KeyAsync(UserId);
+        var target = await r.In(db.Entries.AsNoTracking(), UserId).FirstOrDefaultAsync();
+        var self = target ?? (r.Date is { } d ? new JournalEntry { EntryDate = d, Precision = DatePrecision.Day } : null);
+        if (self is null) return NotFound();
+        var title = self.Precision == DatePrecision.Day || target is null ? null : EntryService.DecryptTitle(k, self);
+        var all = await db.Entries.AsNoTracking().Where(e => e.UserId == UserId && e.ContentEncrypted != "")
+            .OrderByDescending(e => e.EntryDate).ThenBy(e => e.Precision).ThenByDescending(e => e.CreatedAt).ToListAsync();
+        var found = new List<object>();
+        foreach (var e in all)
+        {
+            if (target is not null && e.Id == target.Id) continue;
+            var text = entries.Decrypt(k, e);
+            if (!text.Contains("[[", StringComparison.Ordinal)) continue;
+            var link = EntryLinks.In(text).FirstOrDefault(l => EntryLinks.Names(l.Target, self, title));
+            if (link is null) continue;
+            found.Add(new
+            {
+                id = e.Id, date = e.EntryDate.ToString("yyyy-MM-dd"), precision = e.Precision.ToString().ToLowerInvariant(), period = Period.Of(e).Key,
+                title = e.Precision == DatePrecision.Day ? null : EntryService.DecryptTitle(k, e),
+                snippet = EntryLinks.Snippet(text, link),
+            });
+            if (found.Count >= 200) break;
+        }
+        return Ok(found);
+    }
+
     [HttpGet("{key}")]
     public async Task<IActionResult> Get(string key)
     {

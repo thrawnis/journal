@@ -11,6 +11,7 @@ import DayCard from '../components/DayCard';
 import CalendarDialog from '../components/CalendarDialog';
 import MarkdownView from '../components/MarkdownView';
 import Icon from '../components/Icon';
+import Backlinks from '../components/Backlinks';
 import styles from './Day.module.css';
 
 /** One day on its own: write for any date, step through days, see the same date in other years. */
@@ -66,6 +67,8 @@ export default function Day() {
         <DayCard key={date} date={date} entry={entry} today={today} onEntryChange={onEntryChange}
           startEditing={params.get('edit') === '1' || (!entry && date === today)} />
       )}
+
+      {entry !== undefined && <Backlinks entryKey={date} />}
 
       {others.length > 0 && (
         <section className={styles.others} aria-label="This date in other years">

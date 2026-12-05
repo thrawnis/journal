@@ -6,6 +6,7 @@ import { TableKit } from '@tiptap/extension-table';
 import Image from '@tiptap/extension-image';
 import { Placeholder } from '@tiptap/extensions';
 import { markdownToText, normalizeMarkdown } from '../utils/markdown';
+import { WikiLink } from './wikiLink';
 
 /** Images in entries are kept, but remote ones aren't loaded (that would tell other servers when you read your journal). */
 const PrivateImage = Image.extend({
@@ -27,6 +28,7 @@ export function editorExtensions(placeholder = ''): Extensions {
     TaskItem.configure({ nested: true }),
     TableKit.configure({ table: { resizable: false } }),
     PrivateImage.configure({ inline: false }),
+    WikiLink,
     Placeholder.configure({ placeholder }),
     Markdown.configure({ indentation: { style: 'space', size: 2 } }),
   ];

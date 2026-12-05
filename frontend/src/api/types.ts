@@ -36,6 +36,11 @@ export interface TrashedEntry {
   preview: string; wordCount: number; deletedAt: string; removedAt: string;
 }
 
+/** An entry that links to another with `[[…]]` ("Mentioned in"); `snippet` is the line with the link, as written. */
+export interface Backlink {
+  id: string; date: string; precision: Precision; period: string; title: string | null; snippet: string;
+}
+
 /** Which entries the feed shows. Empty means everything. */
 export interface FeedFilter {
   /** Entries with every one of these tags. */

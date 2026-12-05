@@ -16,6 +16,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
   {
     date: '2026-12-05',
     items: [
+      'Link entries to each other: type [[2019-06-10]] for a day, [[2019-06]] or [[2019]] for a month or year, or [[Moving house]] for a month or year entry\'s title (add |other words to show different text, like [[2019-06-10|that day]]). Links open the entry, and each day or entry lists the ones that mention it under "Mentioned in".',
       'Reviewing an import is quicker: mark every entry as checked at once, turn all the ones marked for a look into month entries, leave out empty entries, or add a tag to everything you\'re importing. You can also star and rate days right on the review screen.',
       'Focus mode: while writing, press the corners button next to Done (or Ctrl+Shift+F, ⌘+Shift+F on a Mac) to hide everything except what you\'re writing. Press Esc or the button again to come back.',
       'Star your favourite entries with the star at the top of each one. Starred entries can be shown on their own from the new Filter button in your journal, or found with "Starred only" in Search.',

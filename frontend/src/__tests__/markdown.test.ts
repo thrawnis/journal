@@ -26,6 +26,22 @@ describe('renderMarkdown', () => {
     expect(html).toMatch(/rel="[^"]*noreferrer/);
   });
 
+  it('makes [[links]] to other entries in-app links (same tab)', () => {
+    const html = renderMarkdown('See [[2019-06-10]], [[2019-06|the move]], [[2019]] and [[Moving & house]]. `[[2020-01-01]]`');
+    expect(html).toContain('<a href="/day/2019-06-10" data-internal="" class="wiki-link">2019-06-10</a>');
+    expect(html).toContain('<a href="/?date=2019-06" data-internal="" class="wiki-link">the move</a>');
+    expect(html).toContain('href="/?date=2019"');
+    expect(html).toContain('href="/entry/Moving%20%26%20house"');
+    expect(html).toContain('>Moving &amp; house</a>');
+    expect(html).toContain('<code>[[2020-01-01]]</code>');
+    expect(html).not.toMatch(/wiki-link[^>]*target|target[^>]*wiki-link/);
+    // Only our own links are internal: a written data-internal on an outside link is ignored.
+    const outside = renderMarkdown('<a href="https://example.com" data-internal>x</a> [[ ]]');
+    expect(outside).toContain('target="_blank"');
+    expect(outside).not.toContain('data-internal');
+    expect(outside).toContain('[[ ]]');
+  });
+
   it('does not load remote images (privacy) but keeps them visible as text', () => {
     const html = renderMarkdown('![cat](https://tracker.example/cat.png)');
     expect(html).not.toMatch(/\ssrc="https:\/\/tracker/);
