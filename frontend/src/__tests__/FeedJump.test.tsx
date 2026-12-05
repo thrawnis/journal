@@ -1,0 +1,108 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import FeedPage from '../pages/Feed';
+import { entriesApi } from '../api/journal';
+import { makeEntry, renderApp } from '../test/render';
+
+vi.mock('../api/journal', () => ({
+  entriesApi: {
+    feed: vi.fn(), stats: vi.fn(), onThisDay: vi.fn(), dates: vi.fn(), periodDates: vi.fn(),
+    save: vi.fn(), remove: vi.fn(), setTags: vi.fn(), get: vi.fn(),
+  },
+  aiApi: { process: vi.fn() },
+  tagsApi: { list: vi.fn(async () => []) },
+}));
+
+const observers: { cb: IntersectionObserverCallback; el?: Element }[] = [];
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  observers.length = 0;
+  vi.stubGlobal('IntersectionObserver', class {
+    constructor(private cb: IntersectionObserverCallback) {}
+    observe(el: Element) { observers.push({ cb: this.cb, el }); }
+    disconnect() { for (let i = observers.length - 1; i >= 0; i--) if (observers[i].cb === this.cb) observers.splice(i, 1); }
+  });
+  vi.mocked(entriesApi.stats).mockResolvedValue({ entries: 3, words: 3, streak: 0, first: null });
+  vi.mocked(entriesApi.onThisDay).mockResolvedValue([]);
+  vi.mocked(entriesApi.dates).mockResolvedValue([]);
+  vi.mocked(entriesApi.feed).mockImplementation(async ({ before, after } = {}) => {
+    if (after === '2019-06-10') return { entries: [makeEntry('2019-06-20', 'Later in June.')], hasMore: true, nextAfter: '2019-06-20~0~id-2019-06-20' };
+    if (after) return { entries: [makeEntry('2026-12-01', 'Recently.')], hasMore: false, nextAfter: '2026-12-01~0~id-2026-12-01' };
+    if (before === '2019-06-11') return { entries: [makeEntry('2019-06-02', 'Early June.')], hasMore: true, nextBefore: '2019-06-02~0~id-2019-06-02' };
+    return { entries: [makeEntry('2026-12-01', 'Recently.')], hasMore: false, nextBefore: null };
+  });
+});
+afterEach(() => vi.unstubAllGlobals());
+
+/** Pretends the top of the feed scrolled into view. */
+const reachTop = () => act(async () => {
+  for (const o of [...observers]) o.cb([{ isIntersecting: true, target: o.el! } as IntersectionObserverEntry], {} as IntersectionObserver);
+});
+
+describe('opening the journal at a date', () => {
+  it('shows the entries either side of the day, with a card for the day itself', async () => {
+    renderApp(<FeedPage />, { path: '/?date=2019-06-10' });
+    expect(await screen.findByText('Early June.')).toBeInTheDocument();
+    expect(entriesApi.feed).toHaveBeenCalledWith(expect.objectContaining({ before: '2019-06-11' }));
+    expect(entriesApi.feed).toHaveBeenCalledWith(expect.objectContaining({ after: '2019-06-10' }));
+    expect(screen.getByText('Later in June.')).toBeInTheDocument();
+    expect(screen.getByText(/From/)).toHaveTextContent('From Monday, June 10, 2019');
+    // The day itself can be written in...
+    expect(screen.getByRole('article', { name: 'Monday, June 10, 2019' })).toBeInTheDocument();
+    // ...but today isn't shown until the newest entries are loaded.
+    expect(screen.queryByText('Recently.')).not.toBeInTheDocument();
+    expect(screen.queryByRole('article', { name: /December 2, 2026/ })).not.toBeInTheDocument();
+  });
+
+  it('loads newer entries on the way up, then today', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-02T12:00:00Z') });
+    try {
+      renderApp(<FeedPage />, { path: '/?date=2019-06-10' });
+      await screen.findByText('Early June.');
+      await reachTop();
+      expect(entriesApi.feed).toHaveBeenCalledWith(expect.objectContaining({ after: '2019-06-20~0~id-2019-06-20' }));
+      expect(await screen.findByText('Recently.')).toBeInTheDocument();
+      expect(screen.getByRole('article', { name: /December 2, 2026/ })).toBeInTheDocument();
+      const names = screen.getAllByRole('article').map(a => a.getAttribute('aria-label'));
+      expect(names.indexOf('Thursday, June 20, 2019')).toBeLessThan(names.indexOf('Monday, June 10, 2019'));
+      expect(names.indexOf('Tuesday, December 1, 2026')).toBeLessThan(names.indexOf('Thursday, June 20, 2019'));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('opens at a month or a year too', async () => {
+    renderApp(<FeedPage />, { path: '/?date=2019-06' });
+    await waitFor(() => expect(entriesApi.feed).toHaveBeenCalledWith(expect.objectContaining({ before: '2019-06-02' })));
+    expect(entriesApi.feed).toHaveBeenCalledWith(expect.objectContaining({ after: '2019-06-01' }));
+    expect(await screen.findByText(/From/)).toHaveTextContent('From June 2019');
+  });
+
+  it('goes back to today', async () => {
+    const { router } = renderApp(<FeedPage />, { path: '/?date=2019-06-10' });
+    await screen.findByText('Early June.');
+    await userEvent.click(screen.getByRole('button', { name: 'Back to today' }));
+    expect(router.state.location.search).toBe('');
+    expect(await screen.findByText('Recently.')).toBeInTheDocument();
+  });
+
+  it('"Go to a day" opens the journal at that day', async () => {
+    const { router } = renderApp(<FeedPage />);
+    await screen.findByText('Recently.');
+    await userEvent.click(screen.getByRole('button', { name: 'Go to a day' }));
+    const input = screen.getByLabelText('Date');
+    await userEvent.clear(input);
+    await userEvent.type(input, '2019-06-10');
+    await userEvent.click(screen.getByRole('button', { name: 'Open' }));
+    expect(router.state.location.search).toBe('?date=2019-06-10');
+    expect(await screen.findByText('Early June.')).toBeInTheDocument();
+  });
+
+  it('ignores a date that is not one', async () => {
+    renderApp(<FeedPage />, { path: '/?date=June' });
+    expect(await screen.findByText('Recently.')).toBeInTheDocument();
+    expect(screen.queryByText(/^From/)).not.toBeInTheDocument();
+  });
+});

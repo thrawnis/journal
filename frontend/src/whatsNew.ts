@@ -16,6 +16,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
   {
     date: '2026-12-05',
     items: [
+      'Going to a day now takes you to it right in your journal, with the days before and after it around it: scroll down for older entries or up for newer ones. This works from "Go to a day", the calendar beside your journal, and for a month or a year too. "Back to today" returns to the top.',
       'On a large screen you can make your journal wider: choose Normal, Wide, Extra wide or Full width under Settings → Appearance & writing. It\'s saved to your account, so every computer you use matches.',
       'AI summaries always match what you wrote. When you change an entry, its old summary is removed straight away, and a new one is made a couple of minutes after you stop writing. Out-of-date summaries already in your journal have been cleared and will be redone.',
     ],

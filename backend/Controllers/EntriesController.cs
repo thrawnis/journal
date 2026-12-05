@@ -35,43 +35,87 @@ public class EntriesController(AppDbContext db, EntryService entries, TagService
     /// <summary>
     /// The feed: entries newest first, a page at a time. Days with something
     /// written (or tagged), and month and year entries, which sit at the start
-    /// of their month or year (below its days). <paramref name="before"/> is a
-    /// date (everything before it) or the previous page's <c>nextBefore</c>.
+    /// of their month or year (below its days).
+    /// <paramref name="before"/> pages towards older entries: a date (everything before it) or the previous page's <c>nextBefore</c>.
+    /// <paramref name="after"/> pages towards newer ones, for a feed opened at a date: a date (everything after it) or the
+    /// previous page's <c>nextAfter</c>; the page holds the entries just newer than that, still newest first.
     /// </summary>
     [HttpGet]
-    public async Task<IActionResult> List([FromQuery] string? before, [FromQuery] int limit = 20, [FromQuery] int? tagId = null)
+    public async Task<IActionResult> List([FromQuery] string? before, [FromQuery] string? after, [FromQuery] int limit = 20, [FromQuery] int? tagId = null)
     {
         limit = Math.Clamp(limit, 1, 100);
+        if (before is not null && after is not null) return Problem400("Page one way at a time.");
         var key = await entries.KeyAsync(UserId);
         var q = db.Entries.AsNoTracking().Include(e => e.Tags).Include(e => e.Ai)
             .Where(e => e.UserId == UserId && (e.ContentEncrypted != "" || e.Tags.Any() || e.Precision != DatePrecision.Day));
         if (tagId is { } tid) q = q.Where(e => e.Tags.Any(t => t.TagId == tid));
-        var page = new List<JournalEntry>();
-        if (before is not null)
+        var names = await tags.NamesAsync(UserId, key);
+
+        if (after is not null)
         {
-            var parts = before.Split('~');
-            if (!TryDate(parts[0], out var b)) return BadDate();
-            if (parts.Length == 3 && int.TryParse(parts[1], out var pi) && Enum.IsDefined((DatePrecision)pi) && Guid.TryParse(parts[2], out var lastId))
+            // Closest first, so the page is the run of entries just above where the feed starts.
+            var page = new List<JournalEntry>();
+            if (!TryCursor(after, out var a, out var p, out var lastId)) return BadCursor(after);
+            if (p is { } ap)
             {
-                // The rest of the period the last page ended in, then everything older.
-                var p = (DatePrecision)pi;
-                var tie = await q.Where(e => e.EntryDate == b && e.Precision == p)
+                var tie = await q.Where(e => e.EntryDate == a && e.Precision == ap)
                     .OrderByDescending(e => e.CreatedAt).ThenByDescending(e => e.Id).ToListAsync();
                 var at = tie.FindIndex(e => e.Id == lastId);
-                page.AddRange(tie.Skip(at + 1));
-                q = q.Where(e => e.EntryDate < b || (e.EntryDate == b && e.Precision > p));
+                if (at > 0) page.AddRange(tie.Take(at).Reverse());
+                q = q.Where(e => e.EntryDate > a || (e.EntryDate == a && e.Precision < ap));
             }
-            else if (parts.Length == 1) q = q.Where(e => e.EntryDate < b);
-            else return Problem400("That page link isn't valid.");
+            else q = q.Where(e => e.EntryDate > a);
+            if (page.Count <= limit)
+                page.AddRange(await q.OrderBy(e => e.EntryDate).ThenByDescending(e => e.Precision).ThenBy(e => e.CreatedAt).ThenBy(e => e.Id)
+                    .Take(limit + 1 - page.Count).ToListAsync());
+            var shownNewer = page.Take(limit).Reverse().ToList();
+            return Ok(new
+            {
+                entries = shownNewer.Select(e => entries.ToDto(key, e, e.Tags, names, e.Ai)).ToList(),
+                hasMore = page.Count > limit,
+                nextAfter = shownNewer.Count > 0 ? Cursor(shownNewer[0]) : null,
+            });
         }
-        if (page.Count <= limit)
-            page.AddRange(await q.OrderByDescending(e => e.EntryDate).ThenBy(e => e.Precision).ThenByDescending(e => e.CreatedAt).ThenByDescending(e => e.Id)
-                .Take(limit + 1 - page.Count).ToListAsync());
-        var names = await tags.NamesAsync(UserId, key);
-        var shown = page.Take(limit).ToList();
+
+        var older = new List<JournalEntry>();
+        if (before is not null)
+        {
+            if (!TryCursor(before, out var b, out var p, out var lastId)) return BadCursor(before);
+            if (p is { } bp)
+            {
+                // The rest of the period the last page ended in, then everything older.
+                var tie = await q.Where(e => e.EntryDate == b && e.Precision == bp)
+                    .OrderByDescending(e => e.CreatedAt).ThenByDescending(e => e.Id).ToListAsync();
+                var at = tie.FindIndex(e => e.Id == lastId);
+                older.AddRange(tie.Skip(at + 1));
+                q = q.Where(e => e.EntryDate < b || (e.EntryDate == b && e.Precision > bp));
+            }
+            else q = q.Where(e => e.EntryDate < b);
+        }
+        if (older.Count <= limit)
+            older.AddRange(await q.OrderByDescending(e => e.EntryDate).ThenBy(e => e.Precision).ThenByDescending(e => e.CreatedAt).ThenByDescending(e => e.Id)
+                .Take(limit + 1 - older.Count).ToListAsync());
+        var shown = older.Take(limit).ToList();
         var items = shown.Select(e => entries.ToDto(key, e, e.Tags, names, e.Ai)).ToList();
-        return Ok(new { entries = items, hasMore = page.Count > limit, nextBefore = shown.Count > 0 ? Cursor(shown[^1]) : null });
+        return Ok(new { entries = items, hasMore = older.Count > limit, nextBefore = shown.Count > 0 ? Cursor(shown[^1]) : null });
     }
+
+    /// <summary>A plain date, or a "date~precision~id" cursor.</summary>
+    private static bool TryCursor(string s, out DateOnly date, out DatePrecision? precision, out Guid id)
+    {
+        precision = null; id = Guid.Empty;
+        var parts = s.Split('~');
+        if (!TryDate(parts[0], out date)) return false;
+        if (parts.Length == 1) return true;
+        if (parts.Length == 3 && int.TryParse(parts[1], out var pi) && Enum.IsDefined((DatePrecision)pi) && Guid.TryParse(parts[2], out id))
+        {
+            precision = (DatePrecision)pi;
+            return true;
+        }
+        return false;
+    }
+
+    private IActionResult BadCursor(string s) => TryDate(s.Split('~')[0], out _) ? Problem400("That page link isn't valid.") : BadDate();
 
     /// <summary>Every month and year entry, newest first (optionally one year's).</summary>
     [HttpGet("periods")]

@@ -6,8 +6,12 @@ import type {
 export type SaveResponse = { status: 'saved' | 'unchanged'; entry: Entry | null };
 
 export const entriesApi = {
-  feed: (before?: string | null, limit = 15, tagId?: number) =>
-    api.get<FeedPage>('/entries', { params: { before: before ?? undefined, limit, tagId } }).then(r => r.data),
+  /**
+   * A page of the feed, newest first. `before` pages towards older entries (a date or the last page's `nextBefore`);
+   * `after` towards newer ones, for a feed opened at a date (a date or the last newer page's `nextAfter`).
+   */
+  feed: ({ before, after, limit = 15, tagId }: { before?: string | null; after?: string | null; limit?: number; tagId?: number } = {}) =>
+    api.get<FeedPage>('/entries', { params: { before: before ?? undefined, after: after ?? undefined, limit, tagId } }).then(r => r.data),
   // `key` is a day's date (yyyy-MM-dd) or any entry's id (see utils/period.ts entryKey).
   get: (key: string) => api.get<Entry>(`/entries/${key}`).then(r => r.data),
   save: (key: string, content: string, baseVersion: number) =>

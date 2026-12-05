@@ -26,7 +26,7 @@ export interface Entry {
   aiError: string | null;
 }
 
-export interface FeedPage { entries: Entry[]; hasMore: boolean; nextBefore: string | null }
+export interface FeedPage { entries: Entry[]; hasMore: boolean; nextBefore?: string | null; nextAfter?: string | null }
 
 export interface Settings {
   userName: string;

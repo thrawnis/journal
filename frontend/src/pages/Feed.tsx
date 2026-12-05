@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { entriesApi } from '../api/journal';
 import { errorMessage } from '../api/client';
 import type { Entry, FeedPage } from '../api/types';
@@ -8,14 +8,14 @@ import { useToday } from '../hooks/useToday';
 import { usePageTitle } from '../hooks/usePageTitle';
 import { buildFeed, gapText, mergeEntries } from '../utils/feed';
 import { tagStore } from '../utils/tagStore';
-import { ISO_DATE, shortDate } from '../utils/dates';
+import { ISO_DATE, addDays, longDate, shortDate } from '../utils/dates';
 import DayCard from '../components/DayCard';
 import CalendarDialog from '../components/CalendarDialog';
 import FeedCalendar from '../components/FeedCalendar';
 import { useMediaQuery } from '../hooks/useMediaQuery';
 import { type CalendarMarks, type SeenCard, visibleCards, withDay } from '../utils/feedCalendar';
 import type { Precision } from '../api/types';
-import { entryKey, entryName } from '../utils/period';
+import { entryKey, entryName, parseAnchor, periodLabel } from '../utils/period';
 import Icon from '../components/Icon';
 import styles from './Feed.module.css';
 
@@ -23,25 +23,32 @@ const PAGE = 15;
 /** Wide enough for the calendar beside the feed (see Feed.module.css). */
 const WIDE = '(min-width: 1100px)';
 
-/** The feed is keyed by its tag filter, so changing the filter starts fresh. */
+/** The feed is keyed by its tag filter and the date it opens at, so changing either starts fresh. */
 export default function FeedPage() {
   const [params] = useSearchParams();
-  return <Feed key={params.get('tag') ?? ''} />;
+  return <Feed key={`${params.get('tag') ?? ''}|${params.get('date') ?? ''}`} />;
 }
 
 function Feed() {
   usePageTitle('Journal');
   const { settings } = useAuth();
   const today = useToday();
-  const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const tagId = params.get('tag') ? Number(params.get('tag')) : undefined;
   const tags = useSyncExternalStore(tagStore.subscribe, tagStore.get);
   const tagName = tagId ? tags.find(t => t.id === tagId)?.name : undefined;
+  // Opened at a date (?date=2019-06-10, 2019-06 or 2019): entries around it, with newer ones loaded on the way up.
+  const anchor = parseAnchor(params.get('date'));
 
   const [entries, setEntries] = useState<Entry[]>([]);
   const [next, setNext] = useState<string | null>(null);
   const [hasMore, setHasMore] = useState(true);
+  const [newer, setNewer] = useState<string | null>(null);
+  const [hasNewer, setHasNewer] = useState(!!anchor);
+  const [loadingNewer, setLoadingNewer] = useState(false);
+  const topSentinel = useRef<HTMLDivElement>(null);
+  const keepPlace = useRef<{ key: string; top: number } | null>(null);
+  const scrolledToAnchor = useRef(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string>();
   const [calendar, setCalendar] = useState(false);
@@ -61,7 +68,7 @@ function Feed() {
     p.then(page => {
       if (g !== gen.current) return;
       setEntries(cur => (before === null ? page.entries : mergeEntries(cur, page.entries)));
-      setNext(page.nextBefore);
+      setNext(page.nextBefore ?? null);
       setHasMore(page.hasMore);
     }).catch(err => {
       if (g === gen.current) setError(errorMessage(err, "Your journal couldn't be loaded."));
@@ -70,18 +77,75 @@ function Feed() {
     });
   }, []);
 
+  /** The first page: the newest entries, or for a feed opened at a date, the entries either side of it. */
+  const loadFirst = useCallback((g: number) => {
+    if (!anchor) { apply(null, g, entriesApi.feed({ limit: PAGE, tagId })); return; }
+    // Everything on or before the day (or the period's first day, where its own entries sit), and the entries after it.
+    const end = anchor.start;
+    const older = entriesApi.feed({ before: end < '2299-12-31' ? addDays(end, 1) : null, limit: PAGE, tagId });
+    const newerFirst = entriesApi.feed({ after: end, limit: 5, tagId });
+    apply(null, g, Promise.all([older, newerFirst]).then(([o, n]) => {
+      if (g === gen.current) { setNewer(n.nextAfter ?? null); setHasNewer(n.hasMore); }
+      return { ...o, entries: mergeEntries(o.entries, n.entries) };
+    }));
+  }, [apply, anchor?.precision, anchor?.start, tagId]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const loadMore = useCallback((reset = false) => {
     if (loadingRef.current && !reset) return;
     setLoading(true); setError(undefined);
-    const before = reset ? null : next;
-    apply(before, reset ? ++gen.current : gen.current, entriesApi.feed(before, PAGE, tagId));
-  }, [apply, next, tagId]);
+    if (reset) loadFirst(++gen.current);
+    else apply(next, gen.current, entriesApi.feed({ before: next, limit: PAGE, tagId }));
+  }, [apply, loadFirst, next, tagId]);
 
   // First page.
   useEffect(() => {
-    apply(null, ++gen.current, entriesApi.feed(null, PAGE, tagId));
+    loadFirst(++gen.current);
     if (tagId) tagStore.ensure();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // A feed opened at a date: once it's loaded, start there.
+  useLayoutEffect(() => {
+    if (!anchor || loading || scrolledToAnchor.current || !feedRef.current) return;
+    scrolledToAnchor.current = true;
+    const cards = [...feedRef.current.querySelectorAll<HTMLElement>('article[data-key]')];
+    const target = cards.find(el => el.dataset.precision === anchor.precision && el.dataset.date === anchor.start)
+      ?? cards.find(el => (el.dataset.date ?? '') <= anchor.start);
+    target?.scrollIntoView?.({ block: 'start' });
+  }, [anchor, loading]);
+
+  /** Newer entries, above the ones shown, without moving what's on screen. */
+  const loadNewer = useCallback(() => {
+    if (loadingNewer || !hasNewer || !newer) return;
+    setLoadingNewer(true);
+    const g = gen.current;
+    entriesApi.feed({ after: newer, limit: PAGE, tagId }).then(page => {
+      if (g !== gen.current) return;
+      const first = feedRef.current?.querySelector<HTMLElement>('article[data-key]');
+      if (first) keepPlace.current = { key: first.dataset.key!, top: first.getBoundingClientRect().top };
+      setEntries(cur => mergeEntries(cur, page.entries));
+      setNewer(page.nextAfter ?? newer);
+      setHasNewer(page.hasMore);
+    }).catch(err => {
+      if (g === gen.current) setError(errorMessage(err, "Your journal couldn't be loaded."));
+    }).finally(() => { if (g === gen.current) setLoadingNewer(false); });
+  }, [hasNewer, loadingNewer, newer, tagId]);
+
+  // Entries added above: put back the card that was at the top where it was.
+  useLayoutEffect(() => {
+    const keep = keepPlace.current;
+    if (!keep || !feedRef.current) return;
+    keepPlace.current = null;
+    const el = feedRef.current.querySelector<HTMLElement>(`article[data-key="${CSS.escape(keep.key)}"]`);
+    if (el) window.scrollBy(0, el.getBoundingClientRect().top - keep.top);
+  }, [entries]);
+
+  useEffect(() => {
+    const el = topSentinel.current;
+    if (!el || !hasNewer || loadingNewer || error || loading) return;
+    const io = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) loadNewer(); }, { rootMargin: '800px 0px' });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [hasNewer, loadingNewer, loadNewer, error, loading]);
 
   useEffect(() => {
     entriesApi.stats(today).then(setStats).catch(() => undefined);
@@ -118,7 +182,8 @@ function Feed() {
     else loadPeriodMarks();
   }, [loadPeriodMarks]);
 
-  const items = buildFeed(entries, today, !tagId);
+  // Today's card is shown once the newest entries are loaded; the day a feed was opened at always has one.
+  const items = buildFeed(entries, today, !tagId && !hasNewer, !tagId && anchor?.precision === 'day' ? anchor.start : undefined);
   const itemKeys = items.map(i => i.key).join('|');
 
   // Which cards are on screen, for the calendar: measured on scroll, resize, and when cards change size.
@@ -150,14 +215,19 @@ function Feed() {
     };
   }, [wide, itemKeys]);
 
-  /** From the calendar: scroll to the card if it's loaded; otherwise open the day (or the month and year page). */
+  /** Scroll to a card if it's loaded; otherwise open the journal at that day, month or year. */
   const goTo = useCallback((precision: Precision, date: string) => {
     const el = feedRef.current?.querySelector<HTMLElement>(`article[data-precision="${precision}"][data-date="${date}"]`);
     if (el) {
       const smooth = !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
       el.scrollIntoView?.({ behavior: smooth ? 'smooth' : 'auto', block: 'start' });
-    } else navigate(precision === 'day' ? `/day/${date}` : '/periods');
-  }, [navigate]);
+      return;
+    }
+    const next = new URLSearchParams(params);
+    next.set('date', precision === 'day' ? date : precision === 'month' ? date.slice(0, 7) : date.slice(0, 4));
+    setParams(next);
+    window.scrollTo(0, 0);
+  }, [params, setParams]);
 
   return (
     <div className={styles.layout}>
@@ -181,7 +251,22 @@ function Feed() {
           </div>
         </div>
 
-        {!tagId && onThisDay.length > 0 && (
+        {anchor && (
+          <div className={styles.jumped}>
+            <span>From <strong>{anchor.precision === 'day' ? longDate(anchor.start) : periodLabel(anchor.precision, anchor.start)}</strong></span>
+            <button type="button" className="btn btn-small btn-ghost"
+              onClick={() => { const next = new URLSearchParams(params); next.delete('date'); setParams(next); window.scrollTo(0, 0); }}>
+              Back to today
+            </button>
+          </div>
+        )}
+        {anchor && hasNewer && (
+          <div ref={topSentinel} className={styles.sentinel}>
+            {loadingNewer && <span className="muted"><span className="spinner" /> Loading newer entries…</span>}
+          </div>
+        )}
+
+        {!anchor && !tagId && onThisDay.length > 0 && (
           <aside className={`card ${styles.otd}`} aria-label="On this day">
             <h2 className={styles.otdTitle}>On this day</h2>
             <ul>
@@ -213,7 +298,7 @@ function Feed() {
 
         {calendar && (
           <CalendarDialog today={today} weekStartsOn={settings?.weekStartsOn ?? 0} onClose={() => setCalendar(false)}
-            onPick={d => { setCalendar(false); navigate(`/day/${d}`); }} />
+            onPick={d => { setCalendar(false); goTo('day', d); }} />
         )}
       </div>
       {wide && (

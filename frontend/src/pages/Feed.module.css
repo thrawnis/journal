@@ -20,3 +20,10 @@
   .layout .feed { margin: 0; max-width: none; }
   .side { display: block; position: sticky; top: calc(var(--nav-height) + env(safe-area-inset-top) + 16px); }
 }
+/* A feed opened at a date. */
+.jumped {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+  margin: -4px 0 12px; padding: 6px 6px 6px 14px; border-radius: var(--radius-sm); background: var(--accent-soft); font-size: 0.9375rem;
+}
+/* Newer entries are added above while reading: the feed keeps its own place (see Feed.tsx), so the browser shouldn't as well. */
+.feed { overflow-anchor: none; }

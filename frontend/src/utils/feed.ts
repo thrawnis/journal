@@ -10,13 +10,15 @@ export type FeedItem =
  * The feed's rows: entries newest first, today's card always present in its
  * place (even before anything is written), and a quiet note between days that
  * are far apart. Month and year entries sit at the start of their period
- * (below its days).
+ * (below its days). `extraDay` (the day a feed was opened at) gets a card too,
+ * so it can be written in.
  */
-export function buildFeed(entries: Entry[], today: string, includeToday: boolean): FeedItem[] {
+export function buildFeed(entries: Entry[], today: string, includeToday: boolean, extraDay?: string): FeedItem[] {
   const list = [...new Map(entries.map(e => [entryKey(e), e])).values()];
   const rows: { key: string; date: string; entry: Entry | null; day: boolean }[] =
     list.map(e => ({ key: entryKey(e), date: e.date, entry: e, day: e.precision === 'day' }));
-  if (includeToday && !list.some(e => e.precision === 'day' && e.date === today)) rows.push({ key: today, date: today, entry: null, day: true });
+  for (const d of new Set([includeToday ? today : null, extraDay].filter((x): x is string => !!x)))
+    if (!list.some(e => e.precision === 'day' && e.date === d)) rows.push({ key: d, date: d, entry: null, day: true });
   rows.sort((a, b) => {
     if (a.entry && b.entry) return compareNewestFirst(a.entry, b.entry);
     if (a.date !== b.date) return a.date < b.date ? 1 : -1;

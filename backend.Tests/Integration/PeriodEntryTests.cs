@@ -141,6 +141,44 @@ public class PeriodEntryTests(TestApp app)
     }
 
     [Fact]
+    public async Task TheFeedCanOpenAtADateAndPageTowardsNewerEntries()
+    {
+        var u = await app.NewUserAsync();
+        await SaveDay(u, "2019-07-02", "July day");
+        await SaveDay(u, "2019-06-10", "June day");
+        await SaveDay(u, "2019-06-01", "First of June");
+        var months = new List<JsonElement>();
+        for (var i = 1; i <= 3; i++) months.Add(await Create(u, "2019-06", $"June {i}", "x"));
+        await Create(u, "2019", "The year", "y");
+        var old = await SaveDay(u, "2018-12-31", "Old");
+        static string Name(JsonElement e) => e.GetProperty("title").GetString() ?? e.GetProperty("date").GetString()!;
+
+        async Task<List<string>> Newer(string after)
+        {
+            var seen = new List<string>();
+            for (var guard = 0; guard < 10; guard++)
+            {
+                var page = await Json(await u.Client.GetAsync($"/api/entries?limit=2&after={Uri.EscapeDataString(after)}"));
+                // Each page is newest first, and sits just above what's already shown.
+                seen.InsertRange(0, page.GetProperty("entries").EnumerateArray().Select(Name));
+                if (!page.GetProperty("hasMore").GetBoolean()) break;
+                after = page.GetProperty("nextAfter").GetString()!;
+            }
+            return seen;
+        }
+
+        // From the oldest entry up: everything above it, in feed order, nothing twice.
+        Assert.Equal(["2019-07-02", "2019-06-10", "2019-06-01", "June 3", "June 2", "June 1", "The year"],
+            await Newer($"2018-12-31~0~{old.GetProperty("id").GetString()}"));
+        // From part-way through several entries for the same month.
+        Assert.Equal(["2019-07-02", "2019-06-10", "2019-06-01", "June 3"], await Newer($"2019-06-01~1~{months[1].GetProperty("id").GetString()}"));
+        // From a date: everything after it.
+        Assert.Equal(["2019-07-02", "2019-06-10"], await Newer("2019-06-01"));
+        Assert.Equal(HttpStatusCode.BadRequest, (await u.Client.GetAsync("/api/entries?after=2019-06-01&before=2019-06-01")).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await u.Client.GetAsync("/api/entries?after=June")).StatusCode);
+    }
+
+    [Fact]
     public async Task SearchFindsThemByTitleAndOverlappingDates()
     {
         var u = await app.NewUserAsync();

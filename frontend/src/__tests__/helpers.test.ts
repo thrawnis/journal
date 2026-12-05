@@ -6,7 +6,7 @@ import { fold, wildcardMatcher } from '../utils/wildcard';
 import { passwordProblem, USERNAME } from '../utils/passwords';
 import { askStore, clearAskHistory, historyFor } from '../utils/askStore';
 import type { Entry } from '../api/types';
-import { entryKey, entryName, periodKey, periodLabel, periodStart } from '../utils/period';
+import { entryKey, entryName, parseAnchor, periodKey, periodLabel, periodStart } from '../utils/period';
 import { daysPerMonth, stepView, viewFor, visibleCards, withDay } from '../utils/feedCalendar';
 
 const e = (date: string, content = 'x'): Entry => ({
@@ -178,5 +178,21 @@ describe('feed calendar', () => {
     expect([...withDay(days, '2019-06-11', 3).keys()]).toEqual(['2019-06-10', '2019-06-11']);
     expect(withDay(days, '2019-06-10', null).size).toBe(0);
     expect(daysPerMonth(new Map([['2019-06-10', 1], ['2019-06-11', 1], ['2019-07-01', 1]]))).toEqual(new Map([['2019-06', 2], ['2019-07', 1]]));
+  });
+});
+
+describe('opening the journal at a date', () => {
+  it('reads days, months and years', () => {
+    expect(parseAnchor('2019-06-10')).toEqual({ precision: 'day', start: '2019-06-10' });
+    expect(parseAnchor('2019-06')).toEqual({ precision: 'month', start: '2019-06-01' });
+    expect(parseAnchor('2019')).toEqual({ precision: 'year', start: '2019-01-01' });
+    for (const bad of [null, '', 'June', '2019-13', '2019-02-30', '1700', '2019-6']) expect(parseAnchor(bad)).toBeNull();
+  });
+  it('gives the day it opened at a card', () => {
+    const items = buildFeed([e('2019-06-20'), e('2019-06-02')], '2026-12-02', false, '2019-06-10');
+    expect(items.filter(i => i.kind === 'entry').map(i => i.kind === 'entry' && [i.date, !!i.entry])).toEqual(
+      [['2019-06-20', true], ['2019-06-10', false], ['2019-06-02', true]]);
+    // Not twice when it's written.
+    expect(buildFeed([e('2019-06-10')], '2026-12-02', false, '2019-06-10').filter(i => i.kind === 'entry')).toHaveLength(1);
   });
 });

@@ -54,3 +54,18 @@ export function compareNewestFirst(a: Entry, b: Entry): number {
 
 /** A title as the server keeps it: one line, single spaces, trimmed. */
 export const normalizeTitle = (t: string | null | undefined) => (t ?? '').replace(/\s+/g, ' ').trim().slice(0, 200);
+
+/**
+ * Where a feed opened at a date starts: a day ("2019-06-10"), a month ("2019-06") or a year ("2019").
+ * Null if it isn't one of those, or is out of range.
+ */
+export function parseAnchor(s: string | null): { precision: Precision; start: string } | null {
+  if (!s) return null;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return isValidDate(s) ? { precision: 'day', start: s } : null;
+  if (/^\d{4}-\d{2}$/.test(s)) {
+    const start = `${s}-01`;
+    return isValidDate(start) ? { precision: 'month', start } : null;
+  }
+  if (/^\d{4}$/.test(s)) return isValidDate(`${s}-01-01`) ? { precision: 'year', start: `${s}-01-01` } : null;
+  return null;
+}
