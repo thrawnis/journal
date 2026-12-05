@@ -17,6 +17,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
     public DbSet<Tag> Tags => Set<Tag>();
     public DbSet<EntryTag> EntryTags => Set<EntryTag>();
     public DbSet<EntryAiData> EntryAiData => Set<EntryAiData>();
+    public DbSet<DayRating> DayRatings => Set<DayRating>();
 
     /// <summary>Keeps each entry's PeriodEnd in step with its date and precision, wherever it's written.</summary>
     public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken ct = default)
@@ -36,6 +37,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
         foreach (var e in ChangeTracker.Entries<JournalEntry>())
             if (e.State is EntityState.Added or EntityState.Modified)
             {
+                if (e.Entity.Precision == DatePrecision.Range) continue;   // a range's end is its own
                 var end = Services.Period.Of(e.Entity).End;
                 if (e.Entity.PeriodEnd != end) e.Entity.PeriodEnd = end;
             }
@@ -87,8 +89,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
 
         b.Entity<JournalEntry>(e =>
         {
-            // One entry per day (trashed ones aside); any number of month and year entries.
-            e.HasIndex(x => new { x.UserId, x.EntryDate }).IsUnique().HasFilter("\"Precision\" = 0 AND \"DeletedAt\" IS NULL").HasDatabaseName("IX_Entries_UserId_Day");
+            // Any number of entries per day, range, month or year.
             e.HasIndex(x => new { x.UserId, x.DeletedAt }).HasFilter("\"DeletedAt\" IS NOT NULL");
             // Entries in the Trash are invisible everywhere except the Trash itself (IgnoreQueryFilters).
             e.HasQueryFilter(x => x.DeletedAt == null);
@@ -117,6 +118,12 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
         {
             e.HasIndex(t => new { t.UserId, t.NameIndex }).IsUnique();
             e.HasOne<ApplicationUser>().WithMany().HasForeignKey(t => t.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<DayRating>(e =>
+        {
+            e.HasKey(x => new { x.UserId, x.Date });
+            e.HasOne<ApplicationUser>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
         });
 
         b.Entity<EntryTag>(e =>

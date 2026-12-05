@@ -22,10 +22,11 @@ public class TransferController(AppDbContext db, EntryService entries, TagServic
     /// day of its period; <c>Note</c> says why it should be checked (only part of a date, or a range of dates, was given).
     /// </summary>
     public record ParsedDay(string Date, string Content, List<string> Tags, string? Summary, int Words, string Precision, string? Title, string? Note,
-        bool Starred = false, int? Mood = null, List<JournalRef>? Journals = null);
+        bool Starred = false, int? Mood = null, List<JournalRef>? Journals = null, string? End = null);
     private static List<ParsedDay> Days(IEnumerable<ImportedEntry> entries) => entries
         .Select(e => new ParsedDay(e.Date.ToString("yyyy-MM-dd"), EntryService.Normalize(e.Markdown), e.Tags, e.Summary, MarkdownText.WordCount(e.Markdown),
-            e.Precision.ToString().ToLowerInvariant(), e.Title, e.Note, e.Starred, e.Mood, e.Journals))
+            e.Precision.ToString().ToLowerInvariant(), e.Title, e.Note, e.Starred, e.Mood, e.Journals,
+            e.Period.Precision == DatePrecision.Range ? e.Period.End.ToString("yyyy-MM-dd") : null))
         .ToList();
 
     /// <summary>An example file in the structure the importer reads.</summary>
@@ -128,11 +129,12 @@ public class TransferController(AppDbContext db, EntryService entries, TagServic
         format = format.ToLowerInvariant() switch { "markdown" => "md", "word" => "docx", var f => f };
         if (format is not ("md" or "txt" or "docx" or "zip" or "json")) return Problem400("Choose md, txt, docx, zip or json.");
         var q = db.Entries.AsNoTracking().Include(e => e.Tags).Include(e => e.Ai)
-            .Where(e => e.UserId == UserId && (e.ContentEncrypted != "" || e.Starred || e.MoodEncrypted != null || (e.Precision != DatePrecision.Day && (e.TitleEncrypted != "" || e.Tags.Any()))));
-        // Month and year entries are included in any range they overlap.
-        if (!string.IsNullOrEmpty(from)) { if (!EntriesController.TryDate(from, out var f)) return Problem400("Dates look like 2026-12-02."); q = q.Where(e => e.PeriodEnd >= f); }
-        if (!string.IsNullOrEmpty(to)) { if (!EntriesController.TryDate(to, out var t)) return Problem400("Dates look like 2026-12-02."); q = q.Where(e => e.EntryDate <= t); }
-        var list = await q.OrderBy(e => e.EntryDate).ThenByDescending(e => e.Precision).ThenBy(e => e.CreatedAt).ToListAsync();
+            .Where(e => e.UserId == UserId && (e.ContentEncrypted != "" || e.Starred || (e.Precision != DatePrecision.Day && (e.TitleEncrypted != "" || e.Tags.Any()))));
+        // Range, month and year entries are included in any date range they overlap.
+        DateOnly? fromDate = null, toDate = null;
+        if (!string.IsNullOrEmpty(from)) { if (!EntriesController.TryDate(from, out var f)) return Problem400("Dates look like 2026-12-02."); q = q.Where(e => e.PeriodEnd >= f); fromDate = f; }
+        if (!string.IsNullOrEmpty(to)) { if (!EntriesController.TryDate(to, out var t)) return Problem400("Dates look like 2026-12-02."); q = q.Where(e => e.EntryDate <= t); toDate = t; }
+        var list = await q.OrderBy(e => e.EntryDate).ThenByDescending(Period.RankOf).ThenBy(e => e.CreatedAt).ToListAsync();
         var key = await entries.KeyAsync(UserId);
         var names = await tags.NamesAsync(UserId, key);
         // Journals are listed apart from tags (and always exported: they're how the journal is organised).
@@ -140,9 +142,10 @@ public class TransferController(AppDbContext db, EntryService entries, TagServic
             e.Tags.Where(t => !names.Journals.ContainsKey(t.TagId)).Select(t => names.GetValueOrDefault(t.TagId)).OfType<string>()
                 .OrderBy(n => n, StringComparer.OrdinalIgnoreCase).ToList(),
             EntryService.CurrentSummary(key, e, e.Ai), e.CreatedAt, e.UpdatedAt,
-            e.Precision, e.Precision == DatePrecision.Day ? null : EntryService.DecryptTitle(key, e), e.Starred, EntryService.DecryptMood(key, e),
+            e.Precision, e.Precision == DatePrecision.Day ? null : EntryService.DecryptTitle(key, e), e.Starred, null,
             e.Tags.Where(t => names.Journals.ContainsKey(t.TagId)).Select(t => new JournalRef(names[t.TagId], names.Journals[t.TagId]))
-                .OrderBy(j => j.Name, StringComparer.OrdinalIgnoreCase).ToList())).ToList();
+                .OrderBy(j => j.Name, StringComparer.OrdinalIgnoreCase).ToList(), e.PeriodEnd)).ToList();
+        items = WithRatings(items, (await entries.MoodsAsync(UserId)).Where(m => (fromDate is null || m.Key >= fromDate) && (toDate is null || m.Key <= toDate)));
         var options = new ExportOptions(includeTags, summaries);
         var stamp = DateTime.UtcNow.ToString("yyyy-MM-dd");
         await audit.LogAsync(UserId, "EXPORT", $"{format}, {items.Count} entries");
@@ -155,6 +158,22 @@ public class TransferController(AppDbContext db, EntryService entries, TagServic
             "zip" => File(JournalExport.Zip(items, options), "application/zip", $"journal-{stamp}.zip"),
             _ => File(JournalExport.Json(items, options), "application/json", $"journal-{stamp}.json"),
         };
+    }
+
+    /// <summary>
+    /// Ratings belong to days: each goes on the first exported entry of its day, and a rated day
+    /// with nothing else exported gets an empty entry holding just the rating, so it imports back.
+    /// </summary>
+    public static List<ExportEntry> WithRatings(List<ExportEntry> items, IEnumerable<KeyValuePair<DateOnly, int>> moods)
+    {
+        var result = items.ToList();
+        foreach (var (date, mood) in moods)
+        {
+            var at = result.FindIndex(x => x.Precision == DatePrecision.Day && x.Date == date);
+            if (at >= 0) result[at] = result[at] with { Mood = mood };
+            else result.Add(new ExportEntry(date, "", [], null, DateTime.UtcNow, DateTime.UtcNow, Mood: mood));
+        }
+        return result.OrderBy(x => x.Date).ThenByDescending(x => Period.Rank(x.Precision)).ToList();   // stable: made order within a date
     }
 
     /// <summary>Import a file. preview=true reports what would happen without changing anything.</summary>

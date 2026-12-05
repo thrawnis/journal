@@ -38,7 +38,7 @@ export const filterKey = (f: FeedFilter) => `${f.tags.join(',')}|${f.starred ? 1
 
 /** "Starred days in Travel, tagged work and family, without an AI summary". */
 export function describeFilter(f: FeedFilter, tagName: (id: number) => string | undefined): string {
-  const noun = f.kind === 'days' ? 'days' : f.kind === 'periods' ? 'month and year entries' : 'entries';
+  const noun = f.kind === 'days' ? 'days' : f.kind === 'periods' ? 'range, month and year entries' : 'entries';
   const names = f.tags.map(id => tagName(id) ?? '…');
   const tagged = names.length ? ` tagged ${names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0]}` : '';
   const journal = f.journal ? ` in ${tagName(f.journal) ?? '…'}` : '';

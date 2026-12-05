@@ -9,17 +9,17 @@ export interface Tag {
 /** The colours a journal can have (the same list as the server's). */
 export type JournalColor = 'blue' | 'green' | 'teal' | 'purple' | 'pink' | 'red' | 'orange' | 'amber' | 'slate';
 
-/** How exactly an entry is dated: a day, or only a month or a year. */
-export type Precision = 'day' | 'month' | 'year';
+/** How an entry is dated: a day, a range of days, or only a month or a year. */
+export type Precision = 'day' | 'range' | 'month' | 'year';
 
 export interface Entry {
   id: string;
-  /** yyyy-MM-dd: the day, or the first day of a month or year entry's period. */
+  /** yyyy-MM-dd: the day, or the first day of a range, month or year. */
   date: string;
   precision: Precision;
-  /** "2026-06-01", "2026-06" or "2026". */
+  /** "2026-06-01", "2026-06-01/2026-06-05", "2026-06" or "2026". */
   period: string;
-  /** Month and year entries can have a title; days have none. */
+  /** Ranges, months and years can have a title; days have none. */
   title: string | null;
   content: string;       // Markdown
   version: number;
@@ -33,8 +33,6 @@ export interface Entry {
   aiError: string | null;
   /** A favourite. */
   starred: boolean;
-  /** The day's rating, 1–5 (days only), or null. */
-  mood: number | null;
 }
 
 /** An entry in the Trash. `removedAt` is when it goes for good. */
@@ -99,7 +97,7 @@ export interface SearchResponse { results: SearchHit[]; total: number; truncated
 export interface Revision { id: number; savedAt: string; wordCount: number; reason: string; preview: string }
 
 export interface AskTurn { question: string; answer: string }
-/** <c>date</c> is how the entry is cited: "2024-03-05", or "2024-03" / "2024" for month and year entries. */
+/** <c>date</c> is how the entry is cited: "2024-03-05", or "2024-03-01/2024-03-05", "2024-03" or "2024" for range, month and year entries. */
 export interface AskSource { date: string; snippet: string; summary: string | null; score: number; id: string; precision: Precision; title: string | null }
 export interface AskResponse { answer: string; sources: AskSource[]; from: string | null; to: string | null; method: string }
 export interface AiStatus { serverConfigured: boolean; semanticSearch: boolean; enabled: boolean; entries: number; processed: number; failed: number; lastError?: string | null }
@@ -109,6 +107,8 @@ export interface ParsedDay {
   date: string; content: string; tags: string[]; summary?: string | null; words: number;
   precision?: Precision; title?: string | null; note?: string | null;
   starred?: boolean; mood?: number | null;
+  /** A range's last day (yyyy-MM-dd). */
+  end?: string | null;
   journals?: { name: string; color?: JournalColor | null }[] | null;
 }
 export interface ParsedImport { days: ParsedDay[]; warnings: string[]; undated: string | null }
@@ -117,7 +117,7 @@ export type AiImportStatus =
   | { status: 'failed'; error: string }
   | ({ status: 'done' } & ParsedImport);
 
-/** <c>date</c> is the day, or "2019-06" / "2019" for a month or year entry (with its title). */
+/** <c>date</c> is the day, or "2019-06-01/2019-06-05", "2019-06" or "2019" for a range, month or year entry (with its title). */
 export interface ImportDay { date: string; words: number; action: string; tags: number; preview: string; precision?: Precision; title?: string | null }
 export interface ImportResult {
   created: number; appended: number; replaced: number; skipped: number; unchanged: number;

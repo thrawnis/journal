@@ -13,64 +13,90 @@ public record ImportDay(string Date, int Words, string Action, int Tags, string 
 public record ImportResult(int Created, int Appended, int Replaced, int Skipped, int Unchanged, List<ImportDay> Days, List<string> Warnings, bool DryRun);
 
 /// <summary>
-/// Applies parsed import entries to the journal. A day that already has text is
-/// appended to, replaced (its old text kept as a revision) or skipped, as the
-/// user chose. A month or year entry is matched to an existing one for the same
-/// period with the same title (each matched once), and treated the same way;
-/// otherwise it's added as a new entry. A dry run reports exactly what a real
-/// run would do.
+/// Applies parsed import entries to the journal. Each is matched to an entry
+/// already in the journal for the same date (and, for a range, month or year,
+/// the same title), each used once: preferably one that already holds the
+/// imported text, otherwise the oldest. A matched entry is appended to,
+/// replaced (its old text kept as a revision) or skipped, as the user chose;
+/// anything unmatched becomes a new entry (a day can have several). Ratings
+/// belong to days and only fill in a day that has none. A dry run reports
+/// exactly what a real run would do.
 /// </summary>
 public class ImportService(AppDbContext db, EntryService entries, TagService tags)
 {
     public async Task<ImportResult> ApplyAsync(string userId, ImportParseResult parsed, ImportConflict conflict, bool dryRun)
     {
         var key = await entries.KeyAsync(userId);
-        var dates = parsed.Entries.Where(e => e.Precision == DatePrecision.Day).Select(e => e.Date).ToList();
-        var existing = await db.Entries.AsNoTracking().Where(e => e.UserId == userId && e.Precision == DatePrecision.Day && dates.Contains(e.EntryDate))
-            .ToDictionaryAsync(e => e.EntryDate);
-        // Month and year entries already in the journal for the periods being imported, by period and title.
-        var periodStarts = parsed.Entries.Where(e => e.Precision != DatePrecision.Day).Select(e => e.Date).Distinct().ToList();
-        var pool = periodStarts.Count == 0 ? [] : (await db.Entries.AsNoTracking()
-                .Where(e => e.UserId == userId && e.Precision != DatePrecision.Day && periodStarts.Contains(e.EntryDate))
-                .OrderBy(e => e.CreatedAt).ToListAsync())
-            .Select(e => (entry: e, title: EntryService.DecryptTitle(key, e).ToLowerInvariant())).ToList();
+        var starts = parsed.Entries.Select(e => e.Date).Distinct().ToList();
+        // Entries already in the journal on the dates being imported, oldest first.
+        var pool = starts.Count == 0 ? [] : (await db.Entries.AsNoTracking()
+                .Where(e => e.UserId == userId && starts.Contains(e.EntryDate))
+                .OrderBy(e => e.CreatedAt).ThenBy(e => e.Id).ToListAsync())
+            .Select(e => (entry: e, title: EntryService.DecryptTitle(key, e).ToLowerInvariant(), text: entries.Decrypt(key, e))).ToList();
+        var rated = (await entries.MoodsAsync(userId, parsed.Entries.Where(e => e.Mood is not null).Select(e => e.Date))).Keys.ToHashSet();
         int created = 0, appended = 0, replaced = 0, skipped = 0, unchanged = 0;
         var days = new List<ImportDay>();
 
-        foreach (var item in parsed.Entries)
+        bool Fits(ImportedEntry item, JournalEntry e, string titleKey)
         {
+            var p = item.Period;
+            return e.Precision == p.Precision && e.EntryDate == p.Start && e.PeriodEnd == p.End && (p.IsDay || titleKey == EntryService.NormalizeTitle(item.Title).ToLowerInvariant());
+        }
+        static bool Holds(string text, string incoming) =>
+            incoming.Length > 0 && (EntryService.Normalize(text) == incoming || text.Contains(incoming.Trim(), StringComparison.Ordinal));
+        // First, each imported entry whose text an entry already holds is matched to it (so the order
+        // of a day's entries in the file doesn't matter); the rest then take the oldest left, if any.
+        var match = new (JournalEntry entry, string text, bool holds)?[parsed.Entries.Count];
+        for (var i = 0; i < parsed.Entries.Count; i++)
+        {
+            var incoming = EntryService.Normalize(parsed.Entries[i].Markdown);
+            var at = pool.FindIndex(p => Fits(parsed.Entries[i], p.entry, p.title) && Holds(p.text, incoming));
+            if (at < 0) continue;
+            match[i] = (pool[at].entry, pool[at].text, true);
+            pool.RemoveAt(at);
+        }
+        for (var i = 0; i < parsed.Entries.Count; i++)
+        {
+            if (match[i] is not null) continue;
+            var at = pool.FindIndex(p => Fits(parsed.Entries[i], p.entry, p.title));
+            if (at < 0) continue;
+            match[i] = (pool[at].entry, pool[at].text, false);
+            pool.RemoveAt(at);
+        }
+
+        for (var n = 0; n < parsed.Entries.Count; n++)
+        {
+            var item = parsed.Entries[n];
             var period = item.Period;
             if (period.Start < EntryService.MinDate || period.End > EntryService.MaxDate) continue;
             var title = period.IsDay ? "" : EntryService.NormalizeTitle(item.Title);
             var incoming = EntryService.Normalize(item.Markdown);
-            JournalEntry? current;
-            if (period.IsDay) existing.TryGetValue(item.Date, out current);
-            else
-            {
-                var at = pool.FindIndex(p => p.entry.EntryDate == item.Date && p.entry.Precision == item.Precision && p.title == title.ToLowerInvariant());
-                current = at < 0 ? null : pool[at].entry;
-                if (at >= 0) pool.RemoveAt(at);
-            }
-            var currentText = current is null ? "" : entries.Decrypt(key, current);
+            var mood = period.IsDay ? JournalImport.ValidMood(item.Mood) : null;
+            var newRating = mood is not null && rated.Add(period.Start);
+            var current = match[n]?.entry;
+            var currentText = match[n]?.text ?? "";
+            var holds = match[n]?.holds == true;
+
             string action;
             string? newText;
-            var marks = item.Starred || item.Mood is not null || item.Journals is { Count: > 0 };
+            var marks = item.Starred || item.Journals is { Count: > 0 };
             var nothing = incoming.Length == 0 && item.Tags.Count == 0 && !marks && (period.IsDay || title.Length == 0 || current is not null);
-            if (nothing) { action = "empty"; newText = null; skipped++; }
-            else if (currentText.Length == 0) { action = "create"; newText = incoming; created++; }
-            else if (incoming.Length == 0 || EntryService.Normalize(currentText) == incoming || (incoming.Length > 0 && currentText.Contains(incoming.Trim(), StringComparison.Ordinal)))
-            { action = "unchanged"; newText = null; unchanged++; }
+            if (nothing && newRating) { action = "rated"; newText = null; appended++; }
+            else if (nothing) { action = "empty"; newText = null; skipped++; }
+            else if (current is null || currentText.Length == 0) { action = "create"; newText = incoming; created++; }
+            else if (incoming.Length == 0 || holds) { action = "unchanged"; newText = null; unchanged++; }
             else if (conflict == ImportConflict.Skip) { action = "skip"; newText = null; skipped++; }
             else if (conflict == ImportConflict.Replace) { action = "replace"; newText = incoming; replaced++; }
             else { action = "append"; newText = currentText.TrimEnd() + "\n\n" + incoming; appended++; }
 
             days.Add(new ImportDay(period.Key, MarkdownText.WordCount(incoming), action, item.Tags.Count, Preview(incoming),
                 item.Precision.ToString().ToLowerInvariant(), title.Length > 0 ? title : null));
-            if (dryRun || action == "empty") continue;
+            if (dryRun) continue;
+            if (newRating) await entries.SetMoodAsync(userId, period.Start, mood, onlyIfUnrated: true);
+            if (action is "empty" or "rated") continue;
 
             EntryRef target;
-            if (period.IsDay) target = EntryRef.Day(item.Date);
-            else if (current is null)
+            if (current is null)
             {
                 var made = await entries.CreateAsync(userId, period, title, newText, reason: "import");
                 target = EntryRef.Of(made.Id);
@@ -97,17 +123,9 @@ public class ImportService(AppDbContext db, EntryService entries, TagService tag
     private async Task AddTagsAndSummaryAsync(string userId, UserKey key, ImportedEntry item, EntryRef target)
     {
         var entry = await target.In(db.Entries.Include(e => e.Tags).Include(e => e.Ai), userId).FirstOrDefaultAsync();
-        if (entry is null)
-        {
-            if (target.Date is not { } date) return;
-            entry = new JournalEntry { UserId = userId, EntryDate = date, ContentHash = EntryService.ContentHash(key, "") };
-            db.Entries.Add(entry);
-            await db.SaveChangesAsync();
-        }
-        // A star is added (never removed); a rating fills in a day that has none.
+        if (entry is null) return;
+        // A star is added (never removed).
         if (item.Starred) entry.Starred = true;
-        if (entry.Precision == DatePrecision.Day && entry.MoodEncrypted is null && JournalImport.ValidMood(item.Mood) is { } mood)
-            entry.MoodEncrypted = EntryService.EncryptMood(key, mood);
         // Journals: made if missing (in the colour the file gives), and the entry put in them.
         var journals = JournalImport.CleanJournals(item.Journals) ?? [];
         var journalTags = await tags.GetOrCreateAsync(userId, key, journals.Select(j => j.Name));

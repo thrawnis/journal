@@ -54,12 +54,14 @@ public class AiImportStructurerTests
     }
 
     [Fact]
-    public void JoinsTwoPartsForTheSameDay()
+    public void TwoPartsForTheSameDayStaySeparateEntries()
     {
         var r = AiImportStructurer.Segment(Doc, [new(4, new DateOnly(2026, 6, 1), false), new(6, new DateOnly(2026, 6, 1), false)], []);
-        var day = Assert.Single(r.Entries);
-        Assert.Contains("Flew to", day.Markdown);
-        Assert.Contains("Still raining.", day.Markdown);
+        Assert.Equal(2, r.Entries.Count);
+        Assert.All(r.Entries, e => Assert.Equal("2026-06-01", e.Period.Key));
+        Assert.Contains("Flew to", r.Entries[0].Markdown);
+        Assert.Contains("Still raining.", r.Entries[1].Markdown);
+        Assert.DoesNotContain("Still raining.", r.Entries[0].Markdown);
     }
 
     [Fact]
@@ -88,7 +90,9 @@ public class AiImportStructurerTests
             Assert.Equal(expected[i].Tags, parsed.Entries[i].Tags);
         }
         Assert.Equal(Journal.Models.DatePrecision.Month, parsed.Entries[0].Precision);
-        Assert.Equal(["example", "family"], parsed.Entries[2].Tags);
+        Assert.Equal(Journal.Models.DatePrecision.Range, parsed.Entries[1].Precision);
+        Assert.Equal(new DateOnly(2025, 8, 8), parsed.Entries[1].Period.End);
+        Assert.Equal(["example", "family"], parsed.Entries[3].Tags);
         Assert.Empty(parsed.Warnings);
     }
 
@@ -101,17 +105,19 @@ public class AiImportStructurerTests
         Assert.Equal(Journal.Models.DatePrecision.Month, starts[0].Precision);
         Assert.Equal(Journal.Models.DatePrecision.Year, starts[1].Precision);
         Assert.Equal(new DateOnly(2019, 7, 4), starts[2].End);
+        Assert.Equal(Journal.Models.DatePrecision.Range, starts[2].Precision);
 
         string[] lines = ["June 2019 — Moving house", "Boxes everywhere.", "Sometime that year we got a dog.", "Road trip, July 1-4", "Drove to the coast.", ""];
         var r = AiImportStructurer.Segment(lines, starts, []);
-        Assert.Equal(["2019", "2019-06", "2019-07"], r.Entries.Select(e => e.Period.Key));
+        Assert.Equal(["2019", "2019-06", "2019-07-01/2019-07-04"], r.Entries.Select(e => e.Period.Key));
         var month = r.Entries[1];
         Assert.Equal("Moving house", month.Title);
         Assert.Equal("Boxes everywhere.\n", month.Markdown);
         Assert.NotNull(month.Note);
         Assert.Null(r.Entries[0].Title);   // no heading, no title
+        // A range is an entry of its own (nothing to check), titled by its heading.
         Assert.Equal("Road trip, July 1-4", r.Entries[2].Title);
-        Assert.Contains("July 1, 2019 – July 4, 2019", r.Entries[2].Note);
+        Assert.Null(r.Entries[2].Note);
         Assert.Equal("Drove to the coast.\n", r.Entries[2].Markdown);
     }
 }

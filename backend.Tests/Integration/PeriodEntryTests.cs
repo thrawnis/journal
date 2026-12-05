@@ -92,8 +92,8 @@ public class PeriodEntryTests(TestApp app)
         Assert.Equal("2018-03", moved.GetProperty("period").GetString());
         Assert.Equal("New title", moved.GetProperty("title").GetString());
         Assert.Equal(new DateOnly(2018, 3, 31), (await app.WithDb(db => db.Entries.SingleAsync(x => x.Id == id))).PeriodEnd);
-        Assert.Equal(HttpStatusCode.BadRequest, (await u.Client.PutAsJsonAsync($"/api/entries/{id}/period", new { period = "2018-03-05", title = "" })).StatusCode);
-        Assert.Equal(HttpStatusCode.BadRequest, (await u.Client.PostAsJsonAsync("/api/entries", new { period = "2018-03-05" })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await u.Client.PutAsJsonAsync($"/api/entries/{id}/period", new { period = "2018-13", title = "" })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await u.Client.PostAsJsonAsync("/api/entries", new { period = "2018-03-05/2018-03-01" })).StatusCode);
 
         var tagged = await Json(await u.Client.PutAsJsonAsync($"/api/entries/{id}/tags", new { names = new[] { "family" } }));
         Assert.Equal("family", tagged.GetProperty("tags")[0].GetProperty("name").GetString());
@@ -217,15 +217,19 @@ public class PeriodEntryTests(TestApp app)
     }
 
     [Fact]
-    public async Task ParsePointsOutPartialDatesAndRanges()
+    public async Task ParsePointsOutPartialDatesAndReadsRanges()
     {
         var u = await app.NewUserAsync();
-        var form = new MultipartFormDataContent { { new ByteArrayContent(Encoding.UTF8.GetBytes("# June 1–5, 2019\n\nA trip.\n\n# 2019\n\nThe year.\n\n# 2019-07-01\n\nA day.\n")), "file", "j.md" } };
+        var form = new MultipartFormDataContent { { new ByteArrayContent(Encoding.UTF8.GetBytes("# June 1–5, 2019 — A trip\n\nA trip.\n\n# 2019\n\nThe year.\n\n# 2019-07-01\n\nA day.\n")), "file", "j.md" } };
         var r = await Json(await u.Client.PostAsync("/api/import/parse", form));
         var days = r.GetProperty("days").EnumerateArray().ToList();
-        Assert.Equal(["year", "month", "day"], days.Select(d => d.GetProperty("precision").GetString()));
-        Assert.Contains("range", days[1].GetProperty("note").GetString());
-        Assert.Equal("June 1–5, 2019", days[1].GetProperty("title").GetString());
+        Assert.Equal(["year", "range", "day"], days.Select(d => d.GetProperty("precision").GetString()));
+        Assert.Contains("year", days[0].GetProperty("note").GetString());
+        // A range of dates is an entry of its own: nothing to check.
+        Assert.Equal("2019-06-01", days[1].GetProperty("date").GetString());
+        Assert.Equal("2019-06-05", days[1].GetProperty("end").GetString());
+        Assert.Equal("A trip", days[1].GetProperty("title").GetString());
+        Assert.Equal(JsonValueKind.Null, days[1].GetProperty("note").ValueKind);
         Assert.Equal(JsonValueKind.Null, days[2].GetProperty("note").ValueKind);
         Assert.Equal(0, await app.WithDb(db => db.Entries.CountAsync(e => e.UserId == u.UserId)));
     }

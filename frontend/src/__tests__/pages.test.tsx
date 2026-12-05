@@ -503,6 +503,7 @@ describe('Month and year entries', () => {
     vi.mocked(entriesApi.periods).mockResolvedValue([]);
     renderApp(<Periods />);
     await user.click(await screen.findByRole('button', { name: /New entry/ }));
+    await user.click(screen.getByLabelText('A year'));
     const year = screen.getByLabelText('Year');
     await user.clear(year);
     await user.type(year, '1700');

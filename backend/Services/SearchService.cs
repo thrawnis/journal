@@ -127,20 +127,25 @@ public partial class SearchService(AppDbContext db, EntryService entries, TagSer
         if (filters.Starred) candidates = candidates.Where(e => e.Starred);
         if (filters.Kind == "days" || filters.MoodMin is not null || filters.MoodMax is not null) candidates = candidates.Where(e => e.Precision == DatePrecision.Day);
         if (filters.Kind == "periods") candidates = candidates.Where(e => e.Precision != DatePrecision.Day);
-        if (filters.MoodMin is not null || filters.MoodMax is not null) candidates = candidates.Where(e => e.MoodEncrypted != null);
+        // Ratings belong to days (decrypted in memory, like the text).
+        var moods = await entries.MoodsAsync(userId);
+        if (filters.MoodMin is not null || filters.MoodMax is not null)
+        {
+            var rated = moods.Where(m => m.Value >= (filters.MoodMin ?? EntryService.MinMood) && m.Value <= (filters.MoodMax ?? EntryService.MaxMood))
+                .Select(m => m.Key).ToList();
+            candidates = candidates.Where(e => rated.Contains(e.EntryDate));
+        }
         if (filters.NoSummary) candidates = candidates.Where(e => e.ContentEncrypted != "" && (e.Ai == null || e.Ai.SummaryEncrypted == null || e.Ai.ProcessedHash != e.ContentHash));
-        var list = await candidates.OrderByDescending(e => e.EntryDate).ThenBy(e => e.Precision).ThenByDescending(e => e.CreatedAt).ToListAsync();
+        var list = await candidates.OrderByDescending(e => e.EntryDate).ThenBy(Period.RankOf).ThenByDescending(e => e.CreatedAt).ToListAsync();
 
         var hits = new List<SearchHit>();
         foreach (var e in list)
         {
-            var mood = EntryService.DecryptMood(key, e);
-            if (filters.MoodMin is { } lo && (mood is null || mood < lo)) continue;
-            if (filters.MoodMax is { } hi && (mood is null || mood > hi)) continue;
+            int? mood = e.Precision == DatePrecision.Day && moods.TryGetValue(e.EntryDate, out var m) ? m : null;
             var markdown = entries.Decrypt(key, e);
             var summary = EntryService.CurrentSummary(key, e, e.Ai);
             var title = e.Precision == DatePrecision.Day ? null : EntryService.DecryptTitle(key, e);
-            if (markdown.Length == 0 && e.Tags.Count == 0 && string.IsNullOrEmpty(title) && !e.Starred && mood is null) continue;
+            if (markdown.Length == 0 && e.Tags.Count == 0 && string.IsNullOrEmpty(title) && !e.Starred) continue;
             var plain = MarkdownText.ToPlainText(markdown);
             var entryTagNames = e.Tags.Select(x => tagNames.GetValueOrDefault(x.TagId)).OfType<string>().ToList();
             var folded = Fold(plain);

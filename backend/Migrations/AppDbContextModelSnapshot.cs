@@ -218,6 +218,23 @@ namespace Journal.Migrations
                     b.ToTable("AuditEvents");
                 });
 
+            modelBuilder.Entity("Journal.Models.DayRating", b =>
+                {
+                    b.Property<string>("UserId")
+                        .HasColumnType("text");
+
+                    b.Property<DateOnly>("Date")
+                        .HasColumnType("date");
+
+                    b.Property<string>("MoodEncrypted")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("UserId", "Date");
+
+                    b.ToTable("DayRatings");
+                });
+
             modelBuilder.Entity("Journal.Models.EntryAiData", b =>
                 {
                     b.Property<Guid>("EntryId")
@@ -340,9 +357,6 @@ namespace Journal.Migrations
                     b.Property<DateOnly>("EntryDate")
                         .HasColumnType("date");
 
-                    b.Property<string>("MoodEncrypted")
-                        .HasColumnType("text");
-
                     b.Property<DateOnly>("PeriodEnd")
                         .HasColumnType("date");
 
@@ -374,11 +388,6 @@ namespace Journal.Migrations
 
                     b.HasIndex("UserId", "DeletedAt")
                         .HasFilter("\"DeletedAt\" IS NOT NULL");
-
-                    b.HasIndex("UserId", "EntryDate")
-                        .IsUnique()
-                        .HasDatabaseName("IX_Entries_UserId_Day")
-                        .HasFilter("\"Precision\" = 0 AND \"DeletedAt\" IS NULL");
 
                     b.HasIndex("UserId", "PeriodEnd");
 
@@ -686,6 +695,15 @@ namespace Journal.Migrations
                     b.HasKey("UserId", "LoginProvider", "Name");
 
                     b.ToTable("AspNetUserTokens", (string)null);
+                });
+
+            modelBuilder.Entity("Journal.Models.DayRating", b =>
+                {
+                    b.HasOne("Journal.Models.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Journal.Models.EntryAiData", b =>

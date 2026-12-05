@@ -7,7 +7,7 @@ public record EntryDto(
     Guid Id, string Date, string Content, int Version, int WordCount,
     DateTime CreatedAt, DateTime UpdatedAt,
     List<TagDto> Tags, string? Summary, bool AiStale, DateTime? AiProcessedAt, string? AiError,
-    string Precision, string Period, string? Title, bool Starred = false, int? Mood = null);
+    string Precision, string Period, string? Title, bool Starred = false);
 
 public record CreateEntryRequest(string Period, string? Title, string? Content);
 public record SetPeriodRequest(string Period, string? Title);

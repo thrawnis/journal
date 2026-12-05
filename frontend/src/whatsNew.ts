@@ -16,6 +16,9 @@ export const WHATS_NEW: WhatsNewEntry[] = [
   {
     date: '2026-12-05',
     items: [
+      'A day can now have as many entries as you like, each kept separate. Use "Add another entry for this day" on a day\'s page, or "New entry" in your journal. A day\'s rating now belongs to the day itself, shown once on its first entry.',
+      'Entries can now cover a range of days, like a trip or a busy week: choose "New entry", then "A range of days", pick the first and last day, and give it a title if you like. It appears in your journal at its first day, is found by searches and date filters that overlap it, and shows as a bar across its days in the calendar. Any entry can be moved to another day, range, month or year from its ••• menu.',
+      'Imports now keep entries for the same day separate instead of joining them, and read headings like "June 1–5, 2019" as range entries. Exports keep ranges and several entries per day, and bring them back the same way.',
       'Journals: keep separate journals, like Travel or Work, side by side. Make them in Settings → Journals, each in its own colour. Put an entry in one or several with "+ Journal" under it; its journals show first, in their colours, before its tags. The picker at the top of your journal shows all journals or just one. Exports keep which journals each entry is in, and bring them back when imported.',
       'After your AI server has been down, "Retry failed entries now" in Settings → AI tries every entry that failed again straight away, instead of waiting up to half an hour.',
       'Click your name in the top corner (the circle with your initial on a phone) for your profile, settings, or to sign out.',

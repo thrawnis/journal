@@ -47,7 +47,7 @@ export default function FeedFilters({ filter, onChange, aiOn }: { filter: FeedFi
             <select id={`${id}-kind`} className="select" value={filter.kind} onChange={e => set({ kind: e.target.value as FeedFilter['kind'] })}>
               <option value="all">Days, months and years</option>
               <option value="days">Only days</option>
-              <option value="periods">Only month and year entries</option>
+              <option value="periods">Only ranges, months and years</option>
             </select>
           </div>
           {aiOn && (

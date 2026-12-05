@@ -8,17 +8,19 @@ using Journal.Models;
 namespace Journal.Services.Formats;
 
 public record ExportEntry(DateOnly Date, string Markdown, IReadOnlyList<string> Tags, string? Summary, DateTime CreatedAt, DateTime UpdatedAt,
-    DatePrecision Precision = DatePrecision.Day, string? Title = null, bool Starred = false, int? Mood = null, IReadOnlyList<JournalRef>? Journals = null)
+    DatePrecision Precision = DatePrecision.Day, string? Title = null, bool Starred = false, int? Mood = null, IReadOnlyList<JournalRef>? Journals = null,
+    DateOnly? End = null)
 {
-    public Period Period => new(Date, Precision);
+    public Period Period => new(Date, Precision, Precision == DatePrecision.Range ? End : null);
 }
 
 public record ExportOptions(bool IncludeTags = true, bool IncludeSummaries = false);
 
 /// <summary>
 /// Writes a journal (oldest first) as Markdown, plain text, Word, a zip of
-/// one Markdown file per day, or JSON. Every format can be imported back:
-/// days are headed by their date, and tags, summaries, stars and ratings use the labelled lines
+/// one Markdown file per entry, or JSON. Every format can be imported back:
+/// entries are headed by their date (a day with several entries has several headings),
+/// and tags, summaries, stars and ratings use the labelled lines
 /// <see cref="JournalImport"/> recognises.
 /// </summary>
 public static class JournalExport
@@ -26,7 +28,7 @@ public static class JournalExport
     public static readonly CultureInfo En = CultureInfo.GetCultureInfo("en-US");
     public static string LongDate(DateOnly d) => d.ToString("dddd, MMMM d, yyyy", En);
 
-    /// <summary>An entry's heading: its date, or its month or year and title ("June 2019 — Moving house"), which the importer reads back.</summary>
+    /// <summary>An entry's heading: its date, or its range, month or year and title ("June 1–5, 2019 — Trip", "June 2019 — Moving house"), which the importer reads back.</summary>
     public static string Heading(ExportEntry e, bool markdown)
     {
         if (e.Precision == DatePrecision.Day) return LongDate(e.Date);
@@ -80,8 +82,9 @@ public static class JournalExport
 
     /// <summary>
     /// One Markdown file per entry with YAML front matter — works with Obsidian
-    /// and similar apps. Days are yyyy/yyyy-MM-dd.md; month and year entries
-    /// are yyyy/yyyy-MM Title.md or yyyy/yyyy Title.md.
+    /// and similar apps. Days are yyyy/yyyy-MM-dd.md (yyyy-MM-dd (2).md for a day's
+    /// second entry); range, month and year entries are yyyy/yyyy-MM-dd to yyyy-MM-dd Title.md,
+    /// yyyy/yyyy-MM Title.md or yyyy/yyyy Title.md. The date itself is in the front matter.
     /// </summary>
     public static byte[] Zip(IReadOnlyList<ExportEntry> entries, ExportOptions o)
     {
@@ -91,13 +94,14 @@ public static class JournalExport
         {
             foreach (var e in entries)
             {
-                var name = $"{e.Date:yyyy}/{e.Period.Key}";
+                var stem = $"{e.Date:yyyy}/{e.Period.Key.Replace("/", " to ")}";
                 if (!e.Period.IsDay)
                 {
                     var title = FileSafe(e.Title);
-                    name += " " + (title.Length > 0 ? title : "entry");
-                    for (var n = 2; used.Contains(name + ".md"); n++) name = $"{e.Date:yyyy}/{e.Period.Key} {(title.Length > 0 ? title : "entry")} ({n})";
+                    stem += " " + (title.Length > 0 ? title : "entry");
                 }
+                var name = stem;
+                for (var n = 2; used.Contains(name + ".md"); n++) name = $"{stem} ({n})";
                 used.Add(name + ".md");
                 var file = zip.CreateEntry(name + ".md", CompressionLevel.Optimal);
                 using var w = new StreamWriter(file.Open(), new UTF8Encoding(false));
@@ -145,7 +149,7 @@ public record JsonExport(string Format, int Version, DateTime ExportedAt, List<J
 {
     public const string FormatName = "journal-export";
 }
-/// <summary>One entry in the JSON export. <c>Date</c> is "2026-06-01" for a day, or "2026-06" / "2026" for a month or year entry (which can have a title).</summary>
+/// <summary>One entry in the JSON export. <c>Date</c> is "2026-06-01" for a day, or "2026-06-01/2026-06-05", "2026-06" or "2026" for a range, month or year entry (which can have a title).</summary>
 public record JsonExportEntry(string Date, string Content, List<string>? Tags, string? Summary, DateTime? CreatedAt, DateTime? UpdatedAt, string? Title = null,
     bool? Starred = null, int? Mood = null, List<JournalRef>? Journals = null);
 

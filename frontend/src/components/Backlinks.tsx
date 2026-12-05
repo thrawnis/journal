@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { entriesApi } from '../api/journal';
 import type { Backlink } from '../api/types';
-import { entryName, periodLabel } from '../utils/period';
+import { entryName, entryPath, labelOf } from '../utils/period';
 import MarkdownView from './MarkdownView';
 import styles from './Backlinks.module.css';
 
@@ -29,9 +29,9 @@ export default function Backlinks({ entryKey }: { entryKey: string }) {
       <ul className={styles.list}>
         {links.map(l => (
           <li key={l.id} className={`card ${styles.item}`}>
-            <Link to={l.precision === 'day' ? `/day/${l.date}` : `/entry/${l.id}`} className={styles.name}>
+            <Link to={entryPath(l)} className={styles.name}>
               {entryName(l)}
-              {l.precision !== 'day' && l.title && <span className={styles.period}> · {periodLabel(l.precision, l.date)}</span>}
+              {l.precision !== 'day' && l.title && <span className={styles.period}> · {labelOf(l)}</span>}
             </Link>
             <MarkdownView markdown={l.snippet} className={styles.snippet} />
           </li>

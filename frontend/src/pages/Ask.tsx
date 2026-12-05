@@ -168,9 +168,9 @@ function Blocked({ title, children }: { title: string; children: React.ReactNode
 }
 
 const sourceLink = (s: AskSource) => (s.precision === 'day' ? `/day/${s.date}` : `/entry/${s.id}`);
-const sourceName = (s: AskSource) => (s.precision === 'day' ? shortDate(s.date) : `${periodLabel(s.precision, periodStart(s.precision, s.date))}${s.title ? ` · ${s.title}` : ''}`);
+const sourceName = (s: AskSource) => (s.precision === 'day' ? shortDate(s.date) : `${periodLabel(s.precision, periodStart(s.precision, s.date), s.date.slice(11))}${s.title ? ` · ${s.title}` : ''}`);
 
-/** A citation in an answer: a link to the day, or to the month or year entry it names (plain text if none was read). */
+/** A citation in an answer: a link to the day, or to the range, month or year entry it names (plain text if none was read). */
 function Citation({ cited, sources }: { cited: string; sources: AskSource[] }) {
   if (cited.length === 10) return <Link to={`/day/${cited}`} className={styles.cite}>{shortDate(cited)}</Link>;
   const s = sources.find(x => x.precision !== 'day' && x.date === cited);

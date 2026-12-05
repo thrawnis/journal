@@ -21,7 +21,7 @@ public class EntriesController(AppDbContext db, EntryService entries, TagService
 
     private IActionResult BadDate() => Problem400("Dates look like 2026-12-02.");
     private IActionResult BadRef() => Problem400("Name an entry by its date (like 2026-12-02) or its id.");
-    private IActionResult BadPeriod() => Problem400("Choose a month (like 2019-06) or a year (like 2019).");
+    private IActionResult BadPeriod() => Problem400("Choose a day (like 2019-06-10), a range of days (like 2019-06-10/2019-06-14), a month (like 2019-06) or a year (like 2019).");
 
     private async Task<EntryDto> DtoAsync(UserKey key, JournalEntry e, Dictionary<int, string>? names = null)
     {
@@ -33,9 +33,9 @@ public class EntriesController(AppDbContext db, EntryService entries, TagService
     private static string Cursor(JournalEntry e) => $"{e.EntryDate:yyyy-MM-dd}~{(int)e.Precision}~{e.Id}";
 
     /// <summary>
-    /// The feed: entries newest first, a page at a time. Days with something
-    /// written (or tagged), and month and year entries, which sit at the start
-    /// of their month or year (below its days).
+    /// The feed: entries newest first, a page at a time. Day entries with something
+    /// written (or tagged), and range, month and year entries, which sit at their
+    /// first day (below that day's own entries: ranges, then the month, then the year).
     /// <paramref name="before"/> pages towards older entries: a date (everything before it) or the previous page's <c>nextBefore</c>.
     /// <paramref name="after"/> pages towards newer ones, for a feed opened at a date: a date (everything after it) or the
     /// previous page's <c>nextAfter</c>; the page holds the entries just newer than that, still newest first.
@@ -52,7 +52,7 @@ public class EntriesController(AppDbContext db, EntryService entries, TagService
         if (kind is not (null or "" or "all" or "days" or "periods")) return Problem400("kind is days or periods.");
         var key = await entries.KeyAsync(UserId);
         var q = db.Entries.AsNoTracking().Include(e => e.Tags).Include(e => e.Ai)
-            .Where(e => e.UserId == UserId && (e.ContentEncrypted != "" || e.Tags.Any() || e.Starred || e.MoodEncrypted != null || e.Precision != DatePrecision.Day));
+            .Where(e => e.UserId == UserId && (e.ContentEncrypted != "" || e.Tags.Any() || e.Starred || e.Precision != DatePrecision.Day));
         var tagIds = (tagList ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries).Select(s => int.TryParse(s, out var i) ? i : -1).Where(i => i > 0).ToList();
         if (tagId is { } tid) tagIds.Add(tid);
         foreach (var id in tagIds.Distinct()) q = q.Where(e => e.Tags.Any(t => t.TagId == id));
@@ -73,11 +73,13 @@ public class EntriesController(AppDbContext db, EntryService entries, TagService
                     .OrderByDescending(e => e.CreatedAt).ThenByDescending(e => e.Id).ToListAsync();
                 var at = tie.FindIndex(e => e.Id == lastId);
                 if (at > 0) page.AddRange(tie.Take(at).Reverse());
-                q = q.Where(e => e.EntryDate > a || (e.EntryDate == a && e.Precision < ap));
+                var rank = Period.Rank(ap);
+                q = q.Where(e => e.EntryDate > a || (e.EntryDate == a
+                    && (e.Precision == DatePrecision.Day ? 0 : e.Precision == DatePrecision.Range ? 1 : e.Precision == DatePrecision.Month ? 2 : 3) < rank));
             }
             else q = q.Where(e => e.EntryDate > a);
             if (page.Count <= limit)
-                page.AddRange(await q.OrderBy(e => e.EntryDate).ThenByDescending(e => e.Precision).ThenBy(e => e.CreatedAt).ThenBy(e => e.Id)
+                page.AddRange(await q.OrderBy(e => e.EntryDate).ThenByDescending(Period.RankOf).ThenBy(e => e.CreatedAt).ThenBy(e => e.Id)
                     .Take(limit + 1 - page.Count).ToListAsync());
             var shownNewer = page.Take(limit).Reverse().ToList();
             return Ok(new
@@ -99,12 +101,14 @@ public class EntriesController(AppDbContext db, EntryService entries, TagService
                     .OrderByDescending(e => e.CreatedAt).ThenByDescending(e => e.Id).ToListAsync();
                 var at = tie.FindIndex(e => e.Id == lastId);
                 older.AddRange(tie.Skip(at + 1));
-                q = q.Where(e => e.EntryDate < b || (e.EntryDate == b && e.Precision > bp));
+                var rank = Period.Rank(bp);
+                q = q.Where(e => e.EntryDate < b || (e.EntryDate == b
+                    && (e.Precision == DatePrecision.Day ? 0 : e.Precision == DatePrecision.Range ? 1 : e.Precision == DatePrecision.Month ? 2 : 3) > rank));
             }
             else q = q.Where(e => e.EntryDate < b);
         }
         if (older.Count <= limit)
-            older.AddRange(await q.OrderByDescending(e => e.EntryDate).ThenBy(e => e.Precision).ThenByDescending(e => e.CreatedAt).ThenByDescending(e => e.Id)
+            older.AddRange(await q.OrderByDescending(e => e.EntryDate).ThenBy(Period.RankOf).ThenByDescending(e => e.CreatedAt).ThenByDescending(e => e.Id)
                 .Take(limit + 1 - older.Count).ToListAsync());
         var shown = older.Take(limit).ToList();
         var items = shown.Select(e => entries.ToDto(key, e, e.Tags, names, e.Ai)).ToList();
@@ -128,24 +132,24 @@ public class EntriesController(AppDbContext db, EntryService entries, TagService
 
     private IActionResult BadCursor(string s) => TryDate(s.Split('~')[0], out _) ? Problem400("That page link isn't valid.") : BadDate();
 
-    /// <summary>Every month and year entry, newest first (optionally one year's).</summary>
+    /// <summary>Every range, month and year entry, newest first (optionally those starting in one year).</summary>
     [HttpGet("periods")]
     public async Task<IActionResult> Periods([FromQuery] int? year)
     {
         var key = await entries.KeyAsync(UserId);
         var q = db.Entries.AsNoTracking().Include(e => e.Tags).Include(e => e.Ai).Where(e => e.UserId == UserId && e.Precision != DatePrecision.Day);
         if (year is { } y) q = q.Where(e => e.EntryDate.Year == y);
-        var list = await q.OrderByDescending(e => e.EntryDate).ThenBy(e => e.Precision).ThenByDescending(e => e.CreatedAt).Take(5000).ToListAsync();
+        var list = await q.OrderByDescending(e => e.EntryDate).ThenBy(Period.RankOf).ThenByDescending(e => e.CreatedAt).Take(5000).ToListAsync();
         var names = await tags.NamesAsync(UserId, key);
         return Ok(list.Select(e => entries.ToDto(key, e, e.Tags, names, e.Ai)));
     }
 
-    /// <summary>A new month or year entry (days are created by writing in them).</summary>
+    /// <summary>A new entry: another one for a day, or one for a range of days, a month or a year.</summary>
     [HttpPost]
     [RequestSizeLimit(4_000_000)]
     public async Task<IActionResult> Create(CreateEntryRequest request)
     {
-        if (!Period.TryParse(request.Period, out var p) || p.IsDay) return BadPeriod();
+        if (!Period.TryParse(request.Period, out var p)) return BadPeriod();
         JournalEntry e;
         try { e = await entries.CreateAsync(UserId, p, request.Title, request.Content); }
         catch (ArgumentException ex) { return Problem400(ex.Message); }
@@ -154,7 +158,7 @@ public class EntriesController(AppDbContext db, EntryService entries, TagService
         return StatusCode(201, await DtoAsync(key, e));
     }
 
-    /// <summary>A month or year entry by its title (for <c>[[Title]]</c> links): the newest with that title.</summary>
+    /// <summary>A range, month or year entry by its title (for <c>[[Title]]</c> links): the newest with that title.</summary>
     [HttpGet("by-title")]
     public async Task<IActionResult> ByTitle([FromQuery] string? title)
     {
@@ -165,7 +169,7 @@ public class EntriesController(AppDbContext db, EntryService entries, TagService
             .Where(e => e.UserId == UserId && e.Precision != DatePrecision.Day && e.TitleEncrypted != "")
             .OrderByDescending(e => e.EntryDate).ThenByDescending(e => e.CreatedAt).ToListAsync();
         var e = list.FirstOrDefault(x => EntryLinks.TitleKey(EntryService.DecryptTitle(key, x)) == wanted);
-        if (e is null) return NotFound(new { message = "No month or year entry has that title." });
+        if (e is null) return NotFound(new { message = "No entry has that title." });
         return Ok(entries.ToDto(key, e, e.Tags, await tags.NamesAsync(UserId, key), e.Ai));
     }
 
@@ -183,11 +187,12 @@ public class EntriesController(AppDbContext db, EntryService entries, TagService
         if (self is null) return NotFound();
         var title = self.Precision == DatePrecision.Day || target is null ? null : EntryService.DecryptTitle(k, self);
         var all = await db.Entries.AsNoTracking().Where(e => e.UserId == UserId && e.ContentEncrypted != "")
-            .OrderByDescending(e => e.EntryDate).ThenBy(e => e.Precision).ThenByDescending(e => e.CreatedAt).ToListAsync();
+            .OrderByDescending(e => e.EntryDate).ThenBy(Period.RankOf).ThenByDescending(e => e.CreatedAt).ToListAsync();
         var found = new List<object>();
         foreach (var e in all)
         {
             if (target is not null && e.Id == target.Id) continue;
+            if (self.Precision == DatePrecision.Day && e.Precision == DatePrecision.Day && e.EntryDate == self.EntryDate) continue;   // the day's own entries
             var text = entries.Decrypt(k, e);
             if (!text.Contains("[[", StringComparison.Ordinal)) continue;
             var link = EntryLinks.In(text).FirstOrDefault(l => EntryLinks.Names(l.Target, self, title));
@@ -230,11 +235,11 @@ public class EntriesController(AppDbContext db, EntryService entries, TagService
         return Ok(new { status = result.Status.ToString().ToLowerInvariant(), entry = await Dto(result.Entry) });
     }
 
-    /// <summary>Moves a month or year entry to another month or year, and sets its title.</summary>
+    /// <summary>Moves an entry to another day, range, month or year, and sets its title (days have none).</summary>
     [HttpPut("{id:guid}/period")]
     public async Task<IActionResult> SetPeriod(Guid id, SetPeriodRequest request)
     {
-        if (!Period.TryParse(request.Period, out var p) || p.IsDay) return BadPeriod();
+        if (!Period.TryParse(request.Period, out var p)) return BadPeriod();
         JournalEntry? e;
         try { e = await entries.SetPeriodAsync(UserId, id, p, request.Title); }
         catch (ArgumentException ex) { return Problem400(ex.Message); }
@@ -248,8 +253,10 @@ public class EntriesController(AppDbContext db, EntryService entries, TagService
         if (!EntryRef.TryParse(key, out var r)) return BadRef();
         // To the Trash, where it can be restored for a while (see TrashController).
         var now = DateTime.UtcNow;
-        var n = await r.In(db.Entries, UserId).ExecuteUpdateAsync(s => s.SetProperty(e => e.DeletedAt, now));
-        if (n == 0) return NotFound();
+        // One entry: a date names the day's first (its other entries stay).
+        var id = await r.In(db.Entries, UserId).Select(e => (Guid?)e.Id).FirstOrDefaultAsync();
+        if (id is null) return NotFound();
+        await db.Entries.Where(e => e.Id == id && e.UserId == UserId).ExecuteUpdateAsync(s => s.SetProperty(e => e.DeletedAt, now));
         await audit.LogAsync(UserId, "ENTRY_TRASHED");
         return NoContent();
     }
@@ -263,25 +270,22 @@ public class EntriesController(AppDbContext db, EntryService entries, TagService
         return Ok(await DtoAsync(await entries.KeyAsync(UserId), e));
     }
 
-    /// <summary>Rates a day 1–5 (or clears it with null).</summary>
+    /// <summary>Rates a day 1–5 (or clears it with null). The rating belongs to the day, whatever entries it has.</summary>
     [HttpPut("{date}/mood")]
     public async Task<IActionResult> Mood(string date, MoodRequest request)
     {
         if (!TryDate(date, out var d)) return BadDate();
         if (request.Mood is { } m && (m < EntryService.MinMood || m > EntryService.MaxMood)) return Problem400("Ratings go from 1 to 5.");
-        var e = await entries.SetMoodAsync(UserId, d, request.Mood);
-        return Ok(await DtoAsync(await entries.KeyAsync(UserId), e!));
+        await entries.SetMoodAsync(UserId, d, request.Mood);
+        return Ok(new { date = d.ToString("yyyy-MM-dd"), mood = request.Mood });
     }
 
     /// <summary>Every rated day and its rating (for the calendars). Ratings are decrypted here; nothing else is.</summary>
     [HttpGet("moods")]
     public async Task<IActionResult> Moods()
     {
-        var key = await entries.KeyAsync(UserId);
-        var list = await db.Entries.AsNoTracking().Where(e => e.UserId == UserId && e.Precision == DatePrecision.Day && e.MoodEncrypted != null)
-            .OrderBy(e => e.EntryDate).Select(e => new { e.EntryDate, e.MoodEncrypted }).ToListAsync();
-        return Ok(list.Select(x => new { date = x.EntryDate.ToString("yyyy-MM-dd"), mood = key.DecryptOrNull(x.MoodEncrypted, Purpose.EntryMood) is { } s && int.TryParse(s, out var m) ? m : 0 })
-            .Where(x => x.mood is >= EntryService.MinMood and <= EntryService.MaxMood));
+        var moods = await entries.MoodsAsync(UserId);
+        return Ok(moods.OrderBy(x => x.Key).Select(x => new { date = x.Key.ToString("yyyy-MM-dd"), mood = x.Value }));
     }
 
     [HttpPut("{key}/tags")]
@@ -340,27 +344,44 @@ public class EntriesController(AppDbContext db, EntryService entries, TagService
 
     // ── Calendar, "on this day", stats ───────────────────────────────────────
 
-    /// <summary>Every date with writing (for the calendar and "jump to").</summary>
+    /// <summary>Every date with writing (for the calendar and "jump to"), with the words written that day across its entries.</summary>
     [HttpGet("dates")]
     public async Task<IActionResult> Dates()
     {
         var dates = await db.Entries.AsNoTracking().Where(e => e.UserId == UserId && e.Precision == DatePrecision.Day && e.ContentEncrypted != "")
-            .OrderBy(e => e.EntryDate).Select(e => new { e.EntryDate, e.WordCount }).ToListAsync();
-        return Ok(dates.Select(x => new { date = x.EntryDate.ToString("yyyy-MM-dd"), words = x.WordCount }));
+            .GroupBy(e => e.EntryDate).Select(g => new { Date = g.Key, Words = g.Sum(e => e.WordCount) }).OrderBy(x => x.Date).ToListAsync();
+        return Ok(dates.Select(x => new { date = x.Date.ToString("yyyy-MM-dd"), words = x.Words }));
+    }
+
+    /// <summary>Every entry of one day, oldest first (the order they were made in).</summary>
+    [HttpGet("day/{date}")]
+    public async Task<IActionResult> Day(string date)
+    {
+        if (!TryDate(date, out var d)) return BadDate();
+        var key = await entries.KeyAsync(UserId);
+        var list = await db.Entries.AsNoTracking().Include(e => e.Tags).Include(e => e.Ai)
+            .Where(e => e.UserId == UserId && e.Precision == DatePrecision.Day && e.EntryDate == d)
+            .OrderBy(e => e.CreatedAt).ThenBy(e => e.Id).ToListAsync();
+        var names = await tags.NamesAsync(UserId, key);
+        return Ok(list.Select(e => entries.ToDto(key, e, e.Tags, names, e.Ai)));
     }
 
     /// <summary>
-    /// How many month and year entries each month and year has, for the calendar's markers.
+    /// How many range, month and year entries each range, month and year has, for the calendar's markers.
     /// Dates and counts only: no titles or text, so nothing needs decrypting.
     /// </summary>
     [HttpGet("period-dates")]
     public async Task<IActionResult> PeriodDates()
     {
         var rows = await db.Entries.AsNoTracking().Where(e => e.UserId == UserId && e.Precision != DatePrecision.Day)
-            .GroupBy(e => new { e.EntryDate, e.Precision }).Select(g => new { g.Key.EntryDate, g.Key.Precision, Count = g.Count() })
+            .GroupBy(e => new { e.EntryDate, e.Precision, e.PeriodEnd }).Select(g => new { g.Key.EntryDate, g.Key.Precision, g.Key.PeriodEnd, Count = g.Count() })
             .ToListAsync();
-        return Ok(rows.OrderBy(r => r.EntryDate).ThenBy(r => r.Precision)
-            .Select(r => new { period = new Period(r.EntryDate, r.Precision).Key, precision = r.Precision.ToString().ToLowerInvariant(), count = r.Count }));
+        return Ok(rows.OrderBy(r => r.EntryDate).ThenBy(r => Period.Rank(r.Precision))
+            .Select(r => new
+            {
+                period = new Period(r.EntryDate, r.Precision, r.Precision == DatePrecision.Range ? r.PeriodEnd : null).Key,
+                precision = r.Precision.ToString().ToLowerInvariant(), count = r.Count,
+            }));
     }
 
     [HttpGet("on-this-day")]
@@ -388,7 +409,7 @@ public class EntriesController(AppDbContext db, EntryService entries, TagService
         while (set.Contains(day)) { streak++; day = day.AddDays(-1); }
         return Ok(new
         {
-            entries = dates.Count,
+            entries = set.Count,   // days written
             words = all.Sum(x => x.WordCount),
             streak,
             first = dates.Count == 0 ? null : dates.Min(x => x.EntryDate).ToString("yyyy-MM-dd"),

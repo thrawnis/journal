@@ -14,9 +14,10 @@ Entries are stored as Markdown, so they stay portable.
   screen.
 - **Export and import** as Word (.docx), Markdown, plain text, a zip of one
   Markdown file per day (works with Obsidian), or JSON. Every export can be
-  imported back. Entries can also be dated to just a month or a year (with a
-  title), for memories without an exact day; imports mark headings with only
-  part of a date, or a range of dates, for review. Templates show the structure imports read, every day can be
+  imported back. A day can have several separate entries, and entries can
+  also cover a range of days (a trip, a busy week) or just a month or a year
+  (with a title), for memories without an exact day; imports read date ranges
+  as range entries and mark headings with only part of a date for review. Templates show the structure imports read, every day can be
   reviewed and edited before it's saved, and (with AI on) the AI can find the
   days in a loosely structured document without changing its text.
 - **A calendar beside the journal** on large screens follows along as you
@@ -29,7 +30,7 @@ Entries are stored as Markdown, so they stay portable.
   in its own colour; an entry can be in any number of them, and the journal
   shows all of them or one at a time.
 - **Favourites and filters.** Star entries, filter the journal to starred
-  entries, several tags, or just days or month and year entries.
+  entries, several tags, or just days or range, month and year entries.
 - **Optional day ratings** from 1 to 5, encrypted like the writing, colour the
   calendars.
 - **Links between entries.** Write `[[2019-06-10]]` or `[[Moving house]]` to

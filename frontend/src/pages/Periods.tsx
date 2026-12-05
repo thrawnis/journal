@@ -11,7 +11,7 @@ import PeriodDialog from '../components/PeriodDialog';
 import Icon from '../components/Icon';
 import styles from './Periods.module.css';
 
-/** Every entry dated only to a month or a year, newest first, grouped by year; and a way to start one. */
+/** Every entry for a range of days, a month or a year, newest first, grouped by year; and a way to start one. */
 export default function Periods() {
   usePageTitle('Journal');
   const today = useToday();
@@ -27,7 +27,8 @@ export default function Periods() {
   const onEntryChange = useCallback((key: string, e: Entry | null) => {
     setList(cur => {
       const rest = (cur ?? []).filter(x => x.id !== key);
-      return e ? [...rest, e].sort(compareNewestFirst) : rest;
+      // An entry moved to a single day leaves this list (it's in the journal under that day).
+      return e && e.precision !== 'day' ? [...rest, e].sort(compareNewestFirst) : rest;
     });
   }, []);
 
@@ -37,8 +38,8 @@ export default function Periods() {
     <div className={styles.page}>
       <p><Link to="/">← Journal</Link></p>
       <section className={`card ${styles.intro}`}>
-        <h1>Month &amp; year entries</h1>
-        <p className="muted">For memories and notes you can only place in a month or a year. They also appear in your journal, at the start of their month or year.</p>
+        <h1>Ranges, months &amp; years</h1>
+        <p className="muted">For trips, weeks and memories you can only place in a month or a year. They also appear in your journal, at their first day.</p>
         <button type="button" className="btn btn-primary" onClick={() => setCreating(true)}><Icon name="plus" size={18} /> New entry</button>
       </section>
 
@@ -56,7 +57,7 @@ export default function Periods() {
       ))}
 
       {creating && (
-        <PeriodDialog defaultYear={Number(today.slice(0, 4))} onClose={() => setCreating(false)}
+        <PeriodDialog defaultDate={today} kinds={['range', 'month', 'year']} onClose={() => setCreating(false)}
           onSaved={e => { setCreating(false); setFresh(e.id); onEntryChange(e.id, e); }} />
       )}
     </div>

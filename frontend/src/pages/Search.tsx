@@ -9,8 +9,7 @@ import { useAuth } from '../contexts/auth';
 import { usePageTitle } from '../hooks/usePageTitle';
 import { tagStore } from '../utils/tagStore';
 import { highlightPieces } from '../utils/highlight';
-import { longDate } from '../utils/dates';
-import { periodLabel } from '../utils/period';
+import { entryPath, labelOf } from '../utils/period';
 import { wildcardMatcher } from '../utils/wildcard';
 import Icon from '../components/Icon';
 import styles from './Search.module.css';
@@ -154,7 +153,7 @@ export default function Search() {
               <select id="kind" className="select" value={kind} onChange={e => set({ kind: e.target.value === 'all' ? '' : e.target.value })}>
                 <option value="all">Days, months and years</option>
                 <option value="days">Only days</option>
-                <option value="periods">Only month and year entries</option>
+                <option value="periods">Only ranges, months and years</option>
               </select>
             </div>
             {moodOn && (
@@ -219,10 +218,10 @@ export default function Search() {
           <ol className={styles.results}>
             {result.results.map(r => (
               <li key={r.id}>
-                <Link to={r.precision === 'day' ? `/day/${r.date}` : `/entry/${r.id}`} className={`card ${styles.result}`}>
+                <Link to={entryPath(r)} className={`card ${styles.result}`}>
                   <span className={styles.date}>
                     {r.starred && <span className={styles.star}><Icon name="star" size={15} filled label="Starred" /></span>}
-                    {r.precision === 'day' ? longDate(r.date) : <>{periodLabel(r.precision, r.date)}{r.title ? ` · ${r.title}` : ''}</>}
+                    {labelOf(r)}{r.precision !== 'day' && r.title ? ` · ${r.title}` : ''}
                     {r.mood && <span className={styles.rating} style={{ background: moodColor(r.mood) }} title={`Rated ${moodLabel(r.mood)}`}>{r.mood} · {moodWord(r.mood)}</span>}
                   </span>
                   <span className={styles.snippet}>

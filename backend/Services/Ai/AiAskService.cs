@@ -12,7 +12,7 @@ namespace Journal.Services.Ai;
 
 public record AskTurn(string Question, string Answer);
 public record AskRequest(string Question, List<AskTurn>? History, string? From, string? To);
-/// <summary>An entry the answer drew on. <c>Date</c> is the entry's date as cited: "2024-03-05", or "2024-03" / "2024" for month and year entries.</summary>
+/// <summary>An entry the answer drew on. <c>Date</c> is the entry's date as cited: "2024-03-05", "2024-03" / "2024" for month and year entries, or "2024-03-05/2024-03-09" for a range.</summary>
 public record AskSource(string Date, string Snippet, string? Summary, double Score, Guid Id, string Precision, string? Title);
 public record AskResponse(string Answer, List<AskSource> Sources, string? From, string? To, string Method);
 
@@ -64,7 +64,7 @@ public partial class AiAskService(AppDbContext db, IAiClient ai, EntryService en
         "You are a thoughtful assistant answering questions about the user's own private journal. Today is " +
         today.ToString("dddd, MMMM d, yyyy", CultureInfo.InvariantCulture) + ". " +
         "Use ONLY the journal entries provided. Speak to the user as \"you\". Cite the entries you use with their " +
-        "dates in square brackets, like [2024-03-05]; entries dated only to a month or a year are cited like [2024-03] or [2024]. If the entries don't contain the answer, say so plainly and " +
+        "dates in square brackets, like [2024-03-05]; entries dated only to a month or a year are cited like [2024-03] or [2024], and entries covering a range of days like [2024-03-05/2024-03-09]. If the entries don't contain the answer, say so plainly and " +
         "don't guess. Be concise, warm and specific; use short paragraphs or bullet points. Never invent events.";
 
     [GeneratedRegex(@"[\p{L}\p{N}']{3,}")] private static partial Regex Word();
@@ -124,11 +124,12 @@ public partial class AiAskService(AppDbContext db, IAiClient ai, EntryService en
         // 3. Answer.
         var context = new StringBuilder();
         if (chosen.Count == 0) context.Append("(No journal entries matched this question.)");
-        foreach (var (doc, _) in chosen.OrderBy(c => c.doc.Entry.EntryDate).ThenByDescending(c => c.doc.Entry.Precision))
+        foreach (var (doc, _) in chosen.OrderBy(c => c.doc.Entry.EntryDate).ThenByDescending(c => Period.Rank(c.doc.Entry.Precision)))
         {
             var p = Period.Of(doc.Entry);
             context.Append("=== ").Append(p.Key).Append(" (")
-                   .Append(p.IsDay ? doc.Entry.EntryDate.ToString("dddd", CultureInfo.InvariantCulture) : $"sometime in {p.Label}, no exact day")
+                   .Append(p.IsDay ? doc.Entry.EntryDate.ToString("dddd", CultureInfo.InvariantCulture)
+                       : p.Precision == DatePrecision.Range ? $"{p.Label}, a range of days" : $"sometime in {p.Label}, no exact day")
                    .Append(')').Append(string.IsNullOrEmpty(doc.Title) ? "" : $" {doc.Title}").Append(" ===\n");
             context.Append(Trim(doc.Plain, PerEntryChars(chosen.Count))).Append("\n\n");
         }
@@ -224,7 +225,7 @@ public partial class AiAskService(AppDbContext db, IAiClient ai, EntryService en
     private static List<(int, int)> FindAny(string folded, List<string> keywords) =>
         keywords.SelectMany(k => SearchService.ParseQuery(k).Include.SelectMany(t => SearchService.Find(folded, t))).ToList();
 
-    [GeneratedRegex(@"\[(\d{4}(?:-\d{2}(?:-\d{2})?)?)\]")] private static partial Regex Citation();
+    [GeneratedRegex(@"\[(\d{4}(?:-\d{2}(?:-\d{2}(?:/\d{4}-\d{2}-\d{2})?)?)?)\]")] private static partial Regex Citation();
     public static HashSet<string> CitedDates(string answer) => Citation().Matches(answer).Select(m => m.Groups[1].Value).ToHashSet();
 
     private static string Trim(string s, int max) => s.Length <= max ? s : s[..max] + "…";

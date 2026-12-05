@@ -66,11 +66,11 @@ public class ImportExportTests
     }
 
     [Fact]
-    public void JoinsTheSameDayAppearingTwice()
+    public void TheSameDayAppearingTwiceGivesTwoEntries()
     {
         var r = Parse("j.md", "# 2026-12-01\n\nMorning\n\n# 2026-12-02\n\nOther\n\n# December 1, 2026\n\nEvening\n");
-        Assert.Equal(2, r.Entries.Count);
-        Assert.Equal("Morning\n\nEvening\n", r.Entries[0].Markdown);
+        Assert.Equal(["Morning\n", "Evening\n", "Other\n"], r.Entries.Select(e => e.Markdown));
+        Assert.Equal(["2026-12-01", "2026-12-01", "2026-12-02"], r.Entries.Select(e => e.Period.Key));
     }
 
     [Fact]
@@ -251,23 +251,51 @@ public class ImportExportTests
     }
 
     [Theory]
-    [InlineData("June 1–5, 2019", "2019-06")]
-    [InlineData("June 1-5, 2019", "2019-06")]
-    [InlineData("Saturday, June 1 to Monday, June 3, 2019", "2019-06")]
-    [InlineData("June 28 – July 3, 2019", "2019")]
-    [InlineData("2019-06-01 – 2019-06-05", "2019-06")]
-    [InlineData("6/1/2019 - 6/5/2019", "2019-06")]
-    [InlineData("1–5 June 2019", "2019-06")]
-    [InlineData("June–July 2019", "2019")]
-    [InlineData("2018–2019", "2018")]
-    [InlineData("Dec 30, 2018 - Jan 2, 2019", "2018")]
-    public void ReadsDateRangesAsEntriesToReview(string heading, string period)
+    [InlineData("June 1–5, 2019", "2019-06-01/2019-06-05")]
+    [InlineData("June 1-5, 2019", "2019-06-01/2019-06-05")]
+    [InlineData("Saturday, June 1 to Monday, June 3, 2019", "2019-06-01/2019-06-03")]
+    [InlineData("June 28 – July 3, 2019", "2019-06-28/2019-07-03")]
+    [InlineData("2019-06-01 – 2019-06-05", "2019-06-01/2019-06-05")]
+    [InlineData("6/1/2019 - 6/5/2019", "2019-06-01/2019-06-05")]
+    [InlineData("1–5 June 2019", "2019-06-01/2019-06-05")]
+    [InlineData("June–July 2019", "2019-06-01/2019-07-31")]
+    [InlineData("2018–2019", "2018-01-01/2019-12-31")]
+    [InlineData("Dec 30, 2018 - Jan 2, 2019", "2018-12-30/2019-01-02")]
+    public void ReadsDateRangesAsRangeEntries(string heading, string period)
     {
         var h = JournalImport.ParseHeading(heading);
         Assert.NotNull(h);
         Assert.Equal(period, h.Period.Key);
-        Assert.Equal(heading, h.Title);          // the range as written is kept
-        Assert.Contains("range", h.Note);
+        Assert.Equal(DatePrecision.Range, h.Period.Precision);
+        Assert.Null(h.Title);
+        Assert.Null(h.Note);   // nothing to check: the dates are all there
+    }
+
+    [Theory]
+    [InlineData("June 1–5, 2019 — A trip", "2019-06-01/2019-06-05", "A trip")]
+    [InlineData("June 28 – July 3, 2019 — Coast: day two", "2019-06-28/2019-07-03", "Coast: day two")]
+    [InlineData("December 28, 2018 – January 3, 2019 - New year", "2018-12-28/2019-01-03", "New year")]
+    [InlineData("2018–2019: Abroad", "2018-01-01/2019-12-31", "Abroad")]
+    public void ReadsRangesWithATitle(string heading, string period, string title)
+    {
+        var h = JournalImport.ParseHeading(heading);
+        Assert.Equal(period, h!.Period.Key);
+        Assert.Equal(title, h.Title);
+    }
+
+    [Fact]
+    public void RangeLabelsReadBack()
+    {
+        foreach (var (a, b) in new[] { (new DateOnly(2019, 6, 1), new DateOnly(2019, 6, 5)), (new DateOnly(2019, 6, 28), new DateOnly(2019, 7, 3)), (new DateOnly(2018, 12, 28), new DateOnly(2019, 1, 3)) })
+        {
+            var p = Period.Range(a, b);
+            Assert.Equal(p, JournalImport.ParseHeading(p.Label)!.Period);
+            Assert.True(Period.TryParse(p.Key, out var back));
+            Assert.Equal(p, back);
+        }
+        Assert.Equal("June 1–5, 2019", Period.Range(new DateOnly(2019, 6, 1), new DateOnly(2019, 6, 5)).Label);
+        Assert.False(Period.TryParse("2019-06-05/2019-06-01", out _));
+        Assert.False(Period.TryParse("2019-06-05/2019-06-05", out _));
     }
 
     [Theory]
@@ -309,8 +337,8 @@ public class ImportExportTests
     public void PlainTextReadsRangesAndYears()
     {
         var r = Parse("j.txt", "June 1-5, 2019\n\nA trip.\n\n2020\n\nA whole year.\n");
-        Assert.Equal(["2019-06", "2020"], r.Entries.Select(e => e.Period.Key));
-        Assert.Equal("June 1-5, 2019", r.Entries[0].Title);
+        Assert.Equal(["2019-06-01/2019-06-05", "2020"], r.Entries.Select(e => e.Period.Key));
+        Assert.Null(r.Entries[0].Title);
     }
 
     [Fact]
@@ -345,11 +373,10 @@ public class ImportExportTests
     }
 
     [Fact]
-    public void JoiningADayKeepsItsStarAndFirstRating()
+    public void EntriesOfTheSameDayKeepTheirOwnStars()
     {
-        var r = Parse("j.md", "# 2026-12-01\n\nMood: 2/5\n\nMorning\n\n# December 1, 2026\n\nStarred: yes\nMood: 5/5\n\nEvening\n");
-        var e = Assert.Single(r.Entries);
-        Assert.True(e.Starred);
-        Assert.Equal(2, e.Mood);
+        var r = Parse("j.md", "# 2026-12-01\n\nMood: 2/5\n\nMorning\n\n# December 1, 2026\n\nStarred: yes\n\nEvening\n");
+        Assert.Equal([false, true], r.Entries.Select(e => e.Starred));
+        Assert.Equal(2, r.Entries[0].Mood);
     }
 }

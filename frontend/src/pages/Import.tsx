@@ -281,7 +281,7 @@ export default function Import() {
         {toCheck > 0 && (
           <div className={`notice notice-warn ${styles.toCheck}`} role="status">
             <strong>{toCheck} {toCheck === 1 ? 'entry needs' : 'entries need'} a look.</strong> Their dates were missing, a range, or only part of a date.
-            They're marked below: pick a day, a month or a year for each, then choose “Looks right”.
+            They're marked below: pick a day, a range of days, a month or a year for each, then choose “Looks right”.
             <div className="row">
               <button type="button" className="btn btn-small" onClick={() => setOnlyToCheck(o => !o)}>{onlyToCheck ? 'Show all' : 'Show only these'}</button>
               {flaggedNotMonths > 0 && (
@@ -313,10 +313,10 @@ export default function Import() {
       <ol className={styles.days}>
         {shown.map(d => {
           const problem = problems.get(d.key);
-          const action = d.include && validPeriod(d.precision, d.date) ? actions.get(reviewKey(d)) : undefined;
+          const action = d.include && validPeriod(d.precision, d.date, d.end) ? actions.get(reviewKey(d)) : undefined;
           const when = !d.date ? 'Text without a date'
             : d.precision === 'day' ? (isValidDate(d.date) ? longDate(d.date) : 'No date')
-            : validPeriod(d.precision, d.date) ? periodLabel(d.precision, d.date) : 'No date';
+            : validPeriod(d.precision, d.date, d.end) ? periodLabel(d.precision, d.date, d.end) : 'No date';
           const setYear = (v: string) => {
             const y = v.replace(/\D/g, '').slice(0, 4);
             change(d.key, { note: null, date: d.precision === 'year' ? `${y}-01-01` : `${y}-${String(monthOf(d.date)).padStart(2, '0')}-01` });
@@ -333,12 +333,20 @@ export default function Import() {
                 <select id={`prec-${d.key}`} className={`select ${styles.precision}`} value={d.precision}
                   onChange={e => change(d.key, precisionPatch(d, e.target.value as Precision))}>
                   <option value="day">A day</option>
+                  <option value="range">A range of days</option>
                   <option value="month">A month</option>
                   <option value="year">A year</option>
                 </select>
                 {d.precision === 'day' && <>
                   <label className="sr-only" htmlFor={`date-${d.key}`}>Date</label>
                   <input id={`date-${d.key}`} type="date" className={`input ${styles.date}`} value={d.date} onChange={e => change(d.key, { date: e.target.value, note: null })} />
+                </>}
+                {d.precision === 'range' && <>
+                  <label className="sr-only" htmlFor={`date-${d.key}`}>First day</label>
+                  <input id={`date-${d.key}`} type="date" className={`input ${styles.date}`} value={d.date} onChange={e => change(d.key, { date: e.target.value, note: null })} />
+                  <span aria-hidden="true">–</span>
+                  <label className="sr-only" htmlFor={`end-${d.key}`}>Last day</label>
+                  <input id={`end-${d.key}`} type="date" className={`input ${styles.date}`} value={d.end} min={d.date || undefined} onChange={e => change(d.key, { end: e.target.value, note: null })} />
                 </>}
                 {d.precision === 'month' && <>
                   <label className="sr-only" htmlFor={`month-${d.key}`}>Month</label>
@@ -347,7 +355,7 @@ export default function Import() {
                     {months.map((m, i) => <option key={m} value={i + 1}>{m}</option>)}
                   </select>
                 </>}
-                {d.precision !== 'day' && <>
+                {(d.precision === 'month' || d.precision === 'year') && <>
                   <label className="sr-only" htmlFor={`year-${d.key}`}>Year</label>
                   <input id={`year-${d.key}`} className={`input ${styles.year}`} inputMode="numeric" maxLength={4} placeholder="Year"
                     value={yearOf(d.date)} onChange={e => setYear(e.target.value)} />

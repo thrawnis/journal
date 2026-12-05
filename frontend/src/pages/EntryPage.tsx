@@ -12,8 +12,8 @@ import styles from './Periods.module.css';
 const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
- * One month or year entry on its own (days have their own page).
- * `/entry/<title>` (from a `[[Title]]` link) opens the newest month or year entry with that title.
+ * One range, month or year entry on its own (days have their own page).
+ * `/entry/<title>` (from a `[[Title]]` link) opens the newest such entry with that title.
  */
 export default function EntryPage() {
   usePageTitle('Journal');
@@ -30,7 +30,7 @@ export default function EntryPage() {
       .then(e => {
         if (cancelled) return;
         // A day has its own page; a title becomes the entry's own address.
-        if (e.precision === 'day') navigate(`/day/${e.date}`, { replace: true });
+        if (e.precision === 'day') navigate(`/day/${e.date}${params.get('edit') === '1' ? `?edit=${e.id}` : ''}`, { replace: true });
         else if (e.id !== id) navigate(`/entry/${e.id}${params.get('edit') === '1' ? '?edit=1' : ''}`, { replace: true });
         else setLoaded({ id, entry: e });
       })
@@ -39,17 +39,18 @@ export default function EntryPage() {
   }, [id, navigate]); // eslint-disable-line react-hooks/exhaustive-deps -- `params` only matters on the first load
 
   const onEntryChange = useCallback((_key: string, e: Entry | null) => {
-    if (e) setLoaded({ id: e.id, entry: e });
+    if (e?.precision === 'day') navigate(`/day/${e.date}`, { replace: true });   // moved to a single day
+    else if (e) setLoaded({ id: e.id, entry: e });
     else navigate('/periods', { replace: true });
   }, [navigate]);
 
   return (
     <div className={styles.page}>
-      <p><Link to="/periods">← Month &amp; year entries</Link></p>
+      <p><Link to="/periods">← Ranges, months &amp; years</Link></p>
       {mine.error && <p className="notice notice-danger" role="alert">{mine.error}</p>}
       {mine.entry === null && (GUID.test(id)
         ? <p>That entry doesn't exist (it may have been deleted). <Link to="/">Back to your journal</Link></p>
-        : <p>No month or year entry is called “{id}” yet. <Link to="/periods">Month &amp; year entries</Link></p>)}
+        : <p>No entry is called “{id}” yet. <Link to="/periods">Ranges, months &amp; years</Link></p>)}
       {mine.entry === undefined && !mine.error && <p className="muted"><span className="spinner" /> Loading…</p>}
       {mine.entry && (
         <DayCard key={mine.entry.id} date={mine.entry.date} entry={mine.entry} today={today} onEntryChange={onEntryChange}

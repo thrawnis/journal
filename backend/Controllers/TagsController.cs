@@ -51,17 +51,17 @@ public class TagsController(AppDbContext db, EntryService entries, TagService ta
         if (marked.Count == 0) return Ok(Array.Empty<object>());
         var ids = marked.Select(t => t.Id).ToList();
         var uses = await db.EntryTags.AsNoTracking().Where(t => ids.Contains(t.TagId) && t.Entry.UserId == UserId && t.Entry.DeletedAt == null)
-            .Select(t => new { t.TagId, t.Entry.EntryDate, t.Entry.Precision }).ToListAsync();
+            .Select(t => new { t.TagId, t.Entry.EntryDate, t.Entry.Precision, t.Entry.PeriodEnd }).ToListAsync();
         var key = await entries.KeyAsync(UserId);
         return Ok(marked.Select(t =>
         {
-            var mine = uses.Where(u => u.TagId == t.Id).OrderBy(u => u.EntryDate).ThenBy(u => u.Precision).ToList();
+            var mine = uses.Where(u => u.TagId == t.Id).OrderBy(u => u.EntryDate).ThenBy(u => Period.Rank(u.Precision)).ToList();
             if (mine.Count == 0) return null;
-            string Of(DateOnly d, DatePrecision p) => new Period(d, p).Key;
+            string Of(DateOnly d, DatePrecision p, DateOnly end) => new Period(d, p, p == DatePrecision.Range ? end : null).Key;
             return new
             {
                 id = t.Id, name = key.Decrypt(t.NameEncrypted, Purpose.TagName), kind = KindName(t.Kind), byUser = t.KindByUser,
-                count = mine.Count, first = Of(mine[0].EntryDate, mine[0].Precision), last = Of(mine[^1].EntryDate, mine[^1].Precision),
+                count = mine.Count, first = Of(mine[0].EntryDate, mine[0].Precision, mine[0].PeriodEnd), last = Of(mine[^1].EntryDate, mine[^1].Precision, mine[^1].PeriodEnd),
             };
         }).Where(x => x is not null).OrderByDescending(x => x!.count).ThenBy(x => x!.name, StringComparer.OrdinalIgnoreCase));
     }

@@ -5,10 +5,11 @@ import DayCard from '../components/DayCard';
 import { entriesApi, aiApi } from '../api/journal';
 import { httpError, makeEntry, renderApp, fakeAuth } from '../test/render';
 import { unsaved } from '../utils/unsaved';
+import { moodStore } from '../utils/moodStore';
 import type { Entry } from '../api/types';
 
 vi.mock('../api/journal', () => ({
-  entriesApi: { save: vi.fn(), remove: vi.fn(), setTags: vi.fn(), revisions: vi.fn(), revision: vi.fn(), restore: vi.fn(), get: vi.fn(), setPeriod: vi.fn(), star: vi.fn(), mood: vi.fn() },
+  entriesApi: { save: vi.fn(), remove: vi.fn(), setTags: vi.fn(), revisions: vi.fn(), revision: vi.fn(), restore: vi.fn(), get: vi.fn(), setPeriod: vi.fn(), star: vi.fn(), mood: vi.fn(), moods: vi.fn(async () => []) },
   aiApi: { process: vi.fn() },
   tagsApi: { list: vi.fn(async () => []) },
 }));
@@ -62,7 +63,7 @@ describe('DayCard', () => {
     const box = await screen.findByRole('textbox', { name: /Journal entry for/ });
     await user.type(box, ' there');
     await user.click(screen.getByRole('button', { name: 'Done' }));
-    expect(save).toHaveBeenCalledWith('2026-12-02', 'Hi there\n', 1);
+    expect(save).toHaveBeenCalledWith('id-2026-12-02', 'Hi there\n', 1);
     await waitFor(() => expect(screen.queryByRole('textbox', { name: /Journal entry for/ })).not.toBeInTheDocument());
   });
 
@@ -74,12 +75,12 @@ describe('DayCard', () => {
     setup(makeEntry('2026-12-02', 'Start', 1));
     await user.click(screen.getByRole('button', { name: /Write for/ }));
     await user.type(await screen.findByRole('textbox', { name: /Journal entry for/ }), ' from laptop');
-    expect(await screen.findByText('This day was changed on another device.', {}, { timeout: 3000 })).toBeInTheDocument();
+    expect(await screen.findByText('This entry was changed on another device.', {}, { timeout: 3000 })).toBeInTheDocument();
     await user.click(screen.getByText('See the other version'));
     expect(screen.getByText('Written on my phone')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Keep what I wrote' }));
-    await waitFor(() => expect(save).toHaveBeenLastCalledWith('2026-12-02', 'Start from laptop\n', 2));
-    expect(screen.queryByText('This day was changed on another device.')).not.toBeInTheDocument();
+    await waitFor(() => expect(save).toHaveBeenLastCalledWith('id-2026-12-02', 'Start from laptop\n', 2));
+    expect(screen.queryByText('This entry was changed on another device.')).not.toBeInTheDocument();
   });
 
   it('can switch to the other device\'s version', async () => {
@@ -90,7 +91,7 @@ describe('DayCard', () => {
     await user.click(screen.getByRole('button', { name: /Write for/ }));
     await user.type(await screen.findByRole('textbox', { name: /Journal entry for/ }), '!');
     await user.click(await screen.findByRole('button', { name: 'Use the other version' }, { timeout: 3000 }));
-    expect(onChange).toHaveBeenCalledWith('2026-12-02', theirs);
+    expect(onChange).toHaveBeenCalledWith('id-2026-12-02', theirs);
     expect(save).toHaveBeenCalledTimes(1);
   });
 
@@ -119,20 +120,20 @@ describe('DayCard', () => {
     expect(await screen.findByText('Saved')).toBeInTheDocument();
   });
 
-  it('asks before deleting a day', async () => {
+  it('asks before deleting an entry', async () => {
     const user = userEvent.setup();
     vi.mocked(entriesApi.remove).mockResolvedValue({} as never);
     const { onChange } = setup(makeEntry('2026-12-01', 'Bye', 1), '2026-12-01');
-    await user.click(screen.getByRole('button', { name: 'More for this day' }));
-    await user.click(screen.getByRole('menuitem', { name: /Delete this day/ }));
-    expect(screen.getByRole('alertdialog')).toHaveTextContent(/Delete everything written on.*Trash/s);
+    await user.click(screen.getByRole('button', { name: 'More for this entry' }));
+    await user.click(screen.getByRole('menuitem', { name: /Delete this entry/ }));
+    expect(screen.getByRole('alertdialog')).toHaveTextContent(/Delete this entry for.*Trash/s);
     await user.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(entriesApi.remove).not.toHaveBeenCalled();
-    await user.click(screen.getByRole('button', { name: 'More for this day' }));
-    await user.click(screen.getByRole('menuitem', { name: /Delete this day/ }));
+    await user.click(screen.getByRole('button', { name: 'More for this entry' }));
+    await user.click(screen.getByRole('menuitem', { name: /Delete this entry/ }));
     await user.click(screen.getByRole('button', { name: 'Delete' }));
-    await waitFor(() => expect(onChange).toHaveBeenCalledWith('2026-12-01', null));
-    expect(entriesApi.remove).toHaveBeenCalledWith('2026-12-01');
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith('id-2026-12-01', null));
+    expect(entriesApi.remove).toHaveBeenCalledWith('id-2026-12-01');
   });
 
   it('adds and removes tags', async () => {
@@ -142,9 +143,9 @@ describe('DayCard', () => {
     const { onChange } = setup(e);
     await user.click(screen.getByRole('button', { name: /Add/ }));
     await user.type(screen.getByRole('combobox', { name: 'New tag' }), '#Family, WORK{Enter}');
-    expect(entriesApi.setTags).toHaveBeenCalledWith('2026-12-02', ['work', 'Family']);
+    expect(entriesApi.setTags).toHaveBeenCalledWith('id-2026-12-02', ['work', 'Family']);
     await user.click(screen.getByRole('button', { name: 'Remove tag work' }));
-    expect(entriesApi.setTags).toHaveBeenLastCalledWith('2026-12-02', []);
+    expect(entriesApi.setTags).toHaveBeenLastCalledWith('id-2026-12-02', []);
     expect(onChange).toHaveBeenCalled();
   });
 
@@ -163,16 +164,16 @@ describe('DayCard', () => {
     const user = userEvent.setup();
     const e = makeEntry('2026-12-02', 'Text', 1);
     const off = setup(e);
-    await user.click(screen.getByRole('button', { name: 'More for this day' }));
+    await user.click(screen.getByRole('button', { name: 'More for this entry' }));
     expect(screen.queryByRole('menuitem', { name: /Summarize/ })).not.toBeInTheDocument();
     off.unmount();
 
     vi.mocked(aiApi.process).mockResolvedValue({} as never);
     vi.mocked(entriesApi.get).mockResolvedValue({ ...e, summary: 'A quiet day.' });
     renderApp(<DayCard date="2026-12-02" entry={e} today="2026-12-02" onEntryChange={vi.fn()} />, { auth: fakeAuth({}, { aiEnabled: true }) });
-    await user.click(screen.getByRole('button', { name: 'More for this day' }));
+    await user.click(screen.getByRole('button', { name: 'More for this entry' }));
     await user.click(screen.getByRole('menuitem', { name: /Summarize now/ }));
-    await waitFor(() => expect(aiApi.process).toHaveBeenCalledWith('2026-12-02'));
+    await waitFor(() => expect(aiApi.process).toHaveBeenCalledWith('id-2026-12-02'));
   });
 
   it('registers unsaved work so closing the tab warns', async () => {
@@ -263,7 +264,7 @@ describe('DayCard', () => {
         expect(onChange).not.toHaveBeenCalled();
         await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
         expect(entriesApi.get).toHaveBeenCalledTimes(2);
-        expect(onChange).toHaveBeenCalledWith('2026-12-02', fresh);
+        expect(onChange).toHaveBeenCalledWith('id-2026-12-02', fresh);
       } finally {
         vi.useRealTimers();
       }
@@ -282,8 +283,8 @@ describe('DayCard', () => {
     vi.mocked(entriesApi.star).mockResolvedValue({ ...e, starred: true });
     const { onChange } = setup(e, '2026-12-01');
     await user.click(screen.getByRole('button', { name: /^Star / }));
-    expect(entriesApi.star).toHaveBeenCalledWith('2026-12-01', true);
-    expect(onChange).toHaveBeenCalledWith('2026-12-01', expect.objectContaining({ starred: true, version: 4 }));
+    expect(entriesApi.star).toHaveBeenCalledWith('id-2026-12-01', true);
+    expect(onChange).toHaveBeenCalledWith('id-2026-12-01', expect.objectContaining({ starred: true, version: 4 }));
     expect(save).not.toHaveBeenCalled();
   });
 
@@ -294,7 +295,7 @@ describe('DayCard', () => {
     const { onChange } = setup(e, '2026-12-01');
     await user.click(screen.getByRole('button', { name: /^Star / }));
     expect(await screen.findByRole('dialog')).toHaveTextContent(/couldn't be changed/);
-    expect(onChange).toHaveBeenLastCalledWith('2026-12-01', e);
+    expect(onChange).toHaveBeenLastCalledWith('id-2026-12-01', e);
   });
 
   it('shows the rating only when rating days is turned on', () => {
@@ -302,17 +303,27 @@ describe('DayCard', () => {
     expect(screen.queryByRole('group', { name: /How was/ })).not.toBeInTheDocument();
   });
 
-  it('rates a day', async () => {
+  it('rates the day (a rating belongs to the day, not the entry)', async () => {
     const user = userEvent.setup();
-    const e = makeEntry('2026-12-01', 'Nice', 1, { mood: 4 });
-    vi.mocked(entriesApi.mood).mockImplementation(async (_d, m) => ({ ...e, mood: m }));
+    moodStore.clear();
+    vi.mocked(entriesApi.moods).mockResolvedValue([{ date: '2026-12-01', mood: 4 }]);
+    vi.mocked(entriesApi.mood).mockImplementation(async (date, mood) => ({ date, mood }));
+    const e = makeEntry('2026-12-01', 'Nice', 1);
     const onChange = vi.fn();
     renderApp(<DayCard date="2026-12-01" entry={e} today="2026-12-02" onEntryChange={onChange} />, { auth: fakeAuth({}, { moodEnabled: true }) });
-    expect(screen.getByRole('button', { name: '4 · Good', pressed: true })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: '4 · Good', pressed: true })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: '2 · Bad' }));
     expect(entriesApi.mood).toHaveBeenLastCalledWith('2026-12-01', 2);
-    await user.click(screen.getByRole('button', { name: '4 · Good' }));
+    expect(screen.getByRole('button', { name: '2 · Bad', pressed: true })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '2 · Bad' }));
     expect(entriesApi.mood).toHaveBeenLastCalledWith('2026-12-01', null);
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('shows the rating on one card of the day only', () => {
+    renderApp(<DayCard date="2026-12-01" entry={makeEntry('2026-12-01', 'Nice')} today="2026-12-02" onEntryChange={vi.fn()} showRating={false} />,
+      { auth: fakeAuth({}, { moodEnabled: true }) });
+    expect(screen.queryByRole('group', { name: /How was/ })).not.toBeInTheDocument();
   });
 
   it('focus mode hides everything but the entry being written, by button or Ctrl+Shift+F', async () => {

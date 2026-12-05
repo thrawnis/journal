@@ -63,7 +63,7 @@ public static class AiImportStructurer
     /// <summary>Where an entry begins (0-based line), when it is, whether that line is its heading, and the last day of a range (if one was given).</summary>
     public record Start(int Line, DateOnly Date, bool Heading, DatePrecision Precision = DatePrecision.Day, DateOnly? End = null)
     {
-        public Period Period => new(Date, Precision);
+        public Period Period => End is { } e && e > Date ? Period.Range(Date, e) : new(Date, Precision == DatePrecision.Range ? DatePrecision.Day : Precision);
     }
 
     /// <summary>Reads the AI's answer for one part, keeping only starts on real lines inside that part with sensible dates. Line numbers are 0-based here.</summary>
@@ -78,11 +78,11 @@ public static class AiImportStructurer
                 : o["line"] is JsonValue ls && ls.TryGetValue<string>(out var lstr) && int.TryParse(lstr, out var l2) ? l2 : null;
             if (line is null || line - 1 < first || line - 1 > last) continue;
             if (o["date"] is not JsonValue dv || !dv.TryGetValue<string>(out var ds) || !Period.TryParse(ds, out var period)) continue;
-            DateOnly? end = null;
+            DateOnly? end = period.Precision == DatePrecision.Range ? period.End : null;
             if (period.IsDay && o["end"] is JsonValue ev && ev.TryGetValue<string>(out var es) && Period.TryParse(es, out var ep) && ep.IsDay && ep.Start > period.Start)
                 end = ep.Start;
             var heading = o["heading"] is JsonValue hv && hv.TryGetValue<bool>(out var h) && h;
-            starts.Add(new Start(line.Value - 1, period.Start, heading, period.Precision, end));
+            starts.Add(new Start(line.Value - 1, period.Start, heading, end is null ? period.Precision : DatePrecision.Range, end));
         }
         return starts;
     }
@@ -108,8 +108,7 @@ public static class AiImportStructurer
 
     /// <summary>
     /// The date, title and review note for an entry the AI found. Month and year
-    /// entries, and ranges (dated to the month or year that holds them), are
-    /// marked for review; a heading line gives a month or year entry its title.
+    /// entries are marked for review; a heading line gives a range, month or year entry its title.
     /// </summary>
     public static HeadingDate When(Start s, string? headingLine)
     {
@@ -121,13 +120,7 @@ public static class AiImportStructurer
             var t = EntryService.NormalizeTitle(heading);
             return t.Length > 0 ? t : null;
         }
-        if (s.End is { } last)
-        {
-            var p = s.Date.Year == last.Year && s.Date.Month == last.Month ? Period.Month(s.Date.Year, s.Date.Month) : Period.Year(s.Date.Year);
-            var range = $"{s.Date.ToString("MMMM d, yyyy", En)} – {last.ToString("MMMM d, yyyy", En)}";
-            var title = TitleFrom() ?? (string.IsNullOrEmpty(heading) ? range : EntryService.NormalizeTitle(heading));
-            return new HeadingDate(p, title, $"This entry covers {range}, so it's dated to {p.Label}. Choose a day if you'd rather.");
-        }
+        if (s.End is { } last && last > s.Date) return new HeadingDate(Period.Range(s.Date, last), TitleFrom(), null);
         if (s.Precision == DatePrecision.Day) return new HeadingDate(s.Period, null, null);
         return new HeadingDate(s.Period, TitleFrom(),
             s.Precision == DatePrecision.Month ? "Only a month and year were found for this entry." : "Only a year was found for this entry.");

@@ -38,6 +38,13 @@ button.title:hover { background: var(--surface-2); }
 .periodMark {
   display: inline-block; flex: none; width: 7px; height: 7px; transform: rotate(45deg); border-radius: 1px; background: var(--warn);
 }
+/* A day inside a range entry: a bar along the top of the cell, rounded where the range starts and ends. */
+.inRange::before {
+  content: ''; position: absolute; left: -1px; right: -1px; top: 2px; height: 3px; background: var(--warn); opacity: 0.75;
+}
+.rangeStart::before { left: 15%; border-top-left-radius: 2px; border-bottom-left-radius: 2px; }
+.rangeEnd::before { right: 15%; border-top-right-radius: 2px; border-bottom-right-radius: 2px; }
+.rangeMark { display: inline-block; flex: none; width: 12px; height: 3px; border-radius: 2px; background: var(--warn); opacity: 0.75; }
 .foot { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; margin-top: 8px; font-size: 0.8125rem; }
 .periodLink {
   display: inline-flex; align-items: center; gap: 6px; padding: 2px 6px; margin-left: -6px; border: none; border-radius: 6px;

@@ -8,15 +8,15 @@ using Journal.Models;
 namespace Journal.Services.Formats;
 
 /// <summary>
-/// One entry read from a file: a day, or a month or year entry (with an
-/// optional title). <c>Note</c> says why the review screen should point it out
-/// (a heading with only part of a date, or a range of dates).
+/// One entry read from a file: a day, or a range, month or year entry (with an
+/// optional title; a range ends on <c>End</c>). <c>Note</c> says why the review
+/// screen should point it out (a heading with only part of a date).
 /// </summary>
 public record ImportedEntry(DateOnly Date, string Markdown, List<string> Tags, string? Summary,
     DatePrecision Precision = DatePrecision.Day, string? Title = null, string? Note = null, bool Starred = false, int? Mood = null,
-    List<JournalRef>? Journals = null)
+    List<JournalRef>? Journals = null, DateOnly? End = null)
 {
-    public Period Period => new(Date, Precision);
+    public Period Period => Precision == DatePrecision.Range && End is { } end ? new(Date, Precision, end) : new(Date, Precision == DatePrecision.Range ? DatePrecision.Day : Precision);
 }
 
 /// <summary>What a heading says about when: the period, a title for month and year entries, and a note for the review screen.</summary>
@@ -29,9 +29,10 @@ public record ImportParseResult(List<ImportedEntry> Entries, List<string> Warnin
 /// this app's JSON export. Days are found from date headings ("# Wednesday,
 /// December 2, 2026", "## 2026-12-02", a date line underlined with ===),
 /// front matter (date:), or a date in the file name; a file with no dates at
-/// all goes to <c>defaultDate</c>. Days that appear twice are joined.
-/// Headings with only a month or year ("June 2019", "2019 — Moving house"),
-/// a season, or a range of dates become month or year entries, marked for review.
+/// all goes to <c>defaultDate</c>. A date that appears twice gives two entries
+/// (a day can have several). Headings with a range of dates ("June 1–5, 2019 —
+/// Trip") become range entries; with only a month or year ("June 2019", "2019 —
+/// Moving house") or a season, month or year entries, marked for review.
 /// </summary>
 public static partial class JournalImport
 {
@@ -100,7 +101,9 @@ public static partial class JournalImport
             var files = zip.Entries.Where(e => e.Length > 0 && !e.FullName.EndsWith('/')
                 && !e.FullName.Split('/').Any(p => p.StartsWith('.') || p == "__MACOSX")).ToList();
             if (files.Count > MaxZipFiles) throw new ImportFormatException($"That zip has more than {MaxZipFiles:N0} files.");
-            foreach (var f in files.OrderBy(f => f.FullName, StringComparer.Ordinal))
+            // By name without the extension, numbers compared as numbers: "2019-06-01.md", then "2019-06-01 (2).md", … "(10)".
+            static string Order(string name) => Regex.Replace(name[..^Path.GetExtension(name).Length], @"\d+", m => m.Value.PadLeft(10, '0'));
+            foreach (var f in files.OrderBy(f => Order(f.FullName), StringComparer.Ordinal))
             {
                 total += f.Length;
                 if (f.Length > MaxFileBytes) { warnings.Add($"{f.FullName}: skipped (larger than 20 MB)."); continue; }
@@ -135,7 +138,7 @@ public static partial class JournalImport
             var title = p.IsDay ? "" : EntryService.NormalizeTitle(e.Title);
             yield return new ImportedEntry(p.Start, e.Content ?? "", e.Tags?.Where(t => !string.IsNullOrWhiteSpace(t)).ToList() ?? [], e.Summary,
                 p.Precision, title.Length > 0 ? title : null, Starred: e.Starred == true, Mood: p.IsDay ? ValidMood(e.Mood) : null,
-                Journals: CleanJournals(e.Journals));
+                Journals: CleanJournals(e.Journals), End: p.RangeEnd);
         }
     }
 
@@ -188,7 +191,7 @@ public static partial class JournalImport
             var m = SectionMeta(preamble);
             var title = when.Period.IsDay ? null : frontTitle ?? when.Title;
             result.Add(new ImportedEntry(when.Period.Start, m.Content, frontTags.Concat(m.Tags).ToList(), frontSummary ?? m.Summary, when.Period.Precision, title, when.Note,
-                frontStarred || m.Starred, when.Period.IsDay ? frontMood ?? m.Mood : null, JournalNames(frontJournals.Concat(m.Journals))));
+                frontStarred || m.Starred, when.Period.IsDay ? frontMood ?? m.Mood : null, JournalNames(frontJournals.Concat(m.Journals)), when.Period.RangeEnd));
             return result;
         }
 
@@ -267,7 +270,7 @@ public static partial class JournalImport
         var m = SectionMeta(lines, plain);
         if (!when.Period.IsDay && m.Content.Length == 0 && m.Tags.Count == 0 && m.Journals.Count == 0 && m.Summary is null && when.Title is null && !m.Starred) return null;
         return new ImportedEntry(when.Period.Start, m.Content, m.Tags, m.Summary, when.Period.Precision, when.Period.IsDay ? null : when.Title, when.Note,
-            m.Starred, when.Period.IsDay ? m.Mood : null, JournalNames(m.Journals));
+            m.Starred, when.Period.IsDay ? m.Mood : null, JournalNames(m.Journals), when.Period.RangeEnd);
     }
 
     private record struct Meta(List<string> Tags, string? Summary, bool Starred, int? Mood, string Content, List<string> Journals);
@@ -350,8 +353,8 @@ public static partial class JournalImport
             {
                 case "date" or "created" or "day":
                     var v = YamlScalar(value);
-                    date ??= (ParseDateHeading(v.Split('T', ' ')[0]) is { } fd ? new HeadingDate(Period.Day(fd), null, null) : null)
-                        ?? (Period.TryParse(v, out var fp) ? new HeadingDate(fp, null, null) : null)
+                    date ??= (Period.TryParse(v, out var fp) ? new HeadingDate(fp, null, null) : null)
+                        ?? (ParseDateHeading(v.Split('T', ' ')[0]) is { } fd ? new HeadingDate(Period.Day(fd), null, null) : null)
                         ?? ParseHeading(v, markdown: false);
                     break;
                 case "title":
@@ -444,25 +447,13 @@ public static partial class JournalImport
     }
 
     /// <summary>
-    /// Joins entries for the same day (in file order) and sorts by date; month
-    /// and year entries stay as they are (there can be several), each before
-    /// the days of its period.
+    /// Sorts entries by date (each period's day entries first, then ranges, months and years starting
+    /// on it), keeping file order otherwise. Entries for the same date stay separate: a day can have several.
     /// </summary>
     public static List<ImportedEntry> Merge(List<ImportedEntry> entries)
     {
         if (entries.Count > MaxEntries) throw new ImportFormatException($"That import has more than {MaxEntries:N0} entries.");
-        var days = entries.Where(e => e.Precision == DatePrecision.Day).GroupBy(e => e.Date).Select(g =>
-        {
-            var parts = g.Select(e => e.Markdown.Trim()).Where(m => m.Length > 0).ToList();
-            var tags = g.SelectMany(e => e.Tags).Select(t => t.Trim()).Where(t => t.Length > 0)
-                .DistinctBy(t => t.ToLowerInvariant()).ToList();
-            var summary = g.Select(e => e.Summary).FirstOrDefault(s => !string.IsNullOrWhiteSpace(s));
-            return new ImportedEntry(g.Key, parts.Count == 0 ? "" : string.Join("\n\n", parts) + "\n", tags, summary,
-                Starred: g.Any(e => e.Starred), Mood: g.Select(e => e.Mood).FirstOrDefault(m => m is not null),
-                Journals: CleanJournals(g.SelectMany(e => e.Journals ?? [])));
-        });
-        return days.Concat(entries.Where(e => e.Precision != DatePrecision.Day))
-            .OrderBy(e => e.Date).ThenByDescending(e => e.Precision).ToList();   // stable: file order within a period
+        return entries.OrderBy(e => e.Date).ThenBy(e => Period.Rank(e.Precision)).ToList();   // stable: file order otherwise
     }
 
     // ── Headings with part of a date, or a range ─────────────────────────────
@@ -474,14 +465,27 @@ public static partial class JournalImport
     /// When a heading says: a whole date (a day), only a month or a year (with
     /// an optional title after a dash or colon: "June 2019 — Moving house"),
     /// a season ("Summer 2019", dated to the year), or a range of dates
-    /// ("June 1–5, 2019", "2018–2019", dated to the month or year that holds
-    /// it). Anything that isn't one of those isn't a date heading: null.
+    /// ("June 1–5, 2019", "2018–2019", with an optional title after a dash or
+    /// colon). Anything that isn't one of those isn't a date heading: null.
     /// </summary>
     public static HeadingDate? ParseHeading(string raw, bool markdown = true)
     {
         var plain = markdown ? StripInlineMarks(raw) : raw.Trim();
         if (ParseDateHeading(plain) is { } d) return new HeadingDate(Period.Day(d), null, null);
-        return ParseRange(plain) ?? ParsePeriodHeading(raw, markdown);   // a range first: "2018–2019" isn't the year 2018 titled "2019"
+        // A range first ("2018–2019" isn't the year 2018 titled "2019"), then a range with a title after it.
+        if (ParseRange(plain) is { } r) return r;
+        var src = raw.Trim();
+        if (markdown && src.Length > 4 && ((src.StartsWith("**") && src.EndsWith("**")) || (src.StartsWith("__") && src.EndsWith("__")))) src = src[2..^2].Trim();
+        if (src.Length <= 260)
+            for (var i = src.Length - 2; i > 0; i--)
+                foreach (var sep in new[] { " — ", " – ", " - ", ": " })
+                    if (string.CompareOrdinal(src, i, sep, 0, sep.Length) == 0 && ParseRange(markdown ? StripInlineMarks(src[..i]) : src[..i]) is { } titled)
+                    {
+                        var rest = src[(i + sep.Length)..];
+                        var t = EntryService.NormalizeTitle(markdown ? Unescape(rest).Replace("**", "").Replace("__", "") : rest);
+                        return titled with { Title = t.Length > 0 ? t : null };
+                    }
+        return ParsePeriodHeading(raw, markdown);
     }
 
     private static HeadingDate? ParsePeriodHeading(string raw, bool markdown)
@@ -529,7 +533,7 @@ public static partial class JournalImport
     [GeneratedRegex(@"^(\d{4})-(\d{1,2})(?:-(\d{1,2}))?$")] private static partial Regex IsoPart();
     [GeneratedRegex(@"^(\d{1,2})/(\d{1,2})(?:/(\d{4}))?$")] private static partial Regex UsPart();
 
-    /// <summary>"June 1–5, 2019", "June 1 to July 3, 2019", "2019-06-01 – 2019-06-05", "June–July 2019", "2018–2019".</summary>
+    /// <summary>A range entry from "June 1–5, 2019", "June 1 to July 3, 2019", "2019-06-01 – 2019-06-05", "June–July 2019" or "2018–2019".</summary>
     private static HeadingDate? ParseRange(string text)
     {
         var s = text.Trim();
@@ -560,11 +564,7 @@ public static partial class JournalImport
             }
             catch (ArgumentOutOfRangeException) { continue; }
             if (end <= start || start < EntryService.MinDate || end > EntryService.MaxDate) continue;
-            var p = start.Year == end.Year && start.Month == end.Month && ld is not null ? Period.Month(start.Year, start.Month) : Period.Year(start.Year);
-            var note = start.Year == end.Year
-                ? $"The heading gives a range ({s}), so it's dated to {p.Label}. Choose a day if you'd rather."
-                : $"The heading gives a range ({s}) that spans more than one year, so it's dated to {p.Label}. Choose another date if you'd rather.";
-            return new HeadingDate(p, EntryService.NormalizeTitle(s), note);
+            return new HeadingDate(Period.Range(start, end), null, null);
         }
         return null;
     }

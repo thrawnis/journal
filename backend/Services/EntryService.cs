@@ -9,7 +9,10 @@ namespace Journal.Services;
 
 public enum SaveStatus { Saved, Unchanged, Conflict }
 
-/// <summary>Which entry a request means: a day, by its date (created when first written), or any entry by its id.</summary>
+/// <summary>
+/// Which entry a request means: any entry by its id, or a day by its date. A day can have several entries,
+/// all equal; a date names its first (made when first written in), so a blank day can be written in by date.
+/// </summary>
 public readonly record struct EntryRef(DateOnly? Date, Guid? Id)
 {
     public static EntryRef Day(DateOnly d) => new(d, null);
@@ -28,7 +31,7 @@ public readonly record struct EntryRef(DateOnly? Date, Guid? Id)
     {
         if (Id is { } id) return q.Where(e => e.UserId == userId && e.Id == id);
         var d = Date!.Value;
-        return q.Where(e => e.UserId == userId && e.Precision == DatePrecision.Day && e.EntryDate == d);
+        return q.Where(e => e.UserId == userId && e.Precision == DatePrecision.Day && e.EntryDate == d).OrderBy(e => e.CreatedAt).ThenBy(e => e.Id);
     }
 }
 public record SaveResult(SaveStatus Status, JournalEntry? Entry);
@@ -98,16 +101,26 @@ public class EntryService(AppDbContext db, EncryptionService encryption, TagServ
         e.ContentEncrypted.Length > 0 && ai?.ProcessedHash != e.ContentHash,
         ai?.ProcessedAt, ai?.Error,
         e.Precision.ToString().ToLowerInvariant(), Period.Of(e).Key, e.Precision == DatePrecision.Day ? null : DecryptTitle(key, e),
-        e.Starred, DecryptMood(key, e));
+        e.Starred);
 
     public const int MinMood = 1, MaxMood = 5;
 
-    /// <summary>The day's rating (1–5), or null.</summary>
-    public static int? DecryptMood(UserKey key, JournalEntry e) =>
-        key.DecryptOrNull(e.MoodEncrypted, Purpose.EntryMood) is { } s && int.TryParse(s, out var m) && m is >= MinMood and <= MaxMood ? m : null;
+    /// <summary>A day's rating (1–5) from its stored form, or null.</summary>
+    public static int? DecryptMood(UserKey key, string? encrypted) =>
+        key.DecryptOrNull(encrypted, Purpose.EntryMood) is { } s && int.TryParse(s, out var m) && m is >= MinMood and <= MaxMood ? m : null;
 
-    public static string? EncryptMood(UserKey key, int? mood) =>
-        mood is { } m ? key.Encrypt(m.ToString(System.Globalization.CultureInfo.InvariantCulture), Purpose.EntryMood) : null;
+    public static string EncryptMood(UserKey key, int mood) =>
+        key.Encrypt(mood.ToString(System.Globalization.CultureInfo.InvariantCulture), Purpose.EntryMood);
+
+    /// <summary>The ratings of these days (or of every day, when null), by date.</summary>
+    public async Task<Dictionary<DateOnly, int>> MoodsAsync(string userId, IEnumerable<DateOnly>? days = null)
+    {
+        var key = await KeyAsync(userId);
+        var q = db.DayRatings.AsNoTracking().Where(r => r.UserId == userId);
+        if (days is not null) { var list = days.Distinct().ToList(); q = q.Where(r => list.Contains(r.Date)); }
+        var rows = await q.ToListAsync();
+        return rows.Select(r => (r.Date, mood: DecryptMood(key, r.MoodEncrypted))).Where(x => x.mood is not null).ToDictionary(x => x.Date, x => x.mood!.Value);
+    }
 
     /// <summary>
     /// Stars or unstars an entry. A day that doesn't exist yet is created (like tagging it).
@@ -122,14 +135,20 @@ public class EntryService(AppDbContext db, EncryptionService encryption, TagServ
         return entry;
     }
 
-    /// <summary>Rates a day 1–5, or clears its rating (null). Days only; a day not yet written is created.</summary>
-    public async Task<JournalEntry?> SetMoodAsync(string userId, DateOnly date, int? mood)
+    /// <summary>
+    /// Rates a day 1–5, or clears its rating (null). The rating belongs to the day, not to any of its
+    /// entries, so a day can be rated before (or without) writing anything. <paramref name="onlyIfUnrated"/>
+    /// fills in a missing rating without replacing one (imports).
+    /// </summary>
+    public async Task SetMoodAsync(string userId, DateOnly date, int? mood, bool onlyIfUnrated = false)
     {
         if (mood is { } m && (m < MinMood || m > MaxMood)) throw new ArgumentException("Ratings go from 1 to 5.");
-        var entry = await FindOrCreateDayAsync(userId, EntryRef.Day(date));
-        entry!.MoodEncrypted = EncryptMood(await KeyAsync(userId), mood);
+        var row = await db.DayRatings.FirstOrDefaultAsync(r => r.UserId == userId && r.Date == date);
+        if (row is not null && onlyIfUnrated) return;
+        if (mood is null) { if (row is not null) db.DayRatings.Remove(row); }
+        else if (row is null) db.DayRatings.Add(new DayRating { UserId = userId, Date = date, MoodEncrypted = EncryptMood(await KeyAsync(userId), mood.Value) });
+        else row.MoodEncrypted = EncryptMood(await KeyAsync(userId), mood.Value);
         await db.SaveChangesAsync();
-        return entry;
     }
 
     private async Task<JournalEntry?> FindOrCreateDayAsync(string userId, EntryRef r)
@@ -169,7 +188,7 @@ public class EntryService(AppDbContext db, EncryptionService encryption, TagServ
 
     /// <summary>
     /// Saves an entry's text. <paramref name="baseVersion"/> is the version the edit started from (0 for a new day).
-    /// A day is created when first written; month and year entries are created with <see cref="CreateAsync"/>.
+    /// A day's first entry is created when first written (by date); any other entry is created with <see cref="CreateAsync"/>.
     /// </summary>
     public async Task<SaveResult> SaveAsync(string userId, EntryRef r, string? content, int baseVersion, string reason = "edit")
     {
@@ -190,14 +209,7 @@ public class EntryService(AppDbContext db, EncryptionService encryption, TagServ
                 ContentHash = hash, WordCount = MarkdownText.WordCount(text),
             };
             db.Entries.Add(entry);
-            try { await db.SaveChangesAsync(); }
-            catch (DbUpdateException)
-            {
-                // Another device created this day at the same moment.
-                db.Entry(entry).State = EntityState.Detached;
-                var current = await r.In(db.Entries.AsNoTracking(), userId).FirstOrDefaultAsync();
-                return new SaveResult(SaveStatus.Conflict, current);
-            }
+            await db.SaveChangesAsync();
             return new SaveResult(SaveStatus.Saved, entry);
         }
 
@@ -245,16 +257,15 @@ public class EntryService(AppDbContext db, EncryptionService encryption, TagServ
     }
 
     /// <summary>
-    /// Creates a month or year entry (any number per period). Its title is
-    /// optional; the text can be written later.
+    /// Creates an entry: another one for a day, or one for a range, month or year (any number of each).
+    /// A title is optional (days have none); the text can be written later.
     /// </summary>
     public async Task<JournalEntry> CreateAsync(string userId, Period period, string? title, string? content, string reason = "edit")
     {
-        if (period.IsDay) throw new ArgumentException("Days are created by writing in them.");
         var key = await KeyAsync(userId);
         var text = Normalize(content);
         if (text.Length > MaxContentChars) throw new ArgumentException("This entry is too long (over 1,000,000 characters).");
-        var t = NormalizeTitle(title);
+        var t = period.IsDay ? "" : NormalizeTitle(title);
         var entry = new JournalEntry
         {
             UserId = userId,
@@ -268,21 +279,19 @@ public class EntryService(AppDbContext db, EncryptionService encryption, TagServ
         return entry;
     }
 
-    /// <summary>Moves a month or year entry to another month or year, and/or retitles it. Null if there's no such entry; days can't be changed this way.</summary>
+    /// <summary>Moves an entry to another day, range, month or year, and/or retitles it (days have no title). Null if there's no such entry.</summary>
     public async Task<JournalEntry?> SetPeriodAsync(string userId, Guid id, Period period, string? title)
     {
-        if (period.IsDay) throw new ArgumentException("Choose a month or a year.");
         var key = await KeyAsync(userId);
         var entry = await db.Entries.FirstOrDefaultAsync(e => e.UserId == userId && e.Id == id);
         if (entry is null) return null;
-        if (entry.Precision == DatePrecision.Day) throw new ArgumentException("Only month and year entries can be moved.");
-        var t = NormalizeTitle(title);
+        var t = period.IsDay ? "" : NormalizeTitle(title);
         var changed = Period.Of(entry) != period || DecryptTitle(key, entry) != t;
         if (!changed) return entry;
         period.ApplyTo(entry);
         entry.TitleEncrypted = t.Length == 0 ? "" : key.Encrypt(t, Purpose.EntryTitle);
         entry.UpdatedAt = DateTime.UtcNow;
-        // The AI is told the entry's month or year and title, so its summary is redone too.
+        // The AI is told the entry's date and title, so its summary is redone too.
         await MarkAiOutOfDateAsync(entry);
         await db.SaveChangesAsync();
         return entry;

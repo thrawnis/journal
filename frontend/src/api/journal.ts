@@ -26,7 +26,7 @@ export const entriesApi = {
         noSummary: filter?.noSummary || undefined,
       },
     }).then(r => r.data),
-  // `key` is a day's date (yyyy-MM-dd) or any entry's id (see utils/period.ts entryKey).
+  // `key` is any entry's id, or a day's date (yyyy-MM-dd), which names that day's first entry.
   get: (key: string) => api.get<Entry>(`/entries/${key}`).then(r => r.data),
   save: (key: string, content: string, baseVersion: number) =>
     api.put<SaveResponse>(`/entries/${key}`, { content, baseVersion }).then(r => r.data),
@@ -34,25 +34,27 @@ export const entriesApi = {
   setTags: (key: string, names: string[]) => api.put<Entry>(`/entries/${key}/tags`, { names }).then(r => r.data),
   /** Stars or unstars an entry (not an edit: its version doesn't change). */
   star: (key: string, starred: boolean) => api.put<Entry>(`/entries/${key}/star`, { starred }).then(r => r.data),
-  /** Rates a day 1–5, or clears its rating. */
-  mood: (date: string, mood: number | null) => api.put<Entry>(`/entries/${date}/mood`, { mood }).then(r => r.data),
+  /** Rates a day 1–5, or clears its rating (a rating belongs to the day, not to one of its entries). */
+  mood: (date: string, mood: number | null) => api.put<{ date: string; mood: number | null }>(`/entries/${date}/mood`, { mood }).then(r => r.data),
   /** Every rated day, for the calendars. */
   moods: () => api.get<{ date: string; mood: number }[]>('/entries/moods').then(r => r.data),
   revisions: (key: string) => api.get<Revision[]>(`/entries/${key}/revisions`).then(r => r.data),
   revision: (key: string, id: number) => api.get<{ id: number; savedAt: string; content: string }>(`/entries/${key}/revisions/${id}`).then(r => r.data),
   restore: (key: string, id: number) => api.post<Entry>(`/entries/${key}/revisions/${id}/restore`).then(r => r.data),
-  /** A new month or year entry: `period` is "2019-06" or "2019". */
+  /** A new entry: `period` is a day ("2019-06-10", another entry for that day), a range ("2019-06-01/2019-06-05"), "2019-06" or "2019". */
   create: (period: string, title: string, content?: string) => api.post<Entry>('/entries', { period, title, content }).then(r => r.data),
-  /** The newest month or year entry with this title (what `[[Title]]` links to). */
+  /** Every entry of one day, oldest first. */
+  day: (date: string) => api.get<Entry[]>(`/entries/day/${date}`).then(r => r.data),
+  /** The newest range, month or year entry with this title (what `[[Title]]` links to). */
   byTitle: (title: string) => api.get<Entry>('/entries/by-title', { params: { title } }).then(r => r.data),
   /** The entries that link to this one with `[[…]]`, newest first. */
   backlinks: (key: string) => api.get<Backlink[]>(`/entries/${key}/backlinks`).then(r => r.data),
-  /** Every month and year entry, newest first. */
+  /** Every range, month and year entry, newest first. */
   periods: () => api.get<Entry[]>('/entries/periods').then(r => r.data),
-  /** Moves a month or year entry to another month or year, and sets its title. */
+  /** Moves an entry to another day, range, month or year, and sets its title (days have none). */
   setPeriod: (id: string, period: string, title: string) => api.put<Entry>(`/entries/${id}/period`, { period, title }).then(r => r.data),
-  /** How many month and year entries each month and year has ("2019-06" / "2019"), for the calendar. */
-  periodDates: () => api.get<{ period: string; precision: 'month' | 'year'; count: number }[]>('/entries/period-dates').then(r => r.data),
+  /** How many range, month and year entries each range, month and year has ("2019-06-01/2019-06-05", "2019-06", "2019"), for the calendar. */
+  periodDates: () => api.get<{ period: string; precision: 'range' | 'month' | 'year'; count: number }[]>('/entries/period-dates').then(r => r.data),
   dates: () => api.get<{ date: string; words: number }[]>('/entries/dates').then(r => r.data),
   onThisDay: (date: string) => api.get<Entry[]>('/entries/on-this-day', { params: { date } }).then(r => r.data),
   stats: (today: string) => api.get<{ entries: number; words: number; streak: number; first: string | null }>('/entries/stats', { params: { today } }).then(r => r.data),

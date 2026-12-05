@@ -2,12 +2,15 @@ using System.ComponentModel.DataAnnotations;
 
 namespace Journal.Models;
 
-/// <summary>How exactly an entry is dated: a day (one entry per day), or only a month or a year (any number, each with an optional title).</summary>
-public enum DatePrecision { Day = 0, Month = 1, Year = 2 }
+/// <summary>
+/// How an entry is dated: a day, a month, a year, or a range of days (from <see cref="JournalEntry.EntryDate"/>
+/// to <see cref="JournalEntry.PeriodEnd"/>). Any number of entries can share a date; all but days can have a title.
+/// </summary>
+public enum DatePrecision { Day = 0, Month = 1, Year = 2, Range = 3 }
 
 /// <summary>
-/// One entry of the journal: a day (one per user per date), or an entry dated
-/// only to a month or a year. Holds only what the person wrote.
+/// One entry of the journal: dated to a day (a day can have several, all equal),
+/// a range of days, or only a month or a year. Holds only what the person wrote.
 /// The text is Markdown, encrypted with the user's key. The date, word count
 /// and timestamps are plain so the feed can be ordered and paged without
 /// decrypting everything. Anything the AI makes for the day is kept separately
@@ -21,15 +24,15 @@ public class JournalEntry
     public string UserId { get; set; } = null!;
     public ApplicationUser User { get; set; } = null!;
 
-    /// <summary>The day; for a month or year entry, the first day of that month or year.</summary>
+    /// <summary>The day; for a month, year or range entry, its first day.</summary>
     public DateOnly EntryDate { get; set; }
 
     public DatePrecision Precision { get; set; } = DatePrecision.Day;
 
-    /// <summary>The last day the entry covers (the day itself, or the end of its month or year), for date-range filters.</summary>
+    /// <summary>The last day the entry covers (the day itself, the end of its month or year, or a range's last day), for date-range filters.</summary>
     public DateOnly PeriodEnd { get; set; }
 
-    /// <summary>Optional title of a month or year entry, AES-256-GCM with the user's key ("" when none).</summary>
+    /// <summary>Optional title of a month, year or range entry, AES-256-GCM with the user's key ("" when none).</summary>
     public string TitleEncrypted { get; set; } = string.Empty;
 
     /// <summary>Markdown, AES-256-GCM with the user's key.</summary>
@@ -48,9 +51,6 @@ public class JournalEntry
 
     /// <summary>Starred by the user (a favourite). A plain flag, so the feed and search can filter by it in the database.</summary>
     public bool Starred { get; set; }
-
-    /// <summary>The day's rating, 1–5, encrypted with the user's key (<see cref="Auth.Purpose.EntryMood"/>); null if not rated. Days only.</summary>
-    public string? MoodEncrypted { get; set; }
 
     /// <summary>Incremented on every save; a save must name the version it edited (optimistic concurrency between devices).</summary>
     public int Version { get; set; } = 1;

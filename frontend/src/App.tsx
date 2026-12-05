@@ -10,6 +10,7 @@ import Feed from './pages/Feed';
 import Day from './pages/Day';
 import { installUnloadGuard } from './utils/unsaved';
 import { tagStore } from './utils/tagStore';
+import { moodStore } from './utils/moodStore';
 import { applyAppearance } from './utils/appearance';
 
 const Search = lazy(() => import('./pages/Search'));
@@ -48,7 +49,7 @@ function SignedOutOnly({ children }: { children: ReactNode }) {
 function Root() {
   const { settings, status } = useAuth();
   useEffect(() => { applyAppearance(settings?.theme, settings?.fontSize, settings?.pageWidth); }, [settings?.theme, settings?.fontSize, settings?.pageWidth]);
-  useEffect(() => { if (status === 'signedOut') tagStore.clear(); }, [status]);
+  useEffect(() => { if (status === 'signedOut') { tagStore.clear(); moodStore.clear(); } }, [status]);
   return (
     <>
       <Suspense fallback={<Splash />}><Outlet /></Suspense>

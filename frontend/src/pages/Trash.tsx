@@ -5,13 +5,12 @@ import { errorMessage } from '../api/client';
 import type { TrashedEntry } from '../api/types';
 import { usePageTitle } from '../hooks/usePageTitle';
 import { alertDialog, confirmDialog } from '../utils/dialogs';
-import { longDate } from '../utils/dates';
-import { entryKey, periodLabel } from '../utils/period';
+import { entryKey, labelOf } from '../utils/period';
 import Icon from '../components/Icon';
 import styles from './Trash.module.css';
 
 const nameOf = (t: TrashedEntry) => {
-  const when = t.precision === 'day' ? longDate(t.date) : periodLabel(t.precision, t.date);
+  const when = labelOf(t);
   return t.title ? `${when} — ${t.title}` : when;
 };
 

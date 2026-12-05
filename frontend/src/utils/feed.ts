@@ -3,22 +3,35 @@ import { daysBetween } from './dates';
 import { compareNewestFirst, entryKey } from './period';
 
 export type FeedItem =
-  | { kind: 'entry'; key: string; date: string; entry: Entry | null }
+  | { kind: 'entry'; key: string; date: string; entry: Entry | null; firstOfDay: boolean }
   | { kind: 'gap'; key: string; days: number };
 
 /**
  * The feed's rows: entries newest first, today's card always present in its
  * place (even before anything is written), and a quiet note between days that
- * are far apart. Month and year entries sit at the start of their period
- * (below its days). `extraDay` (the day a feed was opened at) gets a card too,
+ * are far apart. Range, month and year entries sit at their first day (below
+ * that day's entries). `extraDay` (the day a feed was opened at) gets a card too,
  * so it can be written in.
+ *
+ * A day can have several entries. Its first (oldest) entry is keyed by the date, like
+ * the card shown before anything is written, so that card stays put when its first
+ * save makes the entry; the others are keyed by their ids. `firstOfDay` marks that
+ * card, which carries the day's rating.
  */
 export function buildFeed(entries: Entry[], today: string, includeToday: boolean, extraDay?: string): FeedItem[] {
   const list = [...new Map(entries.map(e => [entryKey(e), e])).values()];
-  const rows: { key: string; date: string; entry: Entry | null; day: boolean }[] =
-    list.map(e => ({ key: entryKey(e), date: e.date, entry: e, day: e.precision === 'day' }));
+  const first = new Map<string, Entry>();
+  for (const e of list) {
+    if (e.precision !== 'day') continue;
+    const f = first.get(e.date);
+    if (!f || e.createdAt < f.createdAt || (e.createdAt === f.createdAt && e.id < f.id)) first.set(e.date, e);
+  }
+  const rows: { key: string; date: string; entry: Entry | null; day: boolean; firstOfDay: boolean }[] = list.map(e => {
+    const isFirst = first.get(e.date) === e;
+    return { key: isFirst ? e.date : entryKey(e), date: e.date, entry: e, day: e.precision === 'day', firstOfDay: isFirst };
+  });
   for (const d of new Set([includeToday ? today : null, extraDay].filter((x): x is string => !!x)))
-    if (!list.some(e => e.precision === 'day' && e.date === d)) rows.push({ key: d, date: d, entry: null, day: true });
+    if (!first.has(d)) rows.push({ key: d, date: d, entry: null, day: true, firstOfDay: true });
   rows.sort((a, b) => {
     if (a.entry && b.entry) return compareNewestFirst(a.entry, b.entry);
     if (a.date !== b.date) return a.date < b.date ? 1 : -1;
@@ -31,7 +44,7 @@ export function buildFeed(entries: Entry[], today: string, includeToday: boolean
       const gap = daysBetween(r.date, prev.date) - 1;
       if (gap >= 2) out.push({ kind: 'gap', key: `gap-${r.key}`, days: gap });
     }
-    out.push({ kind: 'entry', key: r.key, date: r.date, entry: r.entry });
+    out.push({ kind: 'entry', key: r.key, date: r.date, entry: r.entry, firstOfDay: r.firstOfDay });
   });
   return out;
 }

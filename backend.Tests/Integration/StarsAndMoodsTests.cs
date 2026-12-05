@@ -21,6 +21,10 @@ public class StarsAndMoodsTests(TestApp app)
     private static async Task<JsonElement> Rate(TestApp.User u, string date, int? mood) =>
         await Json(await u.Client.PutAsJsonAsync($"/api/entries/{date}/mood", new { mood }));
 
+    private static async Task<Dictionary<string, int>> Moods(TestApp.User u) =>
+        (await Json(await u.Client.GetAsync("/api/entries/moods"))).EnumerateArray()
+            .ToDictionary(m => m.GetProperty("date").GetString()!, m => m.GetProperty("mood").GetInt32());
+
     private static async Task<List<string>> FeedDates(TestApp.User u, string query) =>
         (await Json(await u.Client.GetAsync("/api/entries?" + query))).GetProperty("entries").EnumerateArray()
             .Select(e => e.GetProperty("period").GetString()!).ToList();
@@ -57,13 +61,16 @@ public class StarsAndMoodsTests(TestApp app)
         Assert.Equal(HttpStatusCode.BadRequest, (await u.Client.PutAsJsonAsync("/api/entries/2025-06-01/mood", new { mood = 6 })).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await u.Client.PutAsJsonAsync("/api/entries/2025-06-01/mood", new { mood = 0 })).StatusCode);
 
-        var stored = await app.WithDb(db => db.Entries.Where(e => e.UserId == u.UserId).Select(e => e.MoodEncrypted).ToListAsync());
-        Assert.All(stored, s => Assert.False(s is "4" or "2" || s?.Length < 10));
+        // Ratings belong to the day (not to an entry), encrypted.
+        var stored = await app.WithDb(db => db.DayRatings.Where(r => r.UserId == u.UserId).Select(r => r.MoodEncrypted).ToListAsync());
+        Assert.Equal(2, stored.Count);
+        Assert.All(stored, s => Assert.False(s is "4" or "2" || s.Length < 10));
 
         var moods = await Json(await u.Client.GetAsync("/api/entries/moods"));
         Assert.Equal([("2025-06-01", 4), ("2025-06-02", 2)], moods.EnumerateArray().Select(m => (m.GetProperty("date").GetString(), m.GetProperty("mood").GetInt32())));
-        // A rated day shows in the feed even with nothing written, but isn't "written" on the calendar.
-        Assert.Contains("2025-06-02", await FeedDates(u, ""));
+        // Rating a day doesn't make an entry: it isn't in the feed, or "written" on the calendar.
+        Assert.DoesNotContain("2025-06-02", await FeedDates(u, ""));
+        Assert.Equal(0, await app.WithDb(db => db.Entries.CountAsync(e => e.UserId == u.UserId && e.EntryDate == new DateOnly(2025, 6, 2))));
         Assert.Equal(["2025-06-01"], (await Json(await u.Client.GetAsync("/api/entries/dates"))).EnumerateArray().Select(d => d.GetProperty("date").GetString()));
 
         Assert.Equal(JsonValueKind.Null, (await Rate(u, "2025-06-01", null)).GetProperty("mood").ValueKind);
@@ -135,9 +142,12 @@ public class StarsAndMoodsTests(TestApp app)
             Assert.Equal(HttpStatusCode.OK, (await b.Client.PostAsync("/api/import", form)).StatusCode);
             var day = await Json(await b.Client.GetAsync("/api/entries/2025-04-01"));
             Assert.True(day.GetProperty("starred").GetBoolean(), format);
-            Assert.Equal(3, day.GetProperty("mood").GetInt32());
             Assert.Equal("Written and rated.\n", day.GetProperty("content").GetString());
-            Assert.Equal(5, (await Json(await b.Client.GetAsync("/api/entries/2025-04-02"))).GetProperty("mood").GetInt32());
+            var moods = await Moods(b);
+            Assert.Equal(3, moods["2025-04-01"]);
+            Assert.Equal(5, moods["2025-04-02"]);
+            // The rated-only day comes back as a rating, not as an empty entry.
+            Assert.Equal(HttpStatusCode.NotFound, (await b.Client.GetAsync("/api/entries/2025-04-02")).StatusCode);
         }
     }
 
@@ -152,7 +162,7 @@ public class StarsAndMoodsTests(TestApp app)
         await u.Client.PostAsync("/api/import", form);
         var day = await Json(await u.Client.GetAsync("/api/entries/2025-05-01"));
         Assert.True(day.GetProperty("starred").GetBoolean());
-        Assert.Equal(2, day.GetProperty("mood").GetInt32());
+        Assert.Equal(2, (await Moods(u))["2025-05-01"]);
     }
 
     [Fact]

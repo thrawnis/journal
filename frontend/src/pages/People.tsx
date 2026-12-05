@@ -12,7 +12,7 @@ import styles from './People.module.css';
 
 const when = (key: string) => {
   const a = parseAnchor(key);
-  return !a ? key : a.precision === 'day' ? shortDate(a.start) : periodLabel(a.precision, a.start);
+  return !a ? key : a.precision === 'day' ? shortDate(a.start) : periodLabel(a.precision, a.start, a.end);
 };
 const plural = (n: number, one: string, many: string) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
 

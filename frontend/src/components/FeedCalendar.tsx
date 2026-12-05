@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import type { Precision } from '../api/types';
 import { longDate, monthGrid, monthName, weekdayInitials } from '../utils/dates';
+import { rangeLabel } from '../utils/period';
 import {
   type CalendarMarks, type CalendarView, type SeenCard, daysPerMonth, monthKey, sameView, stepView, viewFor,
 } from '../utils/feedCalendar';
@@ -15,8 +16,8 @@ const daysText = (n: number) => (n ? `${n} ${n === 1 ? 'day' : 'days'} written` 
 /**
  * The calendar beside the feed on large screens. It follows the scroll: it shows
  * the month (or, for a year entry, the year) at the top of the screen and marks
- * the days on screen. Days with writing get a dot; months and years that have
- * their own entries say so. The arrows and the title look elsewhere until the
+ * the days on screen. Days with writing get a dot; ranges of days are shaded
+ * across their days; months and years that have their own entries say so. The arrows and the title look elsewhere until the
  * feed scrolls on.
  */
 export default function FeedCalendar({ today, weekStartsOn, seen, marks, onPick }: {
@@ -25,8 +26,8 @@ export default function FeedCalendar({ today, weekStartsOn, seen, marks, onPick 
   /** The cards on screen, top to bottom. */
   seen: SeenCard[];
   marks: CalendarMarks;
-  /** Show a day, or a month's or year's entries (`date` is the period's first day). */
-  onPick: (precision: Precision, date: string) => void;
+  /** Show a day, or a range's, month's or year's entries (`date` is the period's first day, `end` a range's last). */
+  onPick: (precision: Precision, date: string, end?: string) => void;
 }) {
   const focus = seen[0];
   const followKey = focus ? `${focus.precision}:${focus.date}` : today;
@@ -41,7 +42,11 @@ export default function FeedCalendar({ today, weekStartsOn, seen, marks, onPick 
   const seenDays = useMemo(() => new Set(seen.filter(s => s.precision === 'day').map(s => s.date)), [seen]);
   const seenPeriods = useMemo(() => new Set(seen.filter(s => s.precision !== 'day').map(s => s.date.slice(0, s.precision === 'month' ? 7 : 4))), [seen]);
   const seenMonths = useMemo(() => new Set(seen.filter(s => s.precision !== 'year').map(s => s.date.slice(0, 7))), [seen]);
+  const seenRanges = useMemo(() => new Set(seen.filter(s => s.precision === 'range').map(s => s.date)), [seen]);
   const perMonth = useMemo(() => daysPerMonth(marks.days), [marks.days]);
+  // Range entries ("2019-06-01/2019-06-05" → how many), as [start, end, count].
+  const ranges = useMemo(() => [...marks.periods].filter(([k]) => k.includes('/'))
+    .map(([k, n]) => [k.slice(0, 10), k.slice(11), n] as const), [marks.periods]);
 
   const y = view.y;
   const yearEntries = marks.periods.get(String(y)) ?? 0;
@@ -58,6 +63,8 @@ export default function FeedCalendar({ today, weekStartsOn, seen, marks, onPick 
       {view.mode === 'month' ? (() => {
         const mk = monthKey(y, view.m);
         const monthEntries = marks.periods.get(mk) ?? 0;
+        const inMonth = ranges.filter(([a, b]) => a.slice(0, 7) <= mk && b.slice(0, 7) >= mk);
+        const rangeAt = (d: string) => inMonth.filter(([a, b]) => a <= d && b >= d);
         return (
           <>
             <div className={styles.bar}>
@@ -74,24 +81,33 @@ export default function FeedCalendar({ today, weekStartsOn, seen, marks, onPick 
               <tbody>
                 {monthGrid(y, view.m, weekStartsOn).map((w, i) => (
                   <tr key={i}>
-                    {w.map((d, j) => (
-                      <td key={j}>
-                        {d && (
-                          <button type="button" onClick={() => onPick('day', d)}
-                            className={`${styles.day} ${marks.days.has(d) ? styles.has : ''} ${seenDays.has(d) ? styles.seen : ''} ${d === today ? styles.today : ''}`}
-                            style={marks.moods?.has(d) ? { background: moodColor(marks.moods.get(d)) } : undefined}
-                            aria-label={`${longDate(d)}${marks.days.has(d) ? ', written' : ''}${marks.moods?.has(d) ? `, rated ${moodLabel(marks.moods.get(d)!)}` : ''}${seenDays.has(d) ? ', on screen' : ''}${d === today ? ', today' : ''}`}>
-                            {Number(d.slice(8))}
-                          </button>
-                        )}
-                      </td>
-                    ))}
+                    {w.map((d, j) => {
+                      const r = d ? rangeAt(d) : [];
+                      return (
+                        <td key={j}>
+                          {d && (
+                            <button type="button" onClick={() => onPick('day', d)}
+                              className={`${styles.day} ${marks.days.has(d) ? styles.has : ''} ${seenDays.has(d) ? styles.seen : ''} ${d === today ? styles.today : ''} ${r.length ? styles.inRange : ''} ${r.some(([a]) => a === d) ? styles.rangeStart : ''} ${r.some(([, b]) => b === d) ? styles.rangeEnd : ''}`}
+                              style={marks.moods?.has(d) ? { background: moodColor(marks.moods.get(d)) } : undefined}
+                              aria-label={`${longDate(d)}${marks.days.has(d) ? ', written' : ''}${r.length ? `, in ${r.length === 1 ? 'a range' : `${r.length} ranges`}` : ''}${marks.moods?.has(d) ? `, rated ${moodLabel(marks.moods.get(d)!)}` : ''}${seenDays.has(d) ? ', on screen' : ''}${d === today ? ', today' : ''}`}>
+                              {Number(d.slice(8))}
+                            </button>
+                          )}
+                        </td>
+                      );
+                    })}
                   </tr>
                 ))}
               </tbody>
             </table>
             <div className={styles.foot}>
               <span className="muted">{daysText(perMonth.get(mk) ?? 0)}</span>
+              {inMonth.map(([a, b, n]) => (
+                <button key={`${a}/${b}`} type="button" className={`${styles.periodLink} ${seenRanges.has(a) ? styles.seenLink : ''}`}
+                  onClick={() => onPick('range', a, b)}>
+                  <span className={styles.rangeMark} aria-hidden="true" /> {entriesFor(n, rangeLabel(a, b))}
+                </button>
+              ))}
               {monthEntries > 0 && (
                 <button type="button" className={`${styles.periodLink} ${seenPeriods.has(mk) ? styles.seenLink : ''}`}
                   onClick={() => onPick('month', `${mk}-01`)}>
@@ -137,6 +153,7 @@ export default function FeedCalendar({ today, weekStartsOn, seen, marks, onPick 
       )}
       <div className={styles.legend} aria-hidden="true">
         <span><span className={styles.legendDot} /> Written</span>
+        <span><span className={styles.rangeMark} /> Range of days</span>
         <span><span className={styles.periodMark} /> Month or year entry</span>
         <span><span className={styles.legendSeen} /> On screen</span>
         {!!marks.moods?.size && (

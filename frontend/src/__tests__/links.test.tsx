@@ -78,7 +78,7 @@ describe('a [[Title]] link', () => {
   it('says so when no entry has that title', async () => {
     vi.mocked(entriesApi.byTitle).mockRejectedValue(Object.assign(new Error('404'), { response: { status: 404, data: {} } }));
     page('/entry/Nowhere');
-    expect(await screen.findByText(/No month or year entry is called “Nowhere” yet/)).toBeInTheDocument();
+    expect(await screen.findByText(/No entry is called “Nowhere” yet/)).toBeInTheDocument();
     expect(entriesApi.get).not.toHaveBeenCalled();
   });
 });

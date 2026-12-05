@@ -3,7 +3,7 @@ import {
   flaggedToMonths, importDayKey, isEmptyRow, leaveOutEmpty, markAllChecked, precisionPatch, reviewKey, rowProblem, tagIncluded, tagList, toImportFile, toReview, wordCount, type ReviewDay,
 } from '../utils/importReview';
 
-const day = (over: Partial<ReviewDay> = {}): ReviewDay => ({ key: 1, date: '2026-06-01', precision: 'day', title: '', content: 'Hello', tags: '', journals: '', include: true, note: null, ...over });
+const day = (over: Partial<ReviewDay> = {}): ReviewDay => ({ key: 1, date: '2026-06-01', end: '', precision: 'day', title: '', content: 'Hello', tags: '', journals: '', include: true, note: null, ...over });
 
 describe('importReview', () => {
   it('puts text without a date first, left out', () => {
@@ -64,8 +64,8 @@ describe('importReview', () => {
 
   it('changes precision, keeping a title as the first line when it becomes a day', () => {
     const m = day({ precision: 'month', date: '2019-06-01', title: ' June 1–5,  2019 ', content: 'Trip\n', note: 'x' });
-    expect(precisionPatch(m, 'year')).toEqual({ precision: 'year', note: null, date: '2019-01-01' });
-    expect(precisionPatch(m, 'day')).toEqual({ precision: 'day', title: '', note: null, date: '2019-06-01', content: '**June 1–5, 2019**\n\nTrip\n' });
+    expect(precisionPatch(m, 'year')).toEqual({ precision: 'year', note: null, end: '', date: '2019-01-01' });
+    expect(precisionPatch(m, 'day')).toEqual({ precision: 'day', title: '', note: null, end: '', date: '2019-06-01', content: '**June 1–5, 2019**\n\nTrip\n' });
     expect(precisionPatch(day({ date: '2019-06-10' }), 'month')).toMatchObject({ date: '2019-06-01' });
     expect(precisionPatch(day({ date: '' }), 'year')).toMatchObject({ date: '' });
   });

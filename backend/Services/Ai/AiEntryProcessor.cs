@@ -29,7 +29,7 @@ public class AiEntryProcessor(AppDbContext db, IAiClient ai, EntryService entrie
 
     public static string UserPrompt(Period period, string plain, IEnumerable<string> existingTags, string? title = null) =>
         $"Existing tags: {string.Join(", ", existingTags.Take(150))}\n\n" +
-        $"Entry for {(period.IsDay ? period.Label : $"sometime in {period.Label} (no exact day)")}" +
+        $"Entry for {(period.IsDay ? period.Label : period.Precision == DatePrecision.Range ? $"{period.Label} (a range of days)" : $"sometime in {period.Label} (no exact day)")}" +
         $"{(string.IsNullOrWhiteSpace(title) ? "" : $", titled \"{title}\"")}:\n\"\"\"\n{(plain.Length > MaxCharsToAi ? plain[..MaxCharsToAi] + "…" : plain)}\n\"\"\"";
 
     /// <summary>Parses the model's reply into a summary and cleaned tags.</summary>

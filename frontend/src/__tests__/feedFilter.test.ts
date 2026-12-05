@@ -31,7 +31,7 @@ describe('feed filters', () => {
     const name = (id: number) => ({ 1: 'work', 2: 'family', 3: 'Sam' } as Record<number, string>)[id];
     expect(describeFilter({ ...NO_FILTER, tags: [1] }, name)).toBe('Entries tagged work');
     expect(describeFilter({ ...NO_FILTER, starred: true, kind: 'days', tags: [1, 2, 3] }, name)).toBe('Starred days tagged work, family and Sam');
-    expect(describeFilter({ ...NO_FILTER, kind: 'periods', noSummary: true }, name)).toBe('Month and year entries, without an AI summary');
+    expect(describeFilter({ ...NO_FILTER, kind: 'periods', noSummary: true }, name)).toBe('Range, month and year entries, without an AI summary');
     const withJournal = (id: number) => ({ 1: 'work', 9: 'Travel' } as Record<number, string>)[id];
     expect(describeFilter({ ...NO_FILTER, journal: 9 }, withJournal)).toBe('Entries in Travel');
     expect(describeFilter({ ...NO_FILTER, journal: 9, starred: true, tags: [1] }, withJournal)).toBe('Starred entries in Travel, tagged work');

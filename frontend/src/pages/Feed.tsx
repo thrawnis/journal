@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { entriesApi } from '../api/journal';
 import { errorMessage } from '../api/client';
 import type { Entry, FeedPage } from '../api/types';
@@ -8,17 +8,19 @@ import { useToday } from '../hooks/useToday';
 import { usePageTitle } from '../hooks/usePageTitle';
 import { buildFeed, gapText, mergeEntries } from '../utils/feed';
 import { tagStore } from '../utils/tagStore';
+import { moodStore } from '../utils/moodStore';
 import { NO_FILTER, describeFilter, filterKey, isFiltered, parseFilter, withFilter } from '../utils/feedFilter';
 import JournalSwitcher from '../components/JournalSwitcher';
 import FeedFilters from '../components/FeedFilters';
-import { ISO_DATE, addDays, longDate, shortDate } from '../utils/dates';
+import { addDays, shortDate } from '../utils/dates';
 import DayCard from '../components/DayCard';
 import CalendarDialog from '../components/CalendarDialog';
+import PeriodDialog from '../components/PeriodDialog';
 import FeedCalendar from '../components/FeedCalendar';
 import { useMediaQuery } from '../hooks/useMediaQuery';
 import { type CalendarMarks, type SeenCard, visibleCards, withDay } from '../utils/feedCalendar';
 import type { Precision } from '../api/types';
-import { entryKey, entryName, parseAnchor, periodLabel } from '../utils/period';
+import { entryName, entryPath, parseAnchor, periodLabel } from '../utils/period';
 import Icon from '../components/Icon';
 import styles from './Feed.module.css';
 
@@ -37,6 +39,8 @@ function Feed() {
   const { settings } = useAuth();
   const today = useToday();
   const [params, setParams] = useSearchParams();
+  const navigate = useNavigate();
+  const [creating, setCreating] = useState(false);
   // Read once: the page is remounted when the filter changes (see FeedPage).
   const [filter] = useState(() => parseFilter(params));
   const filtered = isFiltered(filter);
@@ -64,6 +68,7 @@ function Feed() {
   const wide = useMediaQuery(WIDE);
   const wideRef = useRef(wide);
   const moodOn = !!settings?.moodEnabled;
+  const moods = useSyncExternalStore(moodStore.subscribe, moodStore.get);
   const [marks, setMarks] = useState<CalendarMarks>({ days: new Map(), periods: new Map() });
   const [seen, setSeen] = useState<SeenCard[]>([]);
   const gen = useRef(0);
@@ -167,7 +172,7 @@ function Feed() {
     return () => io.disconnect();
   }, [hasMore, loadMore, error, entries.length]);
 
-  // The calendar's marks (large screens only): written days, and how many month and year entries each period has.
+  // The calendar's marks (large screens only): written days, and how many range, month and year entries each period has.
   const loadPeriodMarks = useCallback(() => {
     entriesApi.periodDates()
       .then(p => setMarks(m => ({ ...m, periods: new Map(p.map(x => [x.period, x.count])) })))
@@ -177,16 +182,37 @@ function Feed() {
     wideRef.current = wide;
     if (!wide) return;
     entriesApi.dates().then(d => setMarks(m => ({ ...m, days: new Map(d.map(x => [x.date, x.words])) }))).catch(() => undefined);
-    if (moodOn) entriesApi.moods().then(d => setMarks(m => ({ ...m, moods: new Map(d.map(x => [x.date, x.mood])) }))).catch(() => undefined);
+    if (moodOn) moodStore.ensure();
     loadPeriodMarks();
   }, [wide, loadPeriodMarks, moodOn]);
 
+  // Days whose entries changed: their words are counted again from the loaded entries (all of a day's entries load together).
+  const touchedDays = useRef(new Set<string>());
+  const entriesRef = useRef(entries);
+  useEffect(() => {
+    entriesRef.current = entries;
+    if (!touchedDays.current.size) return;
+    const days = [...touchedDays.current];
+    touchedDays.current.clear();
+    setMarks(m => {
+      let next = m.days;
+      for (const d of days) {
+        const words = entries.filter(x => x.precision === 'day' && x.date === d && x.content.trim()).reduce((n, x) => n + x.wordCount, 0);
+        next = withDay(next, d, words || null);
+      }
+      return next === m.days ? m : { ...m, days: next };
+    });
+  }, [entries]);
+
   const onEntryChange = useCallback((key: string, e: Entry | null) => {
-    // A month or year entry may have moved: drop it under its key, then put it back where it now belongs.
-    setEntries(cur => { const rest = cur.filter(x => entryKey(x) !== key); return e ? mergeEntries(rest, [e]) : rest; });
+    // `key` is the entry's id, or a day's date before its first save. An entry may have moved:
+    // drop it, then put it back where it now belongs.
+    const old = entriesRef.current.find(x => x.id === key);
+    setEntries(cur => { const rest = cur.filter(x => x.id !== key); return e ? mergeEntries(rest, [e]) : rest; });
     if (!wideRef.current) return;
-    if (ISO_DATE.test(key)) setMarks(m => ({ ...m, days: withDay(m.days, key, e && e.content.trim() ? e.wordCount : null), moods: withDay(m.moods ?? new Map(), key, e?.mood ?? null) }));
-    else loadPeriodMarks();
+    for (const x of [old, e]) if (x?.precision === 'day') touchedDays.current.add(x.date);
+    if (!old && !e) touchedDays.current.add(key);
+    if ([old, e].some(x => x && x.precision !== 'day')) loadPeriodMarks();
   }, [loadPeriodMarks]);
 
   // Today's card is shown once the newest entries are loaded; the day a feed was opened at always has one.
@@ -222,8 +248,8 @@ function Feed() {
     };
   }, [wide, itemKeys]);
 
-  /** Scroll to a card if it's loaded; otherwise open the journal at that day, month or year. */
-  const goTo = useCallback((precision: Precision, date: string) => {
+  /** Scroll to a card if it's loaded; otherwise open the journal at that day, range, month or year. */
+  const goTo = useCallback((precision: Precision, date: string, end?: string) => {
     const el = feedRef.current?.querySelector<HTMLElement>(`article[data-precision="${precision}"][data-date="${date}"]`);
     if (el) {
       const smooth = !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
@@ -231,7 +257,7 @@ function Feed() {
       return;
     }
     const next = new URLSearchParams(params);
-    next.set('date', precision === 'day' ? date : precision === 'month' ? date.slice(0, 7) : date.slice(0, 4));
+    next.set('date', precision === 'day' ? date : precision === 'range' ? `${date}/${end ?? date}` : precision === 'month' ? date.slice(0, 7) : date.slice(0, 4));
     setParams(next);
     window.scrollTo(0, 0);
   }, [params, setParams]);
@@ -255,15 +281,16 @@ function Feed() {
           <div className="row">
             <JournalSwitcher value={filter.journal} onChange={journal => { setParams(withFilter(params, { ...filter, journal })); window.scrollTo(0, 0); }} />
             <FeedFilters filter={filter} aiOn={aiOn} onChange={f => { setParams(withFilter(params, f)); window.scrollTo(0, 0); }} />
+            <button type="button" className="btn" onClick={() => setCreating(true)}><Icon name="plus" size={18} /> New entry</button>
             <button type="button" className="btn" onClick={() => setCalendar(true)}><Icon name="calendar" size={18} /> Go to a day</button>
-            <Link className="btn btn-ghost" to="/periods" title="Entries for a month or a year, without an exact day">Month &amp; year</Link>
+            <Link className="btn btn-ghost" to="/periods" title="Entries for a range of days, a month or a year">Ranges, months &amp; years</Link>
             {aiOn && <Link className="btn btn-ghost" to="/people" title="The people and places your journal mentions">People &amp; places</Link>}
           </div>
         </div>
 
         {anchor && (
           <div className={styles.jumped}>
-            <span>From <strong>{anchor.precision === 'day' ? longDate(anchor.start) : periodLabel(anchor.precision, anchor.start)}</strong></span>
+            <span>From <strong>{periodLabel(anchor.precision, anchor.start, anchor.end)}</strong></span>
             <button type="button" className="btn btn-small btn-ghost"
               onClick={() => { const next = new URLSearchParams(params); next.delete('date'); setParams(next); window.scrollTo(0, 0); }}>
               Back to today
@@ -281,7 +308,7 @@ function Feed() {
             <h2 className={styles.otdTitle}>On this day</h2>
             <ul>
               {onThisDay.slice(0, 5).map(e => (
-                <li key={e.date}>
+                <li key={e.id}>
                   <Link to={`/day/${e.date}`}><strong>{e.date.slice(0, 4)}</strong> — {e.summary ?? previewOf(e.content)}</Link>
                 </li>
               ))}
@@ -291,7 +318,7 @@ function Feed() {
 
         {items.map(it => it.kind === 'gap'
           ? <div key={it.key} className={styles.gap} aria-hidden="true">{gapText(it.days)}</div>
-          : <DayCard key={it.key} date={it.date} entry={it.entry} today={today} onEntryChange={onEntryChange} linkDate highlightToday />)}
+          : <DayCard key={it.key} date={it.date} entry={it.entry} today={today} onEntryChange={onEntryChange} linkDate highlightToday showRating={it.firstOfDay} />)}
 
         {error && (
           <div className="notice notice-danger" role="alert">
@@ -306,6 +333,10 @@ function Feed() {
           {!loading && !hasMore && entries.length === 0 && filtered && <span className="muted">Nothing matches these filters.</span>}
         </div>
 
+        {creating && (
+          <PeriodDialog defaultDate={today} onClose={() => setCreating(false)}
+            onSaved={e => { setCreating(false); navigate(e.precision === 'day' ? `/day/${e.date}?edit=${e.id}` : `${entryPath(e)}?edit=1`); }} />
+        )}
         {calendar && (
           <CalendarDialog today={today} weekStartsOn={settings?.weekStartsOn ?? 0} onClose={() => setCalendar(false)}
             onPick={d => { setCalendar(false); goTo('day', d); }} />
@@ -313,7 +344,7 @@ function Feed() {
       </div>
       {wide && (
         <div className={styles.side}>
-          <FeedCalendar today={today} weekStartsOn={settings?.weekStartsOn ?? 0} seen={seen} marks={marks} onPick={goTo} />
+          <FeedCalendar today={today} weekStartsOn={settings?.weekStartsOn ?? 0} seen={seen} marks={moodOn ? { ...marks, moods } : marks} onPick={goTo} />
         </div>
       )}
     </div>
