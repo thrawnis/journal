@@ -40,6 +40,7 @@ flexibility, ease of use.**
 - Content is stored as Markdown.
 - Everything saves automatically. Nothing is lost on tab close, going offline or editing on two devices: conflicts are shown, never overwritten.
 - Earlier versions can be viewed and restored.
+- Focus mode while writing (a button by Done, or Ctrl/⌘+Shift+F): only the entry being written stays on screen; Esc, the button again, or Done leaves it.
 - Deleting an entry (after a confirmation) moves it to the Trash, still encrypted, with its earlier versions, tags and AI data. It's hidden everywhere else (feed, calendar, search, Ask, exports, reminders, tag counts). From the Trash page it can be restored or deleted for good, and the Trash can be emptied (each confirmed). Entries are deleted for good automatically 30 days after they were trashed. Restoring a day that has been written in again never overwrites it: the restored text is added below the current text (keeping an earlier version first) and its tags are added.
 - Tags: added by the user (to any day, even before writing in it) or the AI; can be renamed, merged and deleted.
 - Favourites: any entry can be starred (and unstarred) from its card; starring isn't an edit (no new version, no conflict). The star is a plain flag (it's metadata, not writing) so the feed and search filter by it in the database.

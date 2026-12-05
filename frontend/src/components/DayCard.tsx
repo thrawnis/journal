@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Link } from 'react-router-dom';
 import { aiApi, entriesApi } from '../api/journal';
 import { errorMessage, statusOf } from '../api/client';
@@ -17,6 +17,7 @@ import RevisionsDialog from './RevisionsDialog';
 import PeriodDialog from './PeriodDialog';
 import { entryName, isPeriodEntry, periodLabel } from '../utils/period';
 import { MOODS, moodColor, moodLabel } from '../utils/mood';
+import { focusMode, isFocusKey } from '../utils/focusMode';
 import Icon from './Icon';
 import styles from './DayCard.module.css';
 
@@ -64,6 +65,19 @@ export default function DayCard({ date, entry, today, onEntryChange, startEditin
   const changeRef = useRef(onEntryChange);
   useLayoutEffect(() => { entryRef.current = entry; changeRef.current = onEntryChange; });
   const menuRef = useRef<HTMLDivElement>(null);
+  const articleRef = useRef<HTMLElement>(null);
+  const focused = useSyncExternalStore(focusMode.subscribe, () => !!articleRef.current && focusMode.get() === articleRef.current);
+  // Leaving the editor, or the card going away, ends focus mode.
+  useEffect(() => {
+    const el = articleRef.current;
+    if (!editing) focusMode.exit(el);
+    return () => focusMode.exit(el);
+  }, [editing]);
+  const toggleFocus = () => {
+    const el = articleRef.current;
+    if (!el) return;
+    if (focused) focusMode.exit(el); else focusMode.enter(el);
+  };
 
   const content = entry?.content ?? '';
   const empty = !content.trim();
@@ -218,7 +232,11 @@ export default function DayCard({ date, entry, today, onEntryChange, startEditin
 
   const status = editing ? stateText[saveState] : '';
   return (
-    <article className={`card ${styles.card} ${highlightToday && isToday ? styles.today : ''}`} aria-label={name} data-date={date} data-precision={entry?.precision ?? 'day'} data-key={key}>
+    <article ref={articleRef} className={`card ${styles.card} ${highlightToday && isToday ? styles.today : ''}`} aria-label={name} data-date={date} data-precision={entry?.precision ?? 'day'} data-key={key}
+      onKeyDown={e => {
+        if (editing && isFocusKey(e)) { e.preventDefault(); toggleFocus(); }
+        else if (focused && e.key === 'Escape') { e.preventDefault(); focusMode.exit(articleRef.current); }
+      }}>
       <header className={styles.head}>
         <div className={styles.titles}>
           {rel && <span className={styles.rel}>{rel}</span>}
@@ -237,6 +255,13 @@ export default function DayCard({ date, entry, today, onEntryChange, startEditin
             onClick={() => void toggleStar()}>
             <Icon name="star" size={18} filled={starred} />
           </button>
+          {editing && (
+            <button type="button" className={`btn btn-small btn-ghost ${styles.iconBtn}`} aria-pressed={focused}
+              aria-label={focused ? 'Leave focus mode' : 'Focus mode'} title={focused ? 'Leave focus mode (Esc)' : 'Focus mode (Ctrl+Shift+F)'}
+              onClick={toggleFocus}>
+              <Icon name="focus" size={18} />
+            </button>
+          )}
           {editing
             ? <button type="button" className="btn btn-small btn-primary" onClick={() => void finish()}>Done</button>
             : <button type="button" className="btn btn-small btn-ghost" onClick={() => setEditing(true)} aria-label={`Write for ${name}`}>

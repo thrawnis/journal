@@ -161,3 +161,15 @@ img { max-width: 100%; }
 .prose img { border-radius: var(--radius-sm); }
 .prose img:not([src]) { display: inline-block; font-size: 0.85em; color: var(--muted); font-family: var(--font); }
 .prose mark, mark { background: var(--mark); color: inherit; border-radius: 2px; padding: 0 1px; }
+
+/* Focus mode (utils/focusMode.ts): only the entry being written, and any dialog, stay on screen. */
+html[data-focus] [data-focus-path] > :not([data-focus-path], [data-focused], [role='dialog'], [role='alertdialog'], :has([role='dialog'], [role='alertdialog'])) {
+  display: none !important;
+}
+html[data-focus] #main { padding-top: 0; padding-bottom: 0; }
+html[data-focus] [data-focus-path]:not(html, body) { display: block !important; max-width: none; width: auto; margin: 0; padding-left: 0; padding-right: 0; }
+html[data-focus] article[data-focused] {
+  max-width: var(--content-width); margin: 0 auto; min-height: 100dvh; border: none; box-shadow: none;
+  background: var(--bg); padding-top: 24px; padding-bottom: 40vh;
+}
+html[data-focus] article[data-focused] footer { display: none; }

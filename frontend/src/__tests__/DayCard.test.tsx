@@ -314,4 +314,24 @@ describe('DayCard', () => {
     await user.click(screen.getByRole('button', { name: '4 · Good' }));
     expect(entriesApi.mood).toHaveBeenLastCalledWith('2026-12-01', null);
   });
+
+  it('focus mode hides everything but the entry being written, by button or Ctrl+Shift+F', async () => {
+    const user = userEvent.setup();
+    const { container } = renderApp(<div><p>Other things</p><DayCard date="2026-12-02" entry={makeEntry('2026-12-02', 'Hi')} today="2026-12-02" onEntryChange={vi.fn()} /></div>);
+    expect(screen.queryByRole('button', { name: 'Focus mode' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /^Write for/ }));
+    await user.click(await screen.findByRole('button', { name: 'Focus mode' }));
+    expect(document.documentElement).toHaveAttribute('data-focus');
+    expect(container.querySelector('article')).toHaveAttribute('data-focused');
+    expect(container.querySelector('article')!.parentElement).toHaveAttribute('data-focus-path');
+    await user.keyboard('{Escape}');
+    expect(document.documentElement).not.toHaveAttribute('data-focus');
+    expect(document.querySelector('[data-focus-path]')).toBeNull();
+
+    await user.click(await screen.findByLabelText(/Journal entry for/));
+    await user.keyboard('{Control>}{Shift>}F{/Shift}{/Control}');
+    expect(document.documentElement).toHaveAttribute('data-focus');
+    await user.click(screen.getByRole('button', { name: 'Done' }));
+    await waitFor(() => expect(document.documentElement).not.toHaveAttribute('data-focus'));
+  });
 });
