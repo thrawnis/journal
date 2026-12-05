@@ -53,6 +53,7 @@ export default function AiSection() {
             <div className={styles.stat}>
               <div><b>{status.processed.toLocaleString()}</b> of {status.entries.toLocaleString()} days processed</div>
               {status.failed > 0 && <div><b>{status.failed}</b> couldn't be processed yet</div>}
+              {status.failed > 0 && status.lastError && <div className="muted">Latest problem: {status.lastError}</div>}
             </div>
           )}
         </>

@@ -35,12 +35,15 @@ public class AiController(AppDbContext db, IAiClient ai, AiEntryProcessor proces
         var total = await q.CountAsync();
         var done = await q.CountAsync(e => e.Ai != null && e.Ai.ProcessedHash == e.ContentHash);
         var failed = await q.CountAsync(e => e.Ai != null && e.Ai.Error != null);
+        // Why, in a sentence (no journal text: errors are about the AI server).
+        var lastError = failed == 0 ? null : await q.Where(e => e.Ai != null && e.Ai.Error != null)
+            .OrderByDescending(e => e.Ai!.AttemptAt).Select(e => e.Ai!.Error).FirstOrDefaultAsync();
         return Ok(new
         {
             serverConfigured = ai.IsConfigured,
             semanticSearch = ai.EmbeddingsConfigured,
             enabled = user.AiEnabled,
-            entries = total, processed = done, failed,
+            entries = total, processed = done, failed, lastError,
         });
     }
 

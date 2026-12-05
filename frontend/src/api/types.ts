@@ -93,7 +93,7 @@ export interface AskTurn { question: string; answer: string }
 /** <c>date</c> is how the entry is cited: "2024-03-05", or "2024-03" / "2024" for month and year entries. */
 export interface AskSource { date: string; snippet: string; summary: string | null; score: number; id: string; precision: Precision; title: string | null }
 export interface AskResponse { answer: string; sources: AskSource[]; from: string | null; to: string | null; method: string }
-export interface AiStatus { serverConfigured: boolean; semanticSearch: boolean; enabled: boolean; entries: number; processed: number; failed: number }
+export interface AiStatus { serverConfigured: boolean; semanticSearch: boolean; enabled: boolean; entries: number; processed: number; failed: number; lastError?: string | null }
 
 /** An entry read from an import file, as the review screen shows and edits it. <c>note</c> says why it should be checked. */
 export interface ParsedDay {

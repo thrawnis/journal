@@ -127,6 +127,9 @@ public class AiTests(TestApp app)
         var failed = await Json(await u.Client.GetAsync("/api/entries/2026-10-07"));
         Assert.Equal("The AI server didn't answer.", failed.GetProperty("aiError").GetString());
         Assert.Equal(JsonValueKind.Null, failed.GetProperty("summary").ValueKind);
+        var status = await Json(await u.Client.GetAsync("/api/ai/status"));
+        Assert.Equal(1, status.GetProperty("failed").GetInt32());
+        Assert.Equal("The AI server didn't answer.", status.GetProperty("lastError").GetString());
 
         // The failure was a while ago (but less than the 30-minute retry); then the person edits.
         await app.WithDb(db => db.EntryAiData.Where(a => a.UserId == u.UserId)

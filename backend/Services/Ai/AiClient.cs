@@ -94,7 +94,7 @@ public partial class AiClient(IHttpClientFactory http, Microsoft.Extensions.Opti
                 log.LogWarning("AI chat failed: {Status} {Body}", (int)res.StatusCode, raw.Length > 300 ? raw[..300] : raw);
                 if ((int)res.StatusCode is 401 or 403) throw new AiUnavailableException("The AI server refused the API key.");
                 if ((int)res.StatusCode == 400) return null;
-                throw new AiUnavailableException($"The AI server returned an error ({(int)res.StatusCode}).");
+                throw new AiUnavailableException(Explain((int)res.StatusCode, raw));
             }
             try
             {
@@ -123,14 +123,53 @@ public partial class AiClient(IHttpClientFactory http, Microsoft.Extensions.Opti
             var raw = await res.Content.ReadAsStringAsync(ct);
             if (!res.IsSuccessStatusCode)
             {
-                log.LogWarning("AI embeddings failed: {Status}", (int)res.StatusCode);
-                throw new AiUnavailableException($"The AI server couldn't make embeddings ({(int)res.StatusCode}).");
+                log.LogWarning("AI embeddings failed: {Status} {Body}", (int)res.StatusCode, raw.Length > 300 ? raw[..300] : raw);
+                if ((int)res.StatusCode is 401 or 403) throw new AiUnavailableException("The AI server refused the API key.");
+                throw new AiUnavailableException(Explain((int)res.StatusCode, raw, "couldn't make embeddings"));
             }
             var data = JsonNode.Parse(raw)?["data"]?.AsArray() ?? throw new AiUnavailableException("The AI server's reply wasn't understood.");
             return data.OrderBy(d => d?["index"]?.GetValue<int>() ?? 0)
                 .Select(d => d!["embedding"]!.AsArray().Select(v => v!.GetValue<float>()).ToArray()).ToArray();
         }
     }
+
+    /// <summary>
+    /// A short, plain reason for an error reply, shown to the person (on the entry, in Ask, on import).
+    /// Proxies such as LiteLLM say why in their error body; the common causes get a sentence of their
+    /// own, anything else a trimmed copy of the message with addresses and links taken out.
+    /// </summary>
+    public static string Explain(int status, string body, string what = "returned an error")
+    {
+        string? message = null;
+        try
+        {
+            var node = JsonNode.Parse(body);
+            message = (node?["error"] is JsonObject e ? e["message"] : node?["error"] ?? node?["message"] ?? node?["detail"])?.ToString();
+        }
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException) { }
+        message ??= body;
+        var m = message.ToLowerInvariant();
+        string? backend = m.Contains("ollama") ? "Ollama" : m.Contains("vllm") ? "vLLM" : m.Contains("lm studio") || m.Contains("lmstudio") ? "LM Studio" : null;
+        if (m.Contains("cannot connect to host") || m.Contains("connect call failed") || m.Contains("connection refused")
+            || m.Contains("apiconnectionerror") || m.Contains("name or service not known") || m.Contains("no route to host"))
+            return backend is null
+                ? "The AI server couldn't reach its model (the connection failed). Check that the model server is running."
+                : $"The AI server couldn't reach its model ({backend} isn't answering). Check that {backend} is running and reachable.";
+        if (m.Contains("timed out") || m.Contains("timeout")) return "The AI model took too long to answer. Try again later.";
+        if (status == 429 || m.Contains("rate limit")) return "The AI server is busy (too many requests). Try again shortly.";
+        if ((m.Contains("model") && (m.Contains("not found") || m.Contains("does not exist") || m.Contains("invalid model"))))
+            return "The AI server doesn't have the model this app asks for. Check the model name in the settings.";
+        if (m.Contains("context length") || m.Contains("context window") || m.Contains("too many tokens") || m.Contains("maximum context"))
+            return "The text was too long for the AI model.";
+        var clean = Addresses().Replace(message.ReplaceLineEndings(" "), "…").Trim();
+        if (clean.StartsWith('{') || clean.StartsWith('<')) clean = "";   // an unreadable body (e.g. an HTML error page)
+        if (clean.Length > 140) clean = clean[..139] + "…";
+        return clean.Length == 0 ? $"The AI server {what} ({status})." : $"The AI server {what} ({status}): {clean}";
+    }
+
+    // Links, IP addresses, host:port and Python object reprs: not for people to read, and not to show them.
+    [GeneratedRegex(@"https?://\S+|\b\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?\b|\b[\w.-]+\.[a-z]{2,}:\d+\b|<[^<>]*object at 0x[0-9a-f]+>", RegexOptions.IgnoreCase)]
+    private static partial Regex Addresses();
 
     [GeneratedRegex(@"<think>[\s\S]*?</think>", RegexOptions.IgnoreCase)] private static partial Regex Think();
 

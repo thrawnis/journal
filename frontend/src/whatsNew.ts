@@ -16,6 +16,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
   {
     date: '2026-12-05',
     items: [
+      'When the AI can\'t do something, you now see why — for example, that the AI server can\'t reach its model — instead of just an error number. Settings → AI also shows the latest problem when some entries couldn\'t be processed.',
       'People & places (with AI on): a new page, from the button in your journal, lists the people and places your journal mentions, with how often and when they first and last came up. Choose one to read every entry with them. If the AI gets one wrong, say what it is, and it\'ll remember. "Look through my tags" finds people and places among tags you already have.',
       'Link entries to each other: type [[2019-06-10]] for a day, [[2019-06]] or [[2019]] for a month or year, or [[Moving house]] for a month or year entry\'s title (add |other words to show different text, like [[2019-06-10|that day]]). Links open the entry, and each day or entry lists the ones that mention it under "Mentioned in".',
       'Reviewing an import is quicker: mark every entry as checked at once, turn all the ones marked for a look into month entries, leave out empty entries, or add a tag to everything you\'re importing. You can also star and rate days right on the review screen.',

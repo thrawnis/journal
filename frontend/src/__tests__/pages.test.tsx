@@ -190,6 +190,13 @@ describe('AI settings', () => {
     expect(auth.setSettings).toHaveBeenCalledWith(expect.objectContaining({ aiEnabled: true }));
   });
 
+  it('says why entries could not be processed', async () => {
+    vi.mocked(aiApi.status).mockResolvedValueOnce({ serverConfigured: true, semanticSearch: true, enabled: true, entries: 10, processed: 4, failed: 6,
+      lastError: "The AI server couldn't reach its model (Ollama isn't answering). Check that Ollama is running and reachable." });
+    renderApp(<AiSection />, { auth: fakeAuth({}, { aiEnabled: true }) });
+    expect(await screen.findByText(/Latest problem: The AI server couldn't reach its model \(Ollama isn't answering\)/)).toBeInTheDocument();
+  });
+
   it('turning AI off happens at once', async () => {
     const user = userEvent.setup();
     const auth = fakeAuth({}, { aiEnabled: true });
