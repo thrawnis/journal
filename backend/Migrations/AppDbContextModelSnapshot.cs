@@ -82,6 +82,13 @@ namespace Journal.Migrations
                         .HasMaxLength(256)
                         .HasColumnType("character varying(256)");
 
+                    b.Property<string>("PageWidth")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasDefaultValue("normal");
+
                     b.Property<string>("PasswordHash")
                         .HasColumnType("text");
 

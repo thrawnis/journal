@@ -7,7 +7,7 @@
   border-bottom: 1px solid var(--border); padding-top: env(safe-area-inset-top);
 }
 .topInner {
-  max-width: 1040px; margin: 0 auto; height: var(--nav-height); display: flex; align-items: center; gap: 16px;
+  max-width: var(--shell-width); margin: 0 auto; height: var(--nav-height); display: flex; align-items: center; gap: 16px;
   padding: 0 max(16px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left));
 }
 .brand { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 1.125rem; color: var(--text); text-decoration: none; }
@@ -20,7 +20,7 @@
 .topLink.active { background: var(--accent-soft); color: var(--accent); }
 .user { margin-left: auto; color: var(--muted); font-size: 0.875rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 30%; }
 .main {
-  flex: 1; width: 100%; max-width: 1040px; margin: 0 auto; outline: none;
+  flex: 1; width: 100%; max-width: var(--shell-width); margin: 0 auto; outline: none;
   padding: 20px max(16px, env(safe-area-inset-right)) 48px max(16px, env(safe-area-inset-left));
 }
 .tabbar { display: none; }

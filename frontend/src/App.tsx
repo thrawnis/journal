@@ -44,7 +44,7 @@ function SignedOutOnly({ children }: { children: ReactNode }) {
 
 function Root() {
   const { settings, status } = useAuth();
-  useEffect(() => { applyAppearance(settings?.theme, settings?.fontSize); }, [settings?.theme, settings?.fontSize]);
+  useEffect(() => { applyAppearance(settings?.theme, settings?.fontSize, settings?.pageWidth); }, [settings?.theme, settings?.fontSize, settings?.pageWidth]);
   useEffect(() => { if (status === 'signedOut') tagStore.clear(); }, [status]);
   return (
     <>

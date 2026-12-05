@@ -48,6 +48,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
         {
             e.Property(u => u.Theme).HasMaxLength(10);
             e.Property(u => u.FontSize).HasMaxLength(10);
+            e.Property(u => u.PageWidth).HasMaxLength(10).HasDefaultValue("normal");
             e.Property(u => u.TimeZoneId).HasMaxLength(64);
             e.Property(u => u.ReminderCodeHash).HasMaxLength(64);
             e.Property(u => u.ReminderError).HasMaxLength(300);

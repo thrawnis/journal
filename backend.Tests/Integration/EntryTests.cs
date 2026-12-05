@@ -243,6 +243,12 @@ public class EntryTests(TestApp app)
         var s = await Json(await u.Client.PutAsJsonAsync("/api/settings", new { theme = "dark", fontSize = "large", weekStartsOn = 1 }));
         Assert.Equal("dark", s.GetProperty("theme").GetString());
         Assert.Equal("large", s.GetProperty("fontSize").GetString());
+        Assert.Equal("normal", s.GetProperty("pageWidth").GetString());   // the default
+        s = await Json(await u.Client.PutAsJsonAsync("/api/settings", new { pageWidth = "wider" }));
+        Assert.Equal("wider", s.GetProperty("pageWidth").GetString());
+        Assert.Equal("large", s.GetProperty("fontSize").GetString());     // the rest is left alone
+        Assert.Equal(HttpStatusCode.BadRequest, (await u.Client.PutAsJsonAsync("/api/settings", new { pageWidth = "huge" })).StatusCode);
+        Assert.Equal("wider", (await Json(await u.Client.GetAsync("/api/settings"))).GetProperty("pageWidth").GetString());
         Assert.False(s.GetProperty("aiEnabled").GetBoolean());   // AI is off until the user turns it on
         Assert.Equal(HttpStatusCode.BadRequest, (await u.Client.PutAsJsonAsync("/api/settings", new { theme = "neon" })).StatusCode);
         var activity = await Json(await u.Client.GetAsync("/api/activity"));

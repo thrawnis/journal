@@ -25,6 +25,8 @@
   --font-reading: Charter, 'Iowan Old Style', 'Palatino Linotype', Georgia, Cambria, serif;
   --mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
   --content-width: 720px;
+  /* The whole app (top bar and pages); the text column is --content-width. Wider when chosen in Settings. */
+  --shell-width: 1040px;
   --nav-height: 56px;
   --tabbar-height: 60px;
   color-scheme: light;
@@ -51,6 +53,10 @@ html { font-size: 16px; -webkit-text-size-adjust: 100%; }
 html[data-font-size='small'] { font-size: 14px; }
 html[data-font-size='large'] { font-size: 18px; }
 html[data-font-size='xlarge'] { font-size: 20px; }
+/* Page width (Settings → Appearance). Only matters on screens wider than the normal layout. */
+html[data-page-width='wide'] { --content-width: 880px; --shell-width: 1200px; }
+html[data-page-width='wider'] { --content-width: 1040px; --shell-width: 1360px; }
+html[data-page-width='full'] { --content-width: 100000px; --shell-width: 100000px; }
 
 *, *::before, *::after { box-sizing: border-box; }
 body {

@@ -56,7 +56,7 @@ export const aiApi = {
 
 export const settingsApi = {
   get: () => api.get<Settings>('/settings').then(r => r.data),
-  update: (s: Partial<Pick<Settings, 'theme' | 'fontSize' | 'weekStartsOn' | 'timeZoneId' | 'aiEnabled' | 'aiAutoSummary' | 'aiAutoTags' | 'aiSearch'>>) =>
+  update: (s: Partial<Pick<Settings, 'theme' | 'fontSize' | 'pageWidth' | 'weekStartsOn' | 'timeZoneId' | 'aiEnabled' | 'aiAutoSummary' | 'aiAutoTags' | 'aiSearch'>>) =>
     api.put<Settings>('/settings', s).then(r => r.data),
   activity: () => api.get<ActivityItem[]>('/activity').then(r => r.data),
   deleteAccount: (reauthToken: string, confirmUserName: string) => api.post('/account/delete', { reauthToken, confirmUserName }),

@@ -1,4 +1,4 @@
-.page { max-width: 760px; margin: 0 auto; }
+.page { max-width: max(760px, var(--content-width)); margin: 0 auto; }
 .intro { margin-bottom: 18px; }
 .intro h1 { margin: 0 0 6px; font-size: 1.4rem; }
 .intro p { margin: 0 0 12px; }

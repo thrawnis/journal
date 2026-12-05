@@ -26,6 +26,8 @@ public class ApplicationUser : IdentityUser
     public string Theme { get; set; } = "system";
     /// <summary>Editor/reading text size: small | medium | large | xlarge</summary>
     public string FontSize { get; set; } = "medium";
+    /// <summary>How wide pages may grow on large screens: normal, wide, wider or full.</summary>
+    public string PageWidth { get; set; } = "normal";
     /// <summary>First day shown in date pickers: 0 = Sunday, 1 = Monday.</summary>
     public int WeekStartsOn { get; set; } = 0;
 

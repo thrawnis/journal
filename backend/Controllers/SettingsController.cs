@@ -10,9 +10,9 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Journal.Controllers;
 
-public record SettingsDto(string UserName, string Role, string Theme, string FontSize, int WeekStartsOn, string? TimeZoneId,
+public record SettingsDto(string UserName, string Role, string Theme, string FontSize, string PageWidth, int WeekStartsOn, string? TimeZoneId,
     bool AiEnabled, bool AiAutoSummary, bool AiAutoTags, bool AiSearch, bool AiServerConfigured, bool AiSemanticSearch, DateTime CreatedAt);
-public record UpdateSettingsRequest(string? Theme, string? FontSize, int? WeekStartsOn, string? TimeZoneId,
+public record UpdateSettingsRequest(string? Theme, string? FontSize, string? PageWidth, int? WeekStartsOn, string? TimeZoneId,
     bool? AiEnabled, bool? AiAutoSummary, bool? AiAutoTags, bool? AiSearch);
 public record DeleteAccountRequest(string? ReauthToken, string? ConfirmUserName);
 
@@ -22,7 +22,7 @@ public record DeleteAccountRequest(string? ReauthToken, string? ConfirmUserName)
 public class SettingsController(AppDbContext db, UserManager<ApplicationUser> users, AuthSessions sessions, IAiClient ai, AuditService audit, AiImportJobs aiImports) : ApiControllerBase
 {
     private async Task<SettingsDto> DtoAsync(ApplicationUser u) => new(
-        u.UserName!, await sessions.RoleOf(u), u.Theme, u.FontSize, u.WeekStartsOn, u.TimeZoneId,
+        u.UserName!, await sessions.RoleOf(u), u.Theme, u.FontSize, u.PageWidth, u.WeekStartsOn, u.TimeZoneId,
         u.AiEnabled, u.AiAutoSummary, u.AiAutoTags, u.AiSearch, ai.IsConfigured, ai.EmbeddingsConfigured, u.CreatedAt);
 
     [HttpGet("settings")]
@@ -34,6 +34,7 @@ public class SettingsController(AppDbContext db, UserManager<ApplicationUser> us
         var u = await db.Users.FirstAsync(x => x.Id == UserId);
         if (r.Theme is not null) { if (r.Theme is not ("system" or "light" or "dark")) return Problem400("Unknown theme."); u.Theme = r.Theme; }
         if (r.FontSize is not null) { if (r.FontSize is not ("small" or "medium" or "large" or "xlarge")) return Problem400("Unknown text size."); u.FontSize = r.FontSize; }
+        if (r.PageWidth is not null) { if (r.PageWidth is not ("normal" or "wide" or "wider" or "full")) return Problem400("Unknown page width."); u.PageWidth = r.PageWidth; }
         if (r.WeekStartsOn is not null) u.WeekStartsOn = r.WeekStartsOn == 1 ? 1 : 0;
         if (r.TimeZoneId is not null) { if (!UserClock.IsValidTimeZone(r.TimeZoneId)) return Problem400("Unknown time zone."); u.TimeZoneId = r.TimeZoneId; }
         if (r.AiEnabled is not null && r.AiEnabled != u.AiEnabled)

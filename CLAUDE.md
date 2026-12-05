@@ -130,7 +130,7 @@ Envelope AES-256-GCM (`Auth/EncryptionService.cs`):
 ### Frontend patterns
 - **API layer**: `src/api/`. Every call goes through `client.ts`, which handles the in-memory token, single-flight refresh, and a 401 retry.
 - **Errors**: use `errorMessage(err, fallback)`.
-- **CSS**: CSS Modules, plus the global tokens in `index.css`, which handle dark mode and font size.
+- **CSS**: CSS Modules, plus the global tokens in `index.css`, which handle dark mode, font size and page width (`data-page-width` sets `--content-width` for text columns and `--shell-width` for the app; use those tokens, never fixed widths, for page containers). `applyAppearance` applies theme, font size and page width from the account settings.
 - **Dialogs**: never use browser `confirm`/`prompt`/`alert`. Use `confirmDialog`/`promptDialog`/`alertDialog` from `utils/dialogs.ts`.
 - **Destructive actions**: always confirm first.
 - **Unsaved changes**: forms use `useUnsavedChanges(isDirty)`; the editor uses the `unsaved` registry.

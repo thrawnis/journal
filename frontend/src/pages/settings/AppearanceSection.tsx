@@ -34,6 +34,16 @@ export default function AppearanceSection() {
           </select>
         </div>
         <div>
+          <label className="label" htmlFor="width">Page width</label>
+          <select id="width" className="select" value={settings.pageWidth ?? 'normal'} onChange={e => void update({ pageWidth: e.target.value as typeof settings.pageWidth })}>
+            <option value="normal">Normal</option>
+            <option value="wide">Wide</option>
+            <option value="wider">Extra wide</option>
+            <option value="full">Full width</option>
+          </select>
+          <p className="hint">How wide your journal can grow on a large screen. Phones and small windows always use the whole width.</p>
+        </div>
+        <div>
           <label className="label" htmlFor="week">Weeks start on</label>
           <select id="week" className="select" value={settings.weekStartsOn} onChange={e => void update({ weekStartsOn: Number(e.target.value) })}>
             <option value={0}>Sunday</option>

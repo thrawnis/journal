@@ -80,7 +80,8 @@ flexibility, ease of use.**
   - bottom tabs on phones;
   - safe areas;
   - installable (PWA manifest);
-  - dark mode, font sizes, keyboard shortcuts.
+  - dark mode, font sizes, keyboard shortcuts;
+  - a page width setting (normal, wide, extra wide, full width) for large screens, saved to the account.
 
 ## Quality
 - Thorough automated tests:

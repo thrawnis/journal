@@ -33,6 +33,7 @@ export interface Settings {
   role: string;
   theme: 'system' | 'light' | 'dark';
   fontSize: 'small' | 'medium' | 'large' | 'xlarge';
+  pageWidth: 'normal' | 'wide' | 'wider' | 'full';
   weekStartsOn: number;
   timeZoneId: string | null;
   aiEnabled: boolean;

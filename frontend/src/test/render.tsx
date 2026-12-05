@@ -8,7 +8,7 @@ import DialogHost from '../components/DialogHost';
 import ReauthHost from '../components/ReauthHost';
 
 export const baseSettings: Settings = {
-  userName: 'alice', role: 'User', theme: 'system', fontSize: 'medium', weekStartsOn: 0, timeZoneId: 'UTC',
+  userName: 'alice', role: 'User', theme: 'system', fontSize: 'medium', pageWidth: 'normal', weekStartsOn: 0, timeZoneId: 'UTC',
   aiEnabled: false, aiAutoSummary: true, aiAutoTags: true, aiSearch: true, aiServerConfigured: true, aiSemanticSearch: true,
   createdAt: '2026-01-01T00:00:00Z',
 };

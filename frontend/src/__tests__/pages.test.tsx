@@ -4,6 +4,8 @@ import userEvent from '@testing-library/user-event';
 import Ask from '../pages/Ask';
 import Search from '../pages/Search';
 import AiSection from '../pages/settings/AiSection';
+import AppearanceSection from '../pages/settings/AppearanceSection';
+import { applyAppearance } from '../utils/appearance';
 import Import from '../pages/Import';
 import TransferSection from '../pages/settings/TransferSection';
 import RecoveryCodes from '../components/RecoveryCodes';
@@ -104,6 +106,32 @@ describe('Search', () => {
     expect(await screen.findByText('No days match.')).toBeInTheDocument();
     expect(searchApi.search).toHaveBeenCalledWith(expect.objectContaining({ tags: [7], from: '2026-01-01' }), expect.anything());
     expect(await screen.findByRole('button', { name: /travel/, pressed: true })).toBeInTheDocument();
+  });
+});
+
+describe('Appearance settings', () => {
+  it('saves a wider page to the account, and the page widens', async () => {
+    const user = userEvent.setup();
+    const auth = fakeAuth();
+    vi.mocked(settingsApi.update).mockResolvedValue({ ...auth.settings!, pageWidth: 'wider' });
+    renderApp(<AppearanceSection />, { auth });
+    const select = screen.getByRole('combobox', { name: 'Page width' });
+    expect(select).toHaveValue('normal');
+    await user.selectOptions(select, 'Extra wide');
+    await waitFor(() => expect(settingsApi.update).toHaveBeenCalledWith({ pageWidth: 'wider' }));
+    expect(auth.setSettings).toHaveBeenCalledWith(expect.objectContaining({ pageWidth: 'wider' }));
+  });
+
+  it('applies the width to the page and remembers it on this device', () => {
+    applyAppearance('system', 'medium', 'full');
+    expect(document.documentElement.dataset.pageWidth).toBe('full');
+    delete document.documentElement.dataset.pageWidth;
+    applyAppearance();   // as at start-up, before the settings load
+    expect(document.documentElement.dataset.pageWidth).toBe('full');
+    applyAppearance('system', 'medium', 'normal');
+    expect(document.documentElement.dataset.pageWidth).toBeUndefined();
+    applyAppearance('system', 'medium', 'bogus');
+    expect(document.documentElement.dataset.pageWidth).toBeUndefined();
   });
 });
 
