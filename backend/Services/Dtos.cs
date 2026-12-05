@@ -1,6 +1,7 @@
 namespace Journal.Services;
 
-public record TagDto(int Id, string Name, string Source);
+/// <summary>A tag on an entry. <c>Journal</c> tags (with their <c>Color</c>) come first.</summary>
+public record TagDto(int Id, string Name, string Source, bool Journal = false, string? Color = null);
 
 public record EntryDto(
     Guid Id, string Date, string Content, int Version, int WordCount,

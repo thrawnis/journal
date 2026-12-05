@@ -82,12 +82,18 @@ public class EntryService(AppDbContext db, EncryptionService encryption, TagServ
     public Task<EntryAiData?> AiDataAsync(Guid entryId) =>
         db.EntryAiData.AsNoTracking().FirstOrDefaultAsync(a => a.EntryId == entryId);
 
+    /// <summary>An entry's tags as the app shows them: journals first (with their colours), then the rest, each by name.</summary>
+    public static List<TagDto> TagDtos(IEnumerable<EntryTag> entryTags, Dictionary<int, string> tagNames) =>
+        entryTags.Where(t => tagNames.ContainsKey(t.TagId))
+            .Select(t => (tagNames as TagNames)?.Journals.TryGetValue(t.TagId, out var color) == true
+                ? new TagDto(t.TagId, tagNames[t.TagId], t.Source.ToString().ToLowerInvariant(), true, color)
+                : new TagDto(t.TagId, tagNames[t.TagId], t.Source.ToString().ToLowerInvariant()))
+            .OrderBy(t => t.Journal ? 0 : 1).ThenBy(t => t.Name, StringComparer.OrdinalIgnoreCase).ToList();
+
     /// <summary>The day as the app shows it. <paramref name="ai"/> is the entry's AI data (pass it explicitly so it's never left out by accident).</summary>
     public EntryDto ToDto(UserKey key, JournalEntry e, IEnumerable<EntryTag> entryTags, Dictionary<int, string> tagNames, EntryAiData? ai) => new(
         e.Id, e.EntryDate.ToString("yyyy-MM-dd"), Decrypt(key, e), e.Version, e.WordCount, e.CreatedAt, e.UpdatedAt,
-        entryTags.Where(t => tagNames.ContainsKey(t.TagId))
-            .Select(t => new TagDto(t.TagId, tagNames[t.TagId], t.Source.ToString().ToLowerInvariant()))
-            .OrderBy(t => t.Name, StringComparer.OrdinalIgnoreCase).ToList(),
+        TagDtos(entryTags, tagNames),
         CurrentSummary(key, e, ai),
         e.ContentEncrypted.Length > 0 && ai?.ProcessedHash != e.ContentHash,
         ai?.ProcessedAt, ai?.Error,

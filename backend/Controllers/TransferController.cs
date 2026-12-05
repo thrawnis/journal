@@ -22,10 +22,10 @@ public class TransferController(AppDbContext db, EntryService entries, TagServic
     /// day of its period; <c>Note</c> says why it should be checked (only part of a date, or a range of dates, was given).
     /// </summary>
     public record ParsedDay(string Date, string Content, List<string> Tags, string? Summary, int Words, string Precision, string? Title, string? Note,
-        bool Starred = false, int? Mood = null);
+        bool Starred = false, int? Mood = null, List<JournalRef>? Journals = null);
     private static List<ParsedDay> Days(IEnumerable<ImportedEntry> entries) => entries
         .Select(e => new ParsedDay(e.Date.ToString("yyyy-MM-dd"), EntryService.Normalize(e.Markdown), e.Tags, e.Summary, MarkdownText.WordCount(e.Markdown),
-            e.Precision.ToString().ToLowerInvariant(), e.Title, e.Note, e.Starred, e.Mood))
+            e.Precision.ToString().ToLowerInvariant(), e.Title, e.Note, e.Starred, e.Mood, e.Journals))
         .ToList();
 
     /// <summary>An example file in the structure the importer reads.</summary>
@@ -135,10 +135,14 @@ public class TransferController(AppDbContext db, EntryService entries, TagServic
         var list = await q.OrderBy(e => e.EntryDate).ThenByDescending(e => e.Precision).ThenBy(e => e.CreatedAt).ToListAsync();
         var key = await entries.KeyAsync(UserId);
         var names = await tags.NamesAsync(UserId, key);
+        // Journals are listed apart from tags (and always exported: they're how the journal is organised).
         var items = list.Select(e => new ExportEntry(e.EntryDate, entries.Decrypt(key, e),
-            e.Tags.Select(t => names.GetValueOrDefault(t.TagId)).OfType<string>().OrderBy(n => n, StringComparer.OrdinalIgnoreCase).ToList(),
+            e.Tags.Where(t => !names.Journals.ContainsKey(t.TagId)).Select(t => names.GetValueOrDefault(t.TagId)).OfType<string>()
+                .OrderBy(n => n, StringComparer.OrdinalIgnoreCase).ToList(),
             EntryService.CurrentSummary(key, e, e.Ai), e.CreatedAt, e.UpdatedAt,
-            e.Precision, e.Precision == DatePrecision.Day ? null : EntryService.DecryptTitle(key, e), e.Starred, EntryService.DecryptMood(key, e))).ToList();
+            e.Precision, e.Precision == DatePrecision.Day ? null : EntryService.DecryptTitle(key, e), e.Starred, EntryService.DecryptMood(key, e),
+            e.Tags.Where(t => names.Journals.ContainsKey(t.TagId)).Select(t => new JournalRef(names[t.TagId], names.Journals[t.TagId]))
+                .OrderBy(j => j.Name, StringComparer.OrdinalIgnoreCase).ToList())).ToList();
         var options = new ExportOptions(includeTags, summaries);
         var stamp = DateTime.UtcNow.ToString("yyyy-MM-dd");
         await audit.LogAsync(UserId, "EXPORT", $"{format}, {items.Count} entries");

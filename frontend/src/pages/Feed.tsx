@@ -8,7 +8,8 @@ import { useToday } from '../hooks/useToday';
 import { usePageTitle } from '../hooks/usePageTitle';
 import { buildFeed, gapText, mergeEntries } from '../utils/feed';
 import { tagStore } from '../utils/tagStore';
-import { describeFilter, filterKey, isFiltered, parseFilter, withFilter } from '../utils/feedFilter';
+import { NO_FILTER, describeFilter, filterKey, isFiltered, parseFilter, withFilter } from '../utils/feedFilter';
+import JournalSwitcher from '../components/JournalSwitcher';
 import FeedFilters from '../components/FeedFilters';
 import { ISO_DATE, addDays, longDate, shortDate } from '../utils/dates';
 import DayCard from '../components/DayCard';
@@ -105,7 +106,7 @@ function Feed() {
   // First page.
   useEffect(() => {
     loadFirst(++gen.current);
-    if (filter.tags.length) tagStore.ensure();
+    if (filter.tags.length || filter.journal) tagStore.ensure();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // A feed opened at a date: once it's loaded, start there.
@@ -242,7 +243,7 @@ function Feed() {
           <div className={styles.barText}>
             {filtered
               ? <span className={styles.filter}><strong>{describeFilter(filter, id => tags.find(t => t.id === id)?.name)}</strong>
-                  <button type="button" className="btn btn-small btn-ghost" onClick={() => setParams(withFilter(params, { tags: [], starred: false, kind: 'all', noSummary: false }))} aria-label="Show everything"><Icon name="close" size={16} /></button>
+                  <button type="button" className="btn btn-small btn-ghost" onClick={() => setParams(withFilter(params, NO_FILTER))} aria-label="Show everything"><Icon name="close" size={16} /></button>
                 </span>
               : stats && stats.entries > 0 && (
                   <span className="muted">
@@ -252,6 +253,7 @@ function Feed() {
                 )}
           </div>
           <div className="row">
+            <JournalSwitcher value={filter.journal} onChange={journal => { setParams(withFilter(params, { ...filter, journal })); window.scrollTo(0, 0); }} />
             <FeedFilters filter={filter} aiOn={aiOn} onChange={f => { setParams(withFilter(params, f)); window.scrollTo(0, 0); }} />
             <button type="button" className="btn" onClick={() => setCalendar(true)}><Icon name="calendar" size={18} /> Go to a day</button>
             <Link className="btn btn-ghost" to="/periods" title="Entries for a month or a year, without an exact day">Month &amp; year</Link>

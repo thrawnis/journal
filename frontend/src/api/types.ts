@@ -1,6 +1,13 @@
 export interface Tokens { accessToken: string; expiresAt: string; role: string; userName: string }
 
-export interface Tag { id: number; name: string; source: 'user' | 'ai' | 'import' }
+export interface Tag {
+  id: number; name: string; source: 'user' | 'ai' | 'import';
+  /** A journal: a tag of its own kind, shown first in its colour. */
+  journal?: boolean; color?: JournalColor | null;
+}
+
+/** The colours a journal can have (the same list as the server's). */
+export type JournalColor = 'blue' | 'green' | 'teal' | 'purple' | 'pink' | 'red' | 'orange' | 'amber' | 'slate';
 
 /** How exactly an entry is dated: a day, or only a month or a year. */
 export type Precision = 'day' | 'month' | 'year';
@@ -49,6 +56,8 @@ export interface FeedFilter {
   kind: 'all' | 'days' | 'periods';
   /** Written entries without a current AI summary. */
   noSummary: boolean;
+  /** Only the entries in this journal (the switcher at the top of the feed). */
+  journal: number | null;
 }
 
 export interface SavedSearch { name: string; query: string }
@@ -74,8 +83,8 @@ export interface Settings {
   moodEnabled: boolean;
 }
 
-export type TagKind = 'topic' | 'person' | 'place';
-export interface TagSummary { id: number; name: string; count: number; aiCount: number; kind?: TagKind }
+export type TagKind = 'topic' | 'person' | 'place' | 'journal';
+export interface TagSummary { id: number; name: string; count: number; aiCount: number; kind?: TagKind; color?: JournalColor | null }
 /** A tag marked as a person or a place, with how many entries have it and the first and last ("2019-06-10" / "2019-06" / "2019"). */
 export interface PersonOrPlace { id: number; name: string; kind: 'person' | 'place'; byUser: boolean; count: number; first: string; last: string }
 
@@ -100,6 +109,7 @@ export interface ParsedDay {
   date: string; content: string; tags: string[]; summary?: string | null; words: number;
   precision?: Precision; title?: string | null; note?: string | null;
   starred?: boolean; mood?: number | null;
+  journals?: { name: string; color?: JournalColor | null }[] | null;
 }
 export interface ParsedImport { days: ParsedDay[]; warnings: string[]; undated: string | null }
 export type AiImportStatus =

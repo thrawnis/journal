@@ -54,7 +54,7 @@ public class ImportService(AppDbContext db, EntryService entries, TagService tag
             var currentText = current is null ? "" : entries.Decrypt(key, current);
             string action;
             string? newText;
-            var marks = item.Starred || item.Mood is not null;
+            var marks = item.Starred || item.Mood is not null || item.Journals is { Count: > 0 };
             var nothing = incoming.Length == 0 && item.Tags.Count == 0 && !marks && (period.IsDay || title.Length == 0 || current is not null);
             if (nothing) { action = "empty"; newText = null; skipped++; }
             else if (currentText.Length == 0) { action = "create"; newText = incoming; created++; }
@@ -108,7 +108,18 @@ public class ImportService(AppDbContext db, EntryService entries, TagService tag
         if (item.Starred) entry.Starred = true;
         if (entry.Precision == DatePrecision.Day && entry.MoodEncrypted is null && JournalImport.ValidMood(item.Mood) is { } mood)
             entry.MoodEncrypted = EntryService.EncryptMood(key, mood);
-        var found = await tags.GetOrCreateAsync(userId, key, item.Tags);
+        // Journals: made if missing (in the colour the file gives), and the entry put in them.
+        var journals = JournalImport.CleanJournals(item.Journals) ?? [];
+        var journalTags = await tags.GetOrCreateAsync(userId, key, journals.Select(j => j.Name));
+        foreach (var t in journalTags)
+            if (t.Kind != TagKind.Journal)
+            {
+                t.Kind = TagKind.Journal;
+                t.KindByUser = true;
+                t.Color = journals.FirstOrDefault(j => j.Name.Equals(key.Decrypt(t.NameEncrypted, Purpose.TagName), StringComparison.OrdinalIgnoreCase))?.Color
+                    ?? Journals.DefaultColor;
+            }
+        var found = journalTags.Concat(await tags.GetOrCreateAsync(userId, key, item.Tags)).DistinctBy(t => t.Id);
         foreach (var t in found)
             if (entry.Tags.All(x => x.TagId != t.Id) && entry.Tags.Count < TagService.MaxPerEntry)
                 entry.Tags.Add(new EntryTag { EntryId = entry.Id, TagId = t.Id, Source = TagSource.Import });

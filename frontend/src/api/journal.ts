@@ -1,7 +1,13 @@
 import api from './client';
 import type {
-  ActivityItem, AiImportStatus, AiStatus, AskResponse, AskTurn, Entry, FeedPage, ImportResult, ParsedImport, ReminderStatus, Revision, SavedSearch, SearchResponse, Settings, TagSummary, TrashedEntry, FeedFilter, Backlink, PersonOrPlace, TagKind,
+  ActivityItem, AiImportStatus, AiStatus, AskResponse, AskTurn, Entry, FeedPage, ImportResult, ParsedImport, ReminderStatus, Revision, SavedSearch, SearchResponse, Settings, TagSummary, TrashedEntry, FeedFilter, Backlink, PersonOrPlace, TagKind, JournalColor,
 } from './types';
+
+/** The feed's tags filter: its tags, plus the journal chosen in the switcher (a journal is a tag). */
+const feedTags = (filter?: Partial<FeedFilter>) => {
+  const ids = [...new Set([...(filter?.tags ?? []), ...(filter?.journal ? [filter.journal] : [])])];
+  return ids.length ? ids.join(',') : undefined;
+};
 
 export type SaveResponse = { status: 'saved' | 'unchanged'; entry: Entry | null };
 
@@ -14,7 +20,7 @@ export const entriesApi = {
     api.get<FeedPage>('/entries', {
       params: {
         before: before ?? undefined, after: after ?? undefined, limit,
-        tags: filter?.tags?.length ? filter.tags.join(',') : undefined,
+        tags: feedTags(filter),
         starred: filter?.starred || undefined,
         kind: filter?.kind && filter.kind !== 'all' ? filter.kind : undefined,
         noSummary: filter?.noSummary || undefined,
@@ -70,6 +76,11 @@ export const tagsApi = {
   people: () => api.get<PersonOrPlace[]>('/tags/people').then(r => r.data),
   /** Marks a tag as a person, a place or neither; the AI leaves it alone after that. */
   setKind: (id: number, kind: TagKind) => api.put<{ id: number; kind: TagKind }>(`/tags/${id}/kind`, { kind }).then(r => r.data),
+  /** A new journal. A tag that already has the name becomes it (with its entries). */
+  newJournal: (name: string, color: JournalColor) =>
+    api.post<{ id: number; name: string; kind: 'journal'; color: JournalColor }>('/tags/journals', { name, color }).then(r => r.data),
+  /** A journal's colour. */
+  setColor: (id: number, color: JournalColor) => api.put<{ id: number; color: JournalColor }>(`/tags/${id}/color`, { color }).then(r => r.data),
 };
 
 export interface SearchParams {

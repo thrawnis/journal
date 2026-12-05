@@ -25,6 +25,9 @@ Entries are stored as Markdown, so they stay portable.
 - **Search** by words, "exact phrases", `-excluded` words, `*`/`?` wildcards,
   `#tags`, date ranges, stars and ratings, and save searches to run again. Or
   jump to any day from the calendar.
+- **Several journals.** Keep journals like Travel or Work side by side, each
+  in its own colour; an entry can be in any number of them, and the journal
+  shows all of them or one at a time.
 - **Favourites and filters.** Star entries, filter the journal to starred
   entries, several tags, or just days or month and year entries.
 - **Optional day ratings** from 1 to 5, encrypted like the writing, colour the

@@ -14,6 +14,7 @@ import { periodLabel } from '../utils/period';
 import { wildcardMatcher } from '../utils/wildcard';
 import Icon from '../components/Icon';
 import styles from './Search.module.css';
+import { journalColor } from '../utils/journals';
 
 /** Keyword / date / tag search. The query lives in the URL so Back returns to the same results. */
 export default function Search() {
@@ -227,7 +228,13 @@ export default function Search() {
                   <span className={styles.snippet}>
                     {highlightPieces(r.snippet, r.highlights).map((p, i) => p.hit ? <mark key={i}>{p.text}</mark> : <span key={i}>{p.text}</span>)}
                   </span>
-                  {r.tags.length > 0 && <span className={styles.rtags}>{r.tags.map(t => <span key={t.id}>#{t.name}</span>)}</span>}
+                  {r.tags.length > 0 && (
+                    <span className={styles.rtags}>
+                      {r.tags.map(t => t.journal
+                        ? <span key={t.id} className={styles.rjournal} style={{ background: journalColor(t.color) }} title={`Journal: ${t.name}`}>{t.name}</span>
+                        : <span key={t.id}>#{t.name}</span>)}
+                    </span>
+                  )}
                 </Link>
               </li>
             ))}

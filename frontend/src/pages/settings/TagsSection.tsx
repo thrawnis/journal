@@ -6,11 +6,13 @@ import { tagStore } from '../../utils/tagStore';
 import { alertDialog, confirmDialog, promptDialog } from '../../utils/dialogs';
 import { wildcardMatcher, fold } from '../../utils/wildcard';
 import { normalizeTag } from '../../utils/tags';
+import { isJournal } from '../../utils/journals';
 import Modal from '../../components/Modal';
 import styles from './Settings.module.css';
 
 export default function TagsSection() {
-  const tags = useSyncExternalStore(tagStore.subscribe, tagStore.get);
+  const all = useSyncExternalStore(tagStore.subscribe, tagStore.get);
+  const tags = all.filter(t => !isJournal(t)); // journals have their own screen
   const [filter, setFilter] = useState('');
   const [merging, setMerging] = useState<number | null>(null);
   useEffect(() => { void tagStore.refresh().catch(() => undefined); }, []);
@@ -20,9 +22,9 @@ export default function TagsSection() {
     if (name === null || normalizeTag(name) === current) return;
     const n = normalizeTag(name);
     if (!n) return;
-    const clash = tags.find(t => t.id !== id && fold(t.name) === fold(n));
+    const clash = all.find(t => t.id !== id && fold(t.name) === fold(n));
     if (clash) {
-      if (await confirmDialog(`A tag named "${clash.name}" already exists. Merge "${current}" into it?`, { confirmLabel: 'Merge' })) await merge(id, clash.id);
+      if (await confirmDialog(`A ${isJournal(clash) ? "journal" : "tag"} named "${clash.name}" already exists. Merge "${current}" into it?`, { confirmLabel: 'Merge' })) await merge(id, clash.id);
       return;
     }
     try { await tagsApi.rename(id, n); await tagStore.refresh(); }
@@ -48,7 +50,7 @@ export default function TagsSection() {
   return (
     <section id="tags" className={`card ${styles.section}`}>
       <h2>Tags</h2>
-      <p className={styles.lead}>Rename, merge or delete tags. Names are unique, ignoring capitals.</p>
+      <p className={styles.lead}>Rename, merge or delete tags. Names are unique, ignoring capitals. Journals are under <Link to="/settings/journals">Journals</Link>.</p>
       {tags.length === 0 ? <p className="muted">No tags yet. Add them under any day.</p> : (
         <>
           {tags.length > 8 && <input className="input" placeholder="Filter tags (use * as a wildcard)" aria-label="Filter tags" value={filter} onChange={e => setFilter(e.target.value)} style={{ marginBottom: 8 }} />}

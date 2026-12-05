@@ -2,11 +2,12 @@ import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } fro
 import type { FeedFilter } from '../api/types';
 import { tagStore } from '../utils/tagStore';
 import { wildcardMatcher } from '../utils/wildcard';
-import { NO_FILTER, isFiltered } from '../utils/feedFilter';
+import { NO_FILTER, hasPanelFilters } from '../utils/feedFilter';
+import { isJournal } from '../utils/journals';
 import Icon from './Icon';
 import styles from './FeedFilters.module.css';
 
-/** The feed's "Filter" button and its panel: starred, kind of entry, several tags, and (with AI on) missing summaries. */
+/** The feed's "Filter" button and its panel: starred, kind of entry, several tags, and (with AI on) missing summaries. The journal is chosen in its own switcher. */
 export default function FeedFilters({ filter, onChange, aiOn }: { filter: FeedFilter; onChange: (f: FeedFilter) => void; aiOn: boolean }) {
   const [open, setOpen] = useState(false);
   const [find, setFind] = useState('');
@@ -26,7 +27,7 @@ export default function FeedFilters({ filter, onChange, aiOn }: { filter: FeedFi
 
   const shown = useMemo(() => {
     const m = wildcardMatcher(find);
-    return tags.filter(t => t.count > 0 || filter.tags.includes(t.id)).filter(t => !find.trim() || m(t.name) || filter.tags.includes(t.id));
+    return tags.filter(t => !isJournal(t)).filter(t => t.count > 0 || filter.tags.includes(t.id)).filter(t => !find.trim() || m(t.name) || filter.tags.includes(t.id));
   }, [tags, find, filter.tags]);
 
   const set = (patch: Partial<FeedFilter>) => onChange({ ...filter, ...patch });
@@ -68,7 +69,7 @@ export default function FeedFilters({ filter, onChange, aiOn }: { filter: FeedFi
             </div>
           </div>
           <div className="row">
-            {isFiltered(filter) && <button type="button" className="btn btn-small btn-ghost" onClick={() => onChange(NO_FILTER)}>Clear filters</button>}
+            {hasPanelFilters(filter) && <button type="button" className="btn btn-small btn-ghost" onClick={() => onChange({ ...NO_FILTER, journal: filter.journal })}>Clear filters</button>}
             <button type="button" className="btn btn-small" onClick={() => setOpen(false)}>Done</button>
           </div>
         </div>

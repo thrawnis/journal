@@ -25,11 +25,12 @@ public static class ImportTemplate
                 "Dates can be written like *Thursday, January 1, 2026*, *January 1, 2026*, *1 January 2026* or *2026-01-01*.\n",
                 ["example"], null, at, at),
             new(new DateOnly(2026, 1, 2),
-                "The line just under a date can list the day's tags, like *Tags: example, family* above. It's optional.\n\n" +
+                "The lines just under a date can list the day's tags, like *Tags: example, family* above, and the journals it belongs in, " +
+                "like *Journals: Personal*. Both are optional.\n\n" +
                 "Formatting comes across too:\n\n" +
                 "- **bold**, *italic*, <u>underline</u> and ~~strike~~\n- bulleted and numbered lists\n- [x] checklists\n\n" +
                 "> Quotes, and [links](https://example.com).\n",
-                ["example", "family"], null, at, at),
+                ["example", "family"], null, at, at, Journals: [new JournalRef("Personal")]),
             new(new DateOnly(2026, 1, 3),
                 "Days can be in any order. If the same date appears twice, both parts are joined into one day.\n\n" +
                 "A day can also be starred and rated from 1 to 5, with lines like *Starred: yes* and *Mood: 4/5* above. Both are optional.\n\n" +

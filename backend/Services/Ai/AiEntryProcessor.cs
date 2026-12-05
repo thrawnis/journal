@@ -119,8 +119,10 @@ public class AiEntryProcessor(AppDbContext db, IAiClient ai, EntryService entrie
             if (user.AiAutoSummary || user.AiAutoTags)
             {
                 var existing = await tags.NamesAsync(user.Id, key);
+                // Journals are the person's own filing, not something the AI suggests.
                 var reply = await ai.ChatAsync(
-                    [new ChatMessage("system", SystemPrompt), new ChatMessage("user", UserPrompt(Period.Of(entry), plain, existing.Values.OrderBy(n => n), title))],
+                    [new ChatMessage("system", SystemPrompt), new ChatMessage("user", UserPrompt(Period.Of(entry), plain,
+                        existing.Where(n => !existing.Journals.ContainsKey(n.Key)).Select(n => n.Value).OrderBy(n => n), title))],
                     json: true, ct);
                 var (newSummary, newTags) = ParseReply(reply);
                 var names = ParseNames(reply);
@@ -172,7 +174,8 @@ public class AiEntryProcessor(AppDbContext db, IAiClient ai, EntryService entrie
     {
         var rejected = EntryService.RejectedTags(key, entry.Ai);
         var allowed = suggested.Where(t => !rejected.Contains(t)).ToList();
-        var wanted = await tags.GetOrCreateAsync(userId, key, allowed);
+        // The AI never puts an entry in a journal, even if it suggests a journal's name.
+        var wanted = (await tags.GetOrCreateAsync(userId, key, allowed)).Where(t => t.Kind != TagKind.Journal).ToList();
         var wantedIds = wanted.Select(t => t.Id).ToHashSet();
         // People and places: the AI marks a tag once; it never changes what the person chose, or one already marked.
         foreach (var t in wanted.Where(t => !t.KindByUser && t.Kind == TagKind.Topic))
@@ -191,10 +194,10 @@ public class AiEntryProcessor(AppDbContext db, IAiClient ai, EntryService entrie
     public static async Task<int> DeleteAiDataAsync(AppDbContext db, string userId)
     {
         await db.EntryTags.Where(t => t.Source == TagSource.Ai && t.Entry.UserId == userId).ExecuteDeleteAsync();
-        await db.Tags.Where(t => t.UserId == userId && !t.KindByUser && t.Kind != TagKind.Topic)
+        await db.Tags.Where(t => t.UserId == userId && !t.KindByUser && (t.Kind == TagKind.Person || t.Kind == TagKind.Place))
             .ExecuteUpdateAsync(s => s.SetProperty(t => t.Kind, TagKind.Topic));
         var n = await db.EntryAiData.Where(a => a.UserId == userId).ExecuteDeleteAsync();
-        await db.Tags.Where(t => t.UserId == userId && !t.Entries.Any()).ExecuteDeleteAsync();
+        await db.Tags.Where(t => t.UserId == userId && t.Kind != TagKind.Journal && !t.Entries.Any()).ExecuteDeleteAsync();
         return n;
     }
 }

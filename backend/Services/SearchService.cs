@@ -162,7 +162,7 @@ public partial class SearchService(AppDbContext db, EntryService entries, TagSer
 
             var (snippet, ranges) = Snippet(plain, highlights);
             hits.Add(new SearchHit(e.EntryDate.ToString("yyyy-MM-dd"), snippet, ranges, score, e.WordCount,
-                e.Tags.Where(x => tagNames.ContainsKey(x.TagId)).Select(x => new TagDto(x.TagId, tagNames[x.TagId], x.Source.ToString().ToLowerInvariant())).ToList(),
+                EntryService.TagDtos(e.Tags, tagNames),
                 summary, e.Id, e.Precision.ToString().ToLowerInvariant(), Period.Of(e).Key, string.IsNullOrEmpty(title) ? null : title, e.Starred, mood));
         }
         if (sort == "relevance") hits = hits.OrderByDescending(h => h.Score).ThenByDescending(h => h.Date, StringComparer.Ordinal).ToList();

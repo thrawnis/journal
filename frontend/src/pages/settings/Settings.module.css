@@ -61,3 +61,17 @@
 .addressText strong { display: block; }
 .addressText span { color: var(--muted); font-size: 0.875rem; }
 .addressActions { display: flex; gap: 6px; }
+
+/* Journals */
+.journalChip {
+  display: inline-flex; align-items: center; min-height: 28px; padding: 2px 12px; border-radius: 999px;
+  color: var(--journal-text); font-weight: 600; font-size: 0.875rem; max-width: 100%; overflow-wrap: anywhere;
+}
+.colors { border: none; margin: 0; padding: 0; min-width: 0; }
+.swatches { display: flex; flex-wrap: wrap; gap: 6px; }
+.swatch { position: relative; width: 26px; height: 26px; border-radius: 50%; cursor: pointer; }
+.swatch input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.swatch:has(input:checked) { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--text); }
+.swatch:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 4px; }
+.newJournal { display: grid; gap: 12px; max-width: 28rem; }
+.newJournal :global(.field) { margin: 0; }

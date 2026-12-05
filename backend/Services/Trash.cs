@@ -65,7 +65,7 @@ public class Trash(AppDbContext db, EntryService entries, TagService tags)
     {
         var cutoff = utcNow.AddDays(-KeepDays);
         var n = await db.Entries.IgnoreQueryFilters().Where(e => e.DeletedAt != null && e.DeletedAt < cutoff).ExecuteDeleteAsync(ct);
-        if (n > 0) await db.Tags.Where(t => !t.Entries.Any()).ExecuteDeleteAsync(ct);
+        if (n > 0) await db.Tags.Where(t => t.Kind != TagKind.Journal && !t.Entries.Any()).ExecuteDeleteAsync(ct);
         return n;
     }
 }

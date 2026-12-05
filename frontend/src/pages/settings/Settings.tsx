@@ -7,6 +7,7 @@ import AiSection from './AiSection';
 import RemindersSection from './RemindersSection';
 import TransferSection from './TransferSection';
 import TagsSection from './TagsSection';
+import JournalsSection from './JournalsSection';
 import SecuritySection from './SecuritySection';
 import ProfileSection from './ProfileSection';
 import { SETTINGS_LINKS, SETTINGS_SCREENS } from './screens';
@@ -18,6 +19,7 @@ const SCREENS: Record<string, () => React.ReactElement> = {
   reminders: () => <RemindersSection />,
   ai: () => <AiSection />,
   transfer: () => <TransferSection />,
+  journals: () => <JournalsSection />,
   tags: () => <TagsSection />,
   security: () => <SecuritySection />,
 };

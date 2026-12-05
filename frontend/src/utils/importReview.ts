@@ -1,4 +1,5 @@
-import type { ImportDay, ParsedImport, Precision } from '../api/types';
+import type { ImportDay, JournalColor, ParsedImport, Precision } from '../api/types';
+import { fold } from './wildcard';
 import { isValidDate } from './dates';
 import { mergeTagNames } from './tags';
 import { normalizeTitle, periodKey, validPeriod } from './period';
@@ -14,6 +15,10 @@ export interface ReviewDay {
   content: string;
   /** Comma-separated, as typed. */
   tags: string;
+  /** The journals it goes in: comma-separated, as typed (made on import if missing). */
+  journals: string;
+  /** The colours the file gave its journals, by name without case (new journals get them). */
+  journalColors?: Record<string, JournalColor | null | undefined>;
   summary?: string | null;
   starred?: boolean;
   /** Days only. */
@@ -29,10 +34,13 @@ let nextKey = 1;
 export function toReview(parsed: ParsedImport): ReviewDay[] {
   const rows: ReviewDay[] = parsed.days.map(d => ({
     key: nextKey++, date: d.date, precision: d.precision ?? 'day', title: d.title ?? '',
-    content: d.content, tags: d.tags.join(', '), summary: d.summary, starred: !!d.starred, mood: d.mood ?? null, include: true, note: d.note ?? null,
+    content: d.content, tags: d.tags.join(', '),
+    journals: (d.journals ?? []).map(j => j.name).join(', '),
+    journalColors: Object.fromEntries((d.journals ?? []).map(j => [fold(j.name), j.color])),
+    summary: d.summary, starred: !!d.starred, mood: d.mood ?? null, include: true, note: d.note ?? null,
   }));
   if (parsed.undated?.trim()) {
-    rows.unshift({ key: nextKey++, date: '', precision: 'day', title: '', content: parsed.undated, tags: '', include: false,
+    rows.unshift({ key: nextKey++, date: '', precision: 'day', title: '', content: parsed.undated, tags: '', journals: '', include: false,
       note: 'This text came before the first date. Give it a date to import it.' });
   }
   return rows;
@@ -69,7 +77,7 @@ export function rowProblem(d: ReviewDay): string | undefined {
     if (!isValidDate(d.date)) return "That date isn't valid.";
   } else if (!validPeriod(d.precision, d.date)) return 'Enter a year between 1800 and 2299.';
   const hasTitle = d.precision !== 'day' && normalizeTitle(d.title).length > 0;
-  if (!d.content.trim() && tagList(d.tags).length === 0 && !hasTitle && !d.starred && !(d.precision === 'day' && d.mood)) return 'This entry is empty. Add text or tags, or leave it out.';
+  if (!d.content.trim() && tagList(d.tags).length === 0 && tagList(d.journals).length === 0 && !hasTitle && !d.starred && !(d.precision === 'day' && d.mood)) return 'This entry is empty. Add text or tags, or leave it out.';
   return undefined;
 }
 
@@ -92,6 +100,7 @@ export function toImportFile(days: ReviewDay[]): File {
     return {
       date: periodKey(d.precision, d.date), content: d.content, tags: tagList(d.tags), summary: d.summary ?? null,
       ...(title ? { title } : {}),
+      ...(tagList(d.journals).length ? { journals: tagList(d.journals).map(name => ({ name, color: d.journalColors?.[fold(name)] ?? null })) } : {}),
       ...(d.starred ? { starred: true } : {}),
       ...(d.precision === 'day' && d.mood ? { mood: d.mood } : {}),
     };
@@ -109,9 +118,9 @@ export const markAllChecked = (days: ReviewDay[]) => days.map(d => (d.note ? { .
 export const flaggedToMonths = (days: ReviewDay[]) =>
   days.map(d => (d.note && d.precision !== 'month' ? { ...d, ...precisionPatch(d, 'month') } : d));
 
-/** Whether an entry has nothing to import: no text, tags, title, star or rating. */
+/** Whether an entry has nothing to import: no text, tags, journals, title, star or rating. */
 export const isEmptyRow = (d: ReviewDay) =>
-  !d.content.trim() && tagList(d.tags).length === 0 && !(d.precision !== 'day' && normalizeTitle(d.title)) && !d.starred && !(d.precision === 'day' && d.mood);
+  !d.content.trim() && tagList(d.tags).length === 0 && tagList(d.journals).length === 0 && !(d.precision !== 'day' && normalizeTitle(d.title)) && !d.starred && !(d.precision === 'day' && d.mood);
 
 /** Empty entries left out. */
 export const leaveOutEmpty = (days: ReviewDay[]) => days.map(d => (d.include && isEmptyRow(d) ? { ...d, include: false } : d));

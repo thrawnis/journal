@@ -17,10 +17,20 @@ public class Tag
     /// <summary>Whether the tag names a person or a place (People &amp; places). Set by the AI, or by the person (then the AI leaves it alone).</summary>
     public TagKind Kind { get; set; }
     public bool KindByUser { get; set; }
+    /// <summary>A journal's colour (one of <see cref="Journals.Colors"/>); null for other tags.</summary>
+    [MaxLength(16)] public string? Color { get; set; }
     public ICollection<EntryTag> Entries { get; set; } = [];
 }
 
-public enum TagKind { Topic = 0, Person = 1, Place = 2 }
+/// <summary>Topic: an ordinary tag. Person/Place: People &amp; places. Journal: one of the person's journals (never set or changed by the AI).</summary>
+public enum TagKind { Topic = 0, Person = 1, Place = 2, Journal = 3 }
+
+public static class Journals
+{
+    public static readonly string[] Colors = ["blue", "green", "teal", "purple", "pink", "red", "orange", "amber", "slate"];
+    public const string DefaultColor = "blue";
+    public static string? ValidColor(string? c) => c is not null && Colors.Contains(c) ? c : null;
+}
 
 public enum TagSource { User = 0, Ai = 1, Import = 2 }
 

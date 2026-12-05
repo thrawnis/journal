@@ -16,6 +16,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
   {
     date: '2026-12-05',
     items: [
+      'Journals: keep separate journals, like Travel or Work, side by side. Make them in Settings → Journals, each in its own colour. Put an entry in one or several with "+ Journal" under it; its journals show first, in their colours, before its tags. The picker at the top of your journal shows all journals or just one. Exports keep which journals each entry is in, and bring them back when imported.',
       'After your AI server has been down, "Retry failed entries now" in Settings → AI tries every entry that failed again straight away, instead of waiting up to half an hour.',
       'Click your name in the top corner (the circle with your initial on a phone) for your profile, settings, or to sign out.',
       'Settings is now split into separate screens — Profile, Appearance & writing, Reminders, AI, Import & export, Tags and Security — instead of one long page. Your time zone and the day your week starts are now under Profile.',

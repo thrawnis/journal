@@ -3,7 +3,7 @@ import {
   flaggedToMonths, importDayKey, isEmptyRow, leaveOutEmpty, markAllChecked, precisionPatch, reviewKey, rowProblem, tagIncluded, tagList, toImportFile, toReview, wordCount, type ReviewDay,
 } from '../utils/importReview';
 
-const day = (over: Partial<ReviewDay> = {}): ReviewDay => ({ key: 1, date: '2026-06-01', precision: 'day', title: '', content: 'Hello', tags: '', include: true, note: null, ...over });
+const day = (over: Partial<ReviewDay> = {}): ReviewDay => ({ key: 1, date: '2026-06-01', precision: 'day', title: '', content: 'Hello', tags: '', journals: '', include: true, note: null, ...over });
 
 describe('importReview', () => {
   it('puts text without a date first, left out', () => {
@@ -105,5 +105,17 @@ describe('importReview', () => {
     expect(tagged.map(d => d.tags)).toEqual(['old diary', 'old diary', 'old diary', 'old diary', 'x']);
     expect(tagIncluded([day({ tags: 'Old Diary' })], 'old diary')[0].tags).toBe('Old Diary');
     expect(tagIncluded(rows, '  ')).toBe(rows);
+  });
+
+  it('carries journals, with the colours the file gave them, into the import file', async () => {
+    const rows = toReview({ days: [{ date: '2026-06-01', content: 'A', tags: [], words: 1, journals: [{ name: 'Travel', color: 'teal' }] }], warnings: [], undated: null });
+    expect(rows[0].journals).toBe('Travel');
+    const edited = [{ ...rows[0], journals: 'travel, Work ,travel' }];
+    const json = JSON.parse(await toImportFile(edited).text());
+    expect(json.entries[0].journals).toEqual([{ name: 'travel', color: 'teal' }, { name: 'Work', color: null }]);
+    expect(JSON.parse(await toImportFile([day()]).text()).entries[0].journals).toBeUndefined();
+    // An entry in a journal isn't empty.
+    expect(isEmptyRow(day({ content: '', journals: 'Travel' }))).toBe(false);
+    expect(rowProblem(day({ content: '', journals: 'Travel' }))).toBeUndefined();
   });
 });

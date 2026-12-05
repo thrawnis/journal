@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { aiApi, tagsApi } from '../api/journal';
 import { errorMessage } from '../api/client';
-import type { PersonOrPlace, TagKind } from '../api/types';
+import type { PersonOrPlace } from '../api/types';
 import { useAuth } from '../contexts/auth';
 import { usePageTitle } from '../hooks/usePageTitle';
 import { shortDate } from '../utils/dates';
@@ -51,7 +51,7 @@ export default function People() {
     } finally { setBusy(false); }
   };
 
-  const setKind = async (p: PersonOrPlace, kind: TagKind) => {
+  const setKind = async (p: PersonOrPlace, kind: 'person' | 'place' | 'topic') => {
     setError('');
     try {
       await tagsApi.setKind(p.id, kind);
@@ -80,7 +80,7 @@ export default function People() {
                     </span>
                   </div>
                   <select className={`select ${styles.kind}`} value={p.kind} aria-label={`What “${p.name}” is`}
-                    onChange={e => void setKind(p, e.target.value as TagKind)}>
+                    onChange={e => void setKind(p, e.target.value as 'person' | 'place' | 'topic')}>
                     <option value="person">Person</option>
                     <option value="place">Place</option>
                     <option value="topic">Neither</option>

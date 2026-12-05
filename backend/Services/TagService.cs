@@ -26,11 +26,17 @@ public partial class TagService(AppDbContext db)
 
     public static string IndexOf(UserKey key, string name) => key.Hash("tag:" + name.ToLowerInvariant());
 
-    /// <summary>The user's tags, decrypted, by id.</summary>
-    public async Task<Dictionary<int, string>> NamesAsync(string userId, UserKey key)
+    /// <summary>The user's tags, decrypted, by id (with which are journals, and their colours).</summary>
+    public async Task<TagNames> NamesAsync(string userId, UserKey key)
     {
         var tags = await db.Tags.AsNoTracking().Where(t => t.UserId == userId).ToListAsync();
-        return tags.ToDictionary(t => t.Id, t => key.Decrypt(t.NameEncrypted, Purpose.TagName));
+        var names = new TagNames();
+        foreach (var t in tags)
+        {
+            names[t.Id] = key.Decrypt(t.NameEncrypted, Purpose.TagName);
+            if (t.Kind == TagKind.Journal) names.Journals[t.Id] = t.Color ?? Journals.DefaultColor;
+        }
+        return names;
     }
 
     /// <summary>Finds or creates tags with these names (saved immediately). Returns them in the order given, without duplicates.</summary>
@@ -65,5 +71,11 @@ public partial class TagService(AppDbContext db)
 
     /// <summary>Removes tags no entry uses any more.</summary>
     public async Task DeleteUnusedAsync(string userId) =>
-        await db.Tags.Where(t => t.UserId == userId && !t.Entries.Any()).ExecuteDeleteAsync();
+        await db.Tags.Where(t => t.UserId == userId && t.Kind != TagKind.Journal && !t.Entries.Any()).ExecuteDeleteAsync();
+}
+
+/// <summary>Tag names by id; <see cref="Journals"/> holds the journals among them, with their colours.</summary>
+public class TagNames : Dictionary<int, string>
+{
+    public Dictionary<int, string> Journals { get; } = [];
 }

@@ -21,7 +21,8 @@
 .result:hover { border-color: var(--accent); }
 .date { font-weight: 700; }
 .snippet { font-family: var(--font-reading); line-height: 1.55; color: var(--text); }
-.rtags { display: flex; gap: 8px; flex-wrap: wrap; font-size: 0.8125rem; color: var(--muted); }
+.rtags { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; font-size: 0.8125rem; color: var(--muted); }
+.rjournal { padding: 1px 9px; border-radius: 999px; color: var(--journal-text); font-weight: 600; }
 .options { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; align-items: end; margin-bottom: 12px; }
 .options .select { width: auto; }
 .saved { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 12px; }

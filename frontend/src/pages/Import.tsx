@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Link } from 'react-router-dom';
 import { transferApi } from '../api/journal';
 import { errorMessage } from '../api/client';
@@ -15,6 +15,7 @@ import {
 } from '../utils/importReview';
 import { monthNames, periodLabel, validPeriod } from '../utils/period';
 import { tagStore } from '../utils/tagStore';
+import { isJournal } from '../utils/journals';
 import MarkdownView from '../components/MarkdownView';
 import Icon from '../components/Icon';
 import { MOODS, moodLabel } from '../utils/mood';
@@ -43,6 +44,8 @@ export default function Import() {
   const [step, setStep] = useState<Step>({ kind: 'choose' });
   const [file, setFile] = useState<File | null>(null);
   const [useAi, setUseAi] = useState(false);
+  const journalListId = useId();
+  const allTags = useSyncExternalStore(tagStore.subscribe, tagStore.get);
   const [defaultDate, setDefaultDate] = useState('');
   const [year, setYear] = useState('');
   const [error, setError] = useState<string>();
@@ -65,6 +68,7 @@ export default function Import() {
 
   const startReview = (parsed: ParsedImport) => {
     setDays(toReview(parsed));
+    tagStore.ensure();
     setWarnings(parsed.warnings);
     setCheck(null);
     setEditing(null);
@@ -268,6 +272,7 @@ export default function Import() {
   // ── Review ──
   return (
     <div className={styles.page}>
+      <datalist id={journalListId}>{allTags.filter(isJournal).map(j => <option key={j.id} value={j.name} />)}</datalist>
       <section className={`card ${styles.card}`}>
         <h1>Review before importing</h1>
         <p className={styles.lead}>
@@ -378,6 +383,12 @@ export default function Import() {
                 <label className="label" htmlFor={`tags-${d.key}`}>Tags</label>
                 <input id={`tags-${d.key}`} className="input" value={d.tags} placeholder="comma, separated" onChange={e => change(d.key, { tags: e.target.value })}
                   onBlur={() => change(d.key, { tags: tagList(d.tags).join(', ') })} />
+              </div>
+              <div className={styles.tagsRow}>
+                <label className="label" htmlFor={`journals-${d.key}`}>Journals</label>
+                <input id={`journals-${d.key}`} className="input" value={d.journals} placeholder="Optional: the journals it goes in" list={journalListId}
+                  onChange={e => change(d.key, { journals: e.target.value })}
+                  onBlur={() => change(d.key, { journals: tagList(d.journals).join(', ') })} />
               </div>
               {editing === d.key ? (
                 <>

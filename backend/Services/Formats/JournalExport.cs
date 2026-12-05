@@ -8,7 +8,7 @@ using Journal.Models;
 namespace Journal.Services.Formats;
 
 public record ExportEntry(DateOnly Date, string Markdown, IReadOnlyList<string> Tags, string? Summary, DateTime CreatedAt, DateTime UpdatedAt,
-    DatePrecision Precision = DatePrecision.Day, string? Title = null, bool Starred = false, int? Mood = null)
+    DatePrecision Precision = DatePrecision.Day, string? Title = null, bool Starred = false, int? Mood = null, IReadOnlyList<JournalRef>? Journals = null)
 {
     public Period Period => new(Date, Precision);
 }
@@ -38,6 +38,7 @@ public static class JournalExport
         var lines = new List<string>();
         if (e.Starred) lines.Add("Starred: yes");
         if (e.Mood is { } m) lines.Add($"Mood: {m}/5");
+        if (e.Journals is { Count: > 0 } js) lines.Add("Journals: " + string.Join(", ", js.Select(j => j.Name)));
         if (o.IncludeTags && e.Tags.Count > 0) lines.Add("Tags: " + string.Join(", ", e.Tags));
         if (o.IncludeSummaries && !string.IsNullOrWhiteSpace(e.Summary)) lines.Add("Summary: " + e.Summary.Trim().Replace("\n", " "));
         return lines;
@@ -105,6 +106,7 @@ public static class JournalExport
                 if (!e.Period.IsDay && !string.IsNullOrWhiteSpace(e.Title)) w.Write("title: " + YamlString(e.Title.Trim()) + "\n");
                 if (e.Starred) w.Write("starred: true\n");
                 if (e.Mood is { } mood) w.Write($"mood: {mood}\n");
+                if (e.Journals is { Count: > 0 } js) w.Write("journals: [" + string.Join(", ", js.Select(j => YamlString(j.Name))) + "]\n");
                 if (o.IncludeTags && e.Tags.Count > 0) w.Write("tags: [" + string.Join(", ", e.Tags.Select(YamlString)) + "]\n");
                 if (o.IncludeSummaries && !string.IsNullOrWhiteSpace(e.Summary)) w.Write("summary: " + YamlString(e.Summary.Trim().Replace("\n", " ")) + "\n");
                 w.Write("---\n\n");
@@ -134,7 +136,7 @@ public static class JournalExport
                 o.IncludeSummaries ? e.Summary : null,
                 e.CreatedAt, e.UpdatedAt,
                 e.Period.IsDay || string.IsNullOrWhiteSpace(e.Title) ? null : e.Title.Trim(),
-                e.Starred ? true : null, e.Mood)).ToList()),
+                e.Starred ? true : null, e.Mood, e.Journals is { Count: > 0 } js ? js.ToList() : null)).ToList()),
             new JsonSerializerOptions { WriteIndented = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
                 DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull });
 }
@@ -145,4 +147,7 @@ public record JsonExport(string Format, int Version, DateTime ExportedAt, List<J
 }
 /// <summary>One entry in the JSON export. <c>Date</c> is "2026-06-01" for a day, or "2026-06" / "2026" for a month or year entry (which can have a title).</summary>
 public record JsonExportEntry(string Date, string Content, List<string>? Tags, string? Summary, DateTime? CreatedAt, DateTime? UpdatedAt, string? Title = null,
-    bool? Starred = null, int? Mood = null);
+    bool? Starred = null, int? Mood = null, List<JournalRef>? Journals = null);
+
+/// <summary>A journal an entry is in: its name, and (in JSON) its colour.</summary>
+public record JournalRef(string Name, string? Color = null);

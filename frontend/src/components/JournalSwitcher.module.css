@@ -1,0 +1,9 @@
+.wrap { position: relative; display: inline-flex; align-items: center; }
+.dot {
+  position: absolute; left: 12px; width: 12px; height: 12px; border-radius: 50%; pointer-events: none;
+}
+.select {
+  padding: 6px 14px; width: auto; max-width: 14rem; min-height: 40px; border-radius: 999px;
+  font-weight: 600; font-size: 0.9375rem;
+}
+.withDot { padding-left: 32px; }

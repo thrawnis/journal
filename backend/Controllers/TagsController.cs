@@ -11,6 +11,8 @@ namespace Journal.Controllers;
 public record RenameTagRequest(string Name);
 public record MergeTagRequest(int IntoId);
 public record TagKindRequest(string Kind);
+public record NewJournalRequest(string Name, string? Color);
+public record TagColorRequest(string Color);
 
 [ApiController]
 [Authorize]
@@ -22,7 +24,7 @@ public class TagsController(AppDbContext db, EntryService entries, TagService ta
     {
         var key = await entries.KeyAsync(UserId);
         var names = await tags.NamesAsync(UserId, key);
-        var kinds = await db.Tags.AsNoTracking().Where(t => t.UserId == UserId).ToDictionaryAsync(t => t.Id, t => t.Kind);
+        var kinds = await db.Tags.AsNoTracking().Where(t => t.UserId == UserId).ToDictionaryAsync(t => t.Id, t => new { t.Kind, t.Color });
         var counts = await db.EntryTags.AsNoTracking().Where(t => t.Entry.UserId == UserId && t.Entry.DeletedAt == null)
             .GroupBy(t => t.TagId).Select(g => new { id = g.Key, count = g.Count(), ai = g.Count(x => x.Source == TagSource.Ai) })
             .ToDictionaryAsync(x => x.id);
@@ -31,7 +33,8 @@ public class TagsController(AppDbContext db, EntryService entries, TagService ta
             id = n.Key, name = n.Value,
             count = counts.GetValueOrDefault(n.Key)?.count ?? 0,
             aiCount = counts.GetValueOrDefault(n.Key)?.ai ?? 0,
-            kind = KindName(kinds.GetValueOrDefault(n.Key)),
+            kind = KindName(kinds.GetValueOrDefault(n.Key)?.Kind ?? TagKind.Topic),
+            color = kinds.GetValueOrDefault(n.Key)?.Kind == TagKind.Journal ? kinds[n.Key].Color ?? Journals.DefaultColor : null,
         }).OrderBy(t => t.name, StringComparer.OrdinalIgnoreCase));
     }
 
@@ -44,7 +47,7 @@ public class TagsController(AppDbContext db, EntryService entries, TagService ta
     [HttpGet("people")]
     public async Task<IActionResult> People()
     {
-        var marked = await db.Tags.AsNoTracking().Where(t => t.UserId == UserId && t.Kind != TagKind.Topic).ToListAsync();
+        var marked = await db.Tags.AsNoTracking().Where(t => t.UserId == UserId && (t.Kind == TagKind.Person || t.Kind == TagKind.Place)).ToListAsync();
         if (marked.Count == 0) return Ok(Array.Empty<object>());
         var ids = marked.Select(t => t.Id).ToList();
         var uses = await db.EntryTags.AsNoTracking().Where(t => ids.Contains(t.TagId) && t.Entry.UserId == UserId && t.Entry.DeletedAt == null)
@@ -73,8 +76,42 @@ public class TagsController(AppDbContext db, EntryService entries, TagService ta
         if (tag is null) return NotFound();
         tag.Kind = kind;
         tag.KindByUser = true;
+        tag.Color = kind == TagKind.Journal ? tag.Color ?? Journals.DefaultColor : null;
         await db.SaveChangesAsync();
         return Ok(new { id, kind = KindName(kind) });
+    }
+
+    /// <summary>
+    /// A new journal (a tag of its own kind, with a colour). A tag that already has the name becomes the journal,
+    /// so its entries are in it at once.
+    /// </summary>
+    [HttpPost("journals")]
+    public async Task<IActionResult> NewJournal(NewJournalRequest request)
+    {
+        var name = TagService.Normalize(request.Name);
+        if (name.Length == 0) return Problem400("Give the journal a name.");
+        if (request.Color is not null && Journals.ValidColor(request.Color) is null) return Problem400("Choose one of the colours.");
+        var key = await entries.KeyAsync(UserId);
+        var tag = (await tags.GetOrCreateAsync(UserId, key, [name]))[0];
+        if (tag.Kind == TagKind.Journal) return Conflict(new { message = $"There's already a journal called \"{name}\"." });
+        tag.Kind = TagKind.Journal;
+        tag.KindByUser = true;
+        tag.Color = Journals.ValidColor(request.Color) ?? Journals.DefaultColor;
+        await db.SaveChangesAsync();
+        return Ok(new { id = tag.Id, name = key.Decrypt(tag.NameEncrypted, Purpose.TagName), kind = "journal", color = tag.Color });
+    }
+
+    [HttpPut("{id:int}/color")]
+    public async Task<IActionResult> SetColor(int id, TagColorRequest request)
+    {
+        var color = Journals.ValidColor(request.Color);
+        if (color is null) return Problem400("Choose one of the colours.");
+        var tag = await db.Tags.FirstOrDefaultAsync(t => t.Id == id && t.UserId == UserId);
+        if (tag is null) return NotFound();
+        if (tag.Kind != TagKind.Journal) return Problem400("Only journals have a colour.");
+        tag.Color = color;
+        await db.SaveChangesAsync();
+        return Ok(new { id, color });
     }
 
     [HttpPut("{id:int}")]
@@ -102,7 +139,7 @@ public class TagsController(AppDbContext db, EntryService entries, TagService ta
         var from = await db.Tags.FirstOrDefaultAsync(t => t.Id == id && t.UserId == UserId);
         var into = await db.Tags.FirstOrDefaultAsync(t => t.Id == request.IntoId && t.UserId == UserId);
         if (from is null || into is null) return NotFound();
-        if (into.Kind == TagKind.Topic && !into.KindByUser && from.Kind != TagKind.Topic) (into.Kind, into.KindByUser) = (from.Kind, from.KindByUser);
+        if (into.Kind == TagKind.Topic && !into.KindByUser && from.Kind != TagKind.Topic) (into.Kind, into.KindByUser, into.Color) = (from.Kind, from.KindByUser, from.Color);
         var uses = await db.EntryTags.Where(t => t.TagId == id).ToListAsync();
         var already = await db.EntryTags.Where(t => t.TagId == into.Id).Select(t => t.EntryId).ToListAsync();
         foreach (var u in uses)
