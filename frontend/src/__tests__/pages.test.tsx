@@ -295,6 +295,40 @@ describe('Import', () => {
     expect(screen.getByText('Review before importing')).toBeInTheDocument();
   });
 
+  it('tags everything being imported and leaves out empty entries in one go', async () => {
+    const user = userEvent.setup();
+    vi.mocked(transferApi.parse).mockResolvedValue({ ...parsed, days: [...parsed.days, { date: '2026-06-04', content: '', tags: [], summary: null, words: 0 }] });
+    vi.mocked(transferApi.import).mockResolvedValueOnce(result()).mockResolvedValueOnce(result({ dryRun: false }));
+    renderApp(<Import />);
+    await user.upload(screen.getByLabelText('File'), new File(['x'], 'j.md'));
+    await user.click(screen.getByRole('button', { name: 'Read the file' }));
+    await screen.findByText('Review before importing');
+    await user.click(screen.getByRole('button', { name: 'Leave out 1 empty' }));
+    expect(within(screen.getByRole('listitem', { name: /June 4, 2026/ })).getByLabelText('Include')).not.toBeChecked();
+    await user.click(screen.getByRole('button', { name: 'Tag everything' }));
+    await user.type(within(screen.getByRole('dialog')).getByRole('textbox'), 'old diary');
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'OK' }));
+    expect(within(screen.getByRole('listitem', { name: /June 1, 2026/ })).getByLabelText('Tags')).toHaveValue('travel, old diary');
+    await user.click(screen.getByRole('button', { name: 'Import 2 days' }));
+    await waitFor(() => expect(transferApi.import).toHaveBeenCalledTimes(2));
+    expect((await sentJson(1)).entries.map((e: { tags: string[] }) => e.tags)).toEqual([['travel', 'old diary'], ['old diary']]);
+  });
+
+  it('turns every entry marked for a look into a month entry, or marks them all checked', async () => {
+    const user = userEvent.setup();
+    vi.mocked(transferApi.parse).mockResolvedValue({ ...parsed, days: [
+      { date: '2019-06-01', content: 'Trip', tags: [], words: 1, precision: 'day', note: 'A range: June 1–5, 2019.' },
+      { date: '2019-01-01', content: 'Year', tags: [], words: 1, precision: 'year', note: 'Only a year.' },
+    ] });
+    renderApp(<Import />);
+    await user.upload(screen.getByLabelText('File'), new File(['x'], 'j.md'));
+    await user.click(screen.getByRole('button', { name: 'Read the file' }));
+    await screen.findByText('Review before importing');
+    await user.click(screen.getByRole('button', { name: 'Make all 2 month entries' }));
+    expect(screen.getAllByLabelText('Dated to').map(s => (s as HTMLSelectElement).value)).toEqual(['month', 'month']);
+    expect(screen.queryByText(/need a look/)).not.toBeInTheDocument();
+  });
+
   it('keeps text without a date out until it is given a day', async () => {
     const user = userEvent.setup();
     vi.mocked(transferApi.parse).mockResolvedValue({ ...parsed, undated: 'A preface\n' });

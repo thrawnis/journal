@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { importDayKey, precisionPatch, reviewKey, rowProblem, tagList, toImportFile, toReview, wordCount, type ReviewDay } from '../utils/importReview';
+import {
+  flaggedToMonths, importDayKey, isEmptyRow, leaveOutEmpty, markAllChecked, precisionPatch, reviewKey, rowProblem, tagIncluded, tagList, toImportFile, toReview, wordCount, type ReviewDay,
+} from '../utils/importReview';
 
 const day = (over: Partial<ReviewDay> = {}): ReviewDay => ({ key: 1, date: '2026-06-01', precision: 'day', title: '', content: 'Hello', tags: '', include: true, note: null, ...over });
 
@@ -82,5 +84,26 @@ describe('importReview', () => {
       { date: '2019', content: 'Y', tags: [], summary: null, title: 'The year' },
       { date: '2019-06', content: 'M', tags: [], summary: null },
     ]);
+  });
+
+  it('changes many entries at once', () => {
+    const rows = [
+      day({ key: 1, note: 'A range.', date: '2019-06-05' }),
+      day({ key: 2, note: 'Only a year.', precision: 'year', date: '2019-01-01' }),
+      day({ key: 3, content: ' ', tags: '' }),
+      day({ key: 4, content: '', starred: true }),
+      day({ key: 5, include: false, tags: 'x' }),
+    ];
+    expect(markAllChecked(rows).every(d => d.note === null)).toBe(true);
+    const months = flaggedToMonths(rows);
+    expect(months[0]).toMatchObject({ precision: 'month', date: '2019-06-01', note: null });
+    expect(months[1]).toMatchObject({ precision: 'month', date: '2019-01-01', note: null });
+    expect(months[2]).toBe(rows[2]);
+    expect(rows.map(isEmptyRow)).toEqual([false, false, true, false, false]);
+    expect(leaveOutEmpty(rows).map(d => d.include)).toEqual([true, true, false, true, false]);
+    const tagged = tagIncluded(rows, ' old diary ');
+    expect(tagged.map(d => d.tags)).toEqual(['old diary', 'old diary', 'old diary', 'old diary', 'x']);
+    expect(tagIncluded([day({ tags: 'Old Diary' })], 'old diary')[0].tags).toBe('Old Diary');
+    expect(tagIncluded(rows, '  ')).toBe(rows);
   });
 });

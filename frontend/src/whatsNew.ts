@@ -16,6 +16,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
   {
     date: '2026-12-05',
     items: [
+      'Reviewing an import is quicker: mark every entry as checked at once, turn all the ones marked for a look into month entries, leave out empty entries, or add a tag to everything you\'re importing. You can also star and rate days right on the review screen.',
       'Focus mode: while writing, press the corners button next to Done (or Ctrl+Shift+F, ⌘+Shift+F on a Mac) to hide everything except what you\'re writing. Press Esc or the button again to come back.',
       'Star your favourite entries with the star at the top of each one. Starred entries can be shown on their own from the new Filter button in your journal, or found with "Starred only" in Search.',
       'You can now rate each day from 1 (awful) to 5 (great). Turn on "Rate each day" under Settings → Appearance & writing. Ratings are kept private like your writing, colour the calendars, and can be searched — for example, every day rated 1 or 2 in 2025.',

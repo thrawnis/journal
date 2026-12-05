@@ -99,3 +99,26 @@ export function toImportFile(days: ReviewDay[]): File {
   const json = JSON.stringify({ format: 'journal-export', version: 1, exportedAt: new Date().toISOString(), entries });
   return new File([json], 'reviewed-import.json', { type: 'application/json' });
 }
+
+// ── Changes to many entries at once (the review screen's bulk actions) ──
+
+/** Every entry marked as checked (their notes dismissed). */
+export const markAllChecked = (days: ReviewDay[]) => days.map(d => (d.note ? { ...d, note: null } : d));
+
+/** Every entry still marked for a look becomes a month entry (in the month of its date, where it has one). */
+export const flaggedToMonths = (days: ReviewDay[]) =>
+  days.map(d => (d.note && d.precision !== 'month' ? { ...d, ...precisionPatch(d, 'month') } : d));
+
+/** Whether an entry has nothing to import: no text, tags, title, star or rating. */
+export const isEmptyRow = (d: ReviewDay) =>
+  !d.content.trim() && tagList(d.tags).length === 0 && !(d.precision !== 'day' && normalizeTitle(d.title)) && !d.starred && !(d.precision === 'day' && d.mood);
+
+/** Empty entries left out. */
+export const leaveOutEmpty = (days: ReviewDay[]) => days.map(d => (d.include && isEmptyRow(d) ? { ...d, include: false } : d));
+
+/** A tag added to every entry being imported (once; names are compared without case). */
+export const tagIncluded = (days: ReviewDay[], tag: string) => {
+  const t = tagList(tag)[0];
+  if (!t) return days;
+  return days.map(d => (d.include ? { ...d, tags: mergeTagNames(tagList(d.tags), [t]).join(', ') } : d));
+};

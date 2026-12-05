@@ -6,11 +6,12 @@ import type { ImportDay, ImportResult, ParsedImport, Precision } from '../api/ty
 import { useAuth } from '../contexts/auth';
 import { usePageTitle } from '../hooks/usePageTitle';
 import { useUnsavedChanges } from '../hooks/useUnsavedChanges';
-import { alertDialog, confirmDialog } from '../utils/dialogs';
+import { alertDialog, confirmDialog, promptDialog } from '../utils/dialogs';
 import { downloadBlob } from '../utils/download';
 import { isValidDate, longDate } from '../utils/dates';
 import {
   importDayKey, monthOf, precisionPatch, reviewKey, rowProblem, tagList, toImportFile, toReview, wordCount, yearOf, type ReviewDay,
+  flaggedToMonths, isEmptyRow, leaveOutEmpty, markAllChecked, tagIncluded,
 } from '../utils/importReview';
 import { monthNames, periodLabel, validPeriod } from '../utils/period';
 import { tagStore } from '../utils/tagStore';
@@ -122,6 +123,13 @@ export default function Import() {
   const problems = useMemo(() => new Map(days.map(d => [d.key, rowProblem(d)] as const).filter(([, p]) => p)), [days]);
   const actions = useMemo(() => new Map<string, ImportDay>((check?.days ?? []).map(d => [importDayKey(d), d])), [check]);
   const toCheck = days.filter(d => d.note).length;
+  const flaggedNotMonths = days.filter(d => d.note && d.precision !== 'month').length;
+  const emptyIncluded = days.filter(d => d.include && isEmptyRow(d)).length;
+  const bulk = (f: (ds: ReviewDay[]) => ReviewDay[]) => { setDays(f); setCheck(null); };
+  const tagAll = async () => {
+    const tag = await promptDialog('Add a tag to every entry being imported', { placeholder: 'e.g. old diary' });
+    if (tag?.trim()) bulk(ds => tagIncluded(ds, tag));
+  };
   const shown = onlyToCheck && toCheck > 0 ? days.filter(d => d.note) : days;
   const noun = (n: number) => (days.some(d => d.precision !== 'day') ? (n === 1 ? 'entry' : 'entries') : (n === 1 ? 'day' : 'days'));
   const months = useMemo(() => monthNames(), []);
@@ -269,7 +277,13 @@ export default function Import() {
           <div className={`notice notice-warn ${styles.toCheck}`} role="status">
             <strong>{toCheck} {toCheck === 1 ? 'entry needs' : 'entries need'} a look.</strong> Their dates were missing, a range, or only part of a date.
             They're marked below: pick a day, a month or a year for each, then choose “Looks right”.
-            <div><button type="button" className="btn btn-small" onClick={() => setOnlyToCheck(o => !o)}>{onlyToCheck ? 'Show all' : 'Show only these'}</button></div>
+            <div className="row">
+              <button type="button" className="btn btn-small" onClick={() => setOnlyToCheck(o => !o)}>{onlyToCheck ? 'Show all' : 'Show only these'}</button>
+              {flaggedNotMonths > 0 && (
+                <button type="button" className="btn btn-small" onClick={() => bulk(flaggedToMonths)}>Make {flaggedNotMonths === 1 ? 'it a month entry' : `all ${flaggedNotMonths} month entries`}</button>
+              )}
+              <button type="button" className="btn btn-small" onClick={() => { bulk(markAllChecked); setOnlyToCheck(false); }}>Mark all as checked</button>
+            </div>
           </div>
         )}
         {warnings.length > 0 && <ul className={`notice notice-warn ${styles.warnings}`}>{warnings.slice(0, 10).map((w, i) => <li key={i}>{w}</li>)}</ul>}
@@ -277,6 +291,8 @@ export default function Import() {
           <div className="row">
             <button type="button" className="btn btn-small" onClick={() => { setDays(ds => ds.map(d => ({ ...d, include: true }))); setCheck(null); }}>Include all</button>
             <button type="button" className="btn btn-small" onClick={() => { setDays(ds => ds.map(d => ({ ...d, include: false }))); setCheck(null); }}>Include none</button>
+            {emptyIncluded > 0 && <button type="button" className="btn btn-small" onClick={() => bulk(leaveOutEmpty)}>Leave out {emptyIncluded} empty</button>}
+            <button type="button" className="btn btn-small" onClick={() => void tagAll()}><Icon name="tag" size={16} /> Tag everything</button>
           </div>
           <div>
             <label className="label" htmlFor="imp-mode">When a day already has writing</label>
