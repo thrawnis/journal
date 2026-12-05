@@ -16,7 +16,7 @@ import { clearAskHistory } from '../utils/askStore';
 import { confirmDialog } from '../utils/dialogs';
 
 vi.mock('../api/journal', () => ({
-  aiApi: { ask: vi.fn(), status: vi.fn(async () => ({ serverConfigured: true, semanticSearch: true, enabled: false, entries: 10, processed: 4, failed: 0 })), deleteData: vi.fn() },
+  aiApi: { ask: vi.fn(), retry: vi.fn(), status: vi.fn(async () => ({ serverConfigured: true, semanticSearch: true, enabled: false, entries: 10, processed: 4, failed: 0 })), deleteData: vi.fn() },
   searchApi: { search: vi.fn(), saved: vi.fn(async () => []), setSaved: vi.fn() },
   settingsApi: { update: vi.fn() },
   tagsApi: { list: vi.fn(async () => [{ id: 7, name: 'travel', count: 3, aiCount: 0 }]) },
@@ -195,6 +195,10 @@ describe('AI settings', () => {
       lastError: "The AI server couldn't reach its model (Ollama isn't answering). Check that Ollama is running and reachable." });
     renderApp(<AiSection />, { auth: fakeAuth({}, { aiEnabled: true }) });
     expect(await screen.findByText(/Latest problem: The AI server couldn't reach its model \(Ollama isn't answering\)/)).toBeInTheDocument();
+    vi.mocked(aiApi.retry).mockResolvedValue({ queued: 6 });
+    await userEvent.click(screen.getByRole('button', { name: 'Retry failed entries now' }));
+    expect(await screen.findByRole('dialog')).toHaveTextContent('6 entries will be tried again');
+    expect(aiApi.retry).toHaveBeenCalled();
   });
 
   it('turning AI off happens at once', async () => {

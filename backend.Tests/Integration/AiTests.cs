@@ -141,6 +141,27 @@ public class AiTests(TestApp app)
         Assert.Equal(JsonValueKind.Null, day.GetProperty("aiError").ValueKind);
     }
 
+    [Fact]
+    public async Task FailedEntriesCanBeRetriedAtOnce()
+    {
+        var u = await app.NewUserAsync();
+        await u.Client.PutAsJsonAsync("/api/settings", new { aiEnabled = true, aiSearch = false });
+        await u.Client.PutAsJsonAsync("/api/entries/2026-10-08", new { content = "down for a while", baseVersion = 0 });
+        app.Ai.FailSummaries = "The AI server didn't answer.";
+        try { await RunBackgroundAsync(); }
+        finally { app.Ai.FailSummaries = null; }
+        Assert.Equal(1, (await Json(await u.Client.GetAsync("/api/ai/status"))).GetProperty("failed").GetInt32());
+
+        Assert.Equal(1, (await Json(await u.Client.PostAsync("/api/ai/retry", null))).GetProperty("queued").GetInt32());
+        Assert.True(await app.WithDb(db => db.EntryAiData.AnyAsync(a => a.UserId == u.UserId && a.AttemptAt == null)));
+        var other = await app.NewUserAsync();
+        Assert.Equal(HttpStatusCode.Forbidden, (await other.Client.PostAsync("/api/ai/retry", null)).StatusCode);
+        await RunBackgroundAsync();
+        Assert.Equal(0, (await Json(await u.Client.GetAsync("/api/ai/status"))).GetProperty("failed").GetInt32());
+        Assert.Equal("You wrote about your day.", (await Json(await u.Client.GetAsync("/api/entries/2026-10-08"))).GetProperty("summary").GetString());
+        Assert.Equal(0, (await Json(await u.Client.PostAsync("/api/ai/retry", null))).GetProperty("queued").GetInt32());
+    }
+
     private async Task<(int status, JsonElement day)> GetDay(TestApp.User u, string key)
     {
         var r = await u.Client.GetAsync($"/api/entries/{key}");

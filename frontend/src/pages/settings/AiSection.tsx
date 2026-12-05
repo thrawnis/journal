@@ -32,6 +32,16 @@ export default function AiSection() {
     } catch (err) { await alertDialog(errorMessage(err)); } finally { setBusy(false); }
   };
 
+  const retry = async () => {
+    setBusy(true);
+    try {
+      const r = await aiApi.retry();
+      await alertDialog(r.queued === 0 ? 'Nothing is waiting to be tried again.'
+        : `${r.queued} ${r.queued === 1 ? 'entry' : 'entries'} will be tried again in the next minute or two. This page shows the progress.`, { title: 'Trying again' });
+      setStatus(await aiApi.status());
+    } catch (err) { await alertDialog(errorMessage(err, "That couldn't be started.")); } finally { setBusy(false); }
+  };
+
   const on = settings.aiEnabled;
   return (
     <section id="ai" className={`card ${styles.section}`}>
@@ -54,6 +64,9 @@ export default function AiSection() {
               <div><b>{status.processed.toLocaleString()}</b> of {status.entries.toLocaleString()} days processed</div>
               {status.failed > 0 && <div><b>{status.failed}</b> couldn't be processed yet</div>}
               {status.failed > 0 && status.lastError && <div className="muted">Latest problem: {status.lastError}</div>}
+              {status.failed > 0 && (
+                <div><button type="button" className="btn btn-small" disabled={busy} onClick={() => void retry()}>Retry failed entries now</button></div>
+              )}
             </div>
           )}
         </>

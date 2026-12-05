@@ -16,6 +16,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
   {
     date: '2026-12-05',
     items: [
+      'After your AI server has been down, "Retry failed entries now" in Settings → AI tries every entry that failed again straight away, instead of waiting up to half an hour.',
       'Click your name in the top corner (the circle with your initial on a phone) for your profile, settings, or to sign out.',
       'Settings is now split into separate screens — Profile, Appearance & writing, Reminders, AI, Import & export, Tags and Security — instead of one long page. Your time zone and the day your week starts are now under Profile.',
       'When the AI can\'t do something, you now see why — for example, that the AI server can\'t reach its model — instead of just an error number. Settings → AI also shows the latest problem when some entries couldn\'t be processed.',

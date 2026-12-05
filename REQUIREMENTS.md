@@ -69,6 +69,7 @@ flexibility, ease of use.**
 - For people who turned them on, summaries and tags are added automatically shortly after writing.
 - A summary is never out of date: when an entry's text (or a month or year entry's date or title) changes, its summary is dropped at once, and the entry is summarized again once it has been left alone for a couple of minutes. Out-of-date summaries are never shown, exported, searched or given to Ask.
 - AI output is stored separately from the journal entry itself: summaries and search data in their own table, AI tags marked as AI tags. AI work never changes what the person wrote. Removed AI tags aren't re-added.
+- Failures (e.g. the AI server is down) are recorded with a short reason, shown in Settings → AI, and retried automatically every 30 minutes; "Retry failed entries now" queues them all for the next pass (within a minute).
 
 ## Reminders (optional)
 - When the server owner configures an email (SMTP) server, each person can choose to get an email reminder whenever no entry has been recorded for the previous day.

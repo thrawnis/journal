@@ -98,6 +98,8 @@ export const aiApi = {
   peoplePlaces: () => api.post<{ people: number; places: number }>('/ai/people-places').then(r => r.data),
   ask: (question: string, history: AskTurn[], from?: string, to?: string, signal?: AbortSignal) =>
     api.post<AskResponse>('/ai/ask', { question, history, from: from || null, to: to || null }, { signal }).then(r => r.data),
+  /** Queues every entry whose AI processing failed, for the next background pass. */
+  retry: () => api.post<{ queued: number }>('/ai/retry').then(r => r.data),
   deleteData: () => api.delete<{ entries: number }>('/ai/data').then(r => r.data),
 };
 

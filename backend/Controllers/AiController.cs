@@ -63,6 +63,20 @@ public class AiController(AppDbContext db, IAiClient ai, AiEntryProcessor proces
         return ok ? Ok(new { ok }) : StatusCode(502, new { message = error ?? "The AI couldn't process this entry." });
     }
 
+    /// <summary>
+    /// After an outage: queues every entry whose AI processing failed for the next background pass
+    /// (within a minute) instead of waiting out the 30-minute retry.
+    /// </summary>
+    [HttpPost("retry")]
+    public async Task<IActionResult> Retry()
+    {
+        var (_, refusal) = await AllowedAsync();
+        if (refusal is not null) return refusal;
+        var n = await db.EntryAiData.Where(a => a.UserId == UserId && a.Error != null && a.Entry.DeletedAt == null)
+            .ExecuteUpdateAsync(s => s.SetProperty(a => a.AttemptAt, (DateTime?)null));
+        return Ok(new { queued = n });
+    }
+
     /// <summary>People &amp; places: asks the AI which of the person's tags are people or places (sends tag names only).</summary>
     [HttpPost("people-places")]
     [EnableRateLimiting("ai")]
