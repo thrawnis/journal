@@ -73,7 +73,7 @@ describe('People & places', () => {
     vi.mocked(tagsApi.people).mockResolvedValue([]);
     renderApp(<People />);
     expect(await screen.findByText(/AI is turned off/)).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Settings → AI' })).toHaveAttribute('href', '/settings#ai');
+    expect(screen.getByRole('link', { name: 'Settings → AI' })).toHaveAttribute('href', '/settings/ai');
     expect(screen.queryByRole('button', { name: 'Look through my tags' })).not.toBeInTheDocument();
     await waitFor(() => expect(tagsApi.people).toHaveBeenCalled());
   });

@@ -1,0 +1,28 @@
+.wrap { position: relative; margin-left: auto; min-width: 0; }
+.button {
+  display: flex; align-items: center; gap: 8px; max-width: 220px; padding: 4px 10px 4px 4px; border: none; border-radius: 999px;
+  background: transparent; color: var(--muted); cursor: pointer; font: inherit; font-size: 0.875rem; font-weight: 600;
+}
+.button:hover, .button[aria-expanded='true'] { background: var(--surface-2); color: var(--text); }
+.avatar {
+  flex: none; width: 28px; height: 28px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
+  background: var(--accent-soft); color: var(--accent); font-weight: 700; font-size: 0.875rem;
+}
+.name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.menu {
+  position: absolute; right: 0; top: calc(100% + 6px); z-index: 70; min-width: 220px; padding: 6px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow-lg);
+}
+.who { margin: 0; padding: 8px 10px 10px; font-size: 0.8125rem; color: var(--muted); border-bottom: 1px solid var(--border); margin-bottom: 4px; overflow-wrap: anywhere; }
+.who strong { color: var(--text); }
+.menu button {
+  display: flex; align-items: center; gap: 10px; width: 100%; min-height: 42px; padding: 8px 10px; border: none; background: none;
+  border-radius: 8px; cursor: pointer; text-align: left; font: inherit; font-size: 0.9375rem; color: var(--text);
+}
+.menu button:hover, .menu button:focus-visible { background: var(--surface-2); outline: none; }
+@media (max-width: 720px) {
+  /* The top bar centres the name of the app; the menu sits at its right edge. */
+  .wrap { position: absolute; right: max(12px, env(safe-area-inset-right)); top: 50%; transform: translateY(-50%); }
+  .name { display: none; }
+  .button { padding: 4px; }
+}

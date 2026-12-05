@@ -1,5 +1,4 @@
-import { useMemo, useState } from 'react';
-import { detectTimeZone, timeZones } from '../../utils/dates';
+import { useState } from 'react';
 import { getEditorMode, setEditorMode } from '../../utils/preferences';
 import { useSettingsUpdate } from './useSettingsUpdate';
 import Toggle from './Toggle';
@@ -8,10 +7,7 @@ import styles from './Settings.module.css';
 export default function AppearanceSection() {
   const { settings, update, error } = useSettingsUpdate();
   const [mode, setMode] = useState(getEditorMode);
-  const zones = useMemo(() => timeZones(), []);
-  const detected = detectTimeZone();
   if (!settings) return null;
-  const tz = settings.timeZoneId ?? '';
   return (
     <section id="appearance" className={`card ${styles.section}`}>
       <h2>Appearance & writing</h2>
@@ -43,21 +39,6 @@ export default function AppearanceSection() {
             <option value="full">Full width</option>
           </select>
           <p className="hint">How wide your journal can grow on a large screen. Phones and small windows always use the whole width.</p>
-        </div>
-        <div>
-          <label className="label" htmlFor="week">Weeks start on</label>
-          <select id="week" className="select" value={settings.weekStartsOn} onChange={e => void update({ weekStartsOn: Number(e.target.value) })}>
-            <option value={0}>Sunday</option>
-            <option value={1}>Monday</option>
-          </select>
-        </div>
-        <div>
-          <label className="label" htmlFor="tz">Time zone</label>
-          <select id="tz" className="select" value={tz} onChange={e => void update({ timeZoneId: e.target.value })}>
-            {!tz && <option value="">This device's ({detected})</option>}
-            {zones.map(z => <option key={z} value={z}>{z}{z === detected ? ' (this device)' : ''}</option>)}
-          </select>
-          <p className="hint">Decides when "today" starts.</p>
         </div>
         <div>
           <label className="label" htmlFor="mode">Editor on this device</label>

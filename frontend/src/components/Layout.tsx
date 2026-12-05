@@ -1,7 +1,7 @@
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { Suspense, useEffect } from 'react';
-import { useAuth } from '../contexts/auth';
 import Icon from './Icon';
+import UserMenu from './UserMenu';
 import styles from './Layout.module.css';
 
 const items = [
@@ -13,7 +13,6 @@ const items = [
 
 /** App frame: a top bar on wide screens, a bottom tab bar (thumb reach) on phones. */
 export default function Layout() {
-  const { userName } = useAuth();
   const { pathname } = useLocation();
   useEffect(() => { if (!pathname.startsWith('/day/')) window.scrollTo({ top: 0 }); }, [pathname]);
 
@@ -33,7 +32,7 @@ export default function Layout() {
               </NavLink>
             ))}
           </nav>
-          <span className={styles.user} title="Signed in">{userName}</span>
+          <UserMenu />
         </div>
       </header>
       <main id="main" className={styles.main} tabIndex={-1}>

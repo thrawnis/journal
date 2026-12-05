@@ -92,6 +92,8 @@ flexibility, ease of use.**
   - installable (PWA manifest);
   - dark mode, font sizes, keyboard shortcuts;
   - a page width setting (normal, wide, extra wide, full width) for large screens, saved to the account.
+- The signed-in name in the top bar (an initial on phones) opens an account menu: Profile, Settings, Sign out.
+- Settings is a list of separate screens (`/settings/<screen>`): Profile (account, time zone, week start, sign out, delete account), Appearance & writing, Reminders, AI, Import & export (export and import as separate panels), Tags, Security; plus Trash and What's new. On wide windows the screens are listed beside the one open; on narrow ones there's a way back to the list. Old `/settings#section` links still lead to the right screen.
 
 ## Quality
 - Thorough automated tests:

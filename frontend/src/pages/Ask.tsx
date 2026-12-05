@@ -48,7 +48,7 @@ export default function Ask() {
         {settings.aiEnabled
           ? 'You\'ve chosen not to let the AI read your journal to answer questions.'
           : 'AI is off for your account, so nothing you write is sent to it.'}
-        {' '}You can turn it on (and off again) any time in <Link to="/settings#ai">Settings → AI</Link>.
+        {' '}You can turn it on (and off again) any time in <Link to="/settings/ai">Settings → AI</Link>.
       </Blocked>
     );
   }

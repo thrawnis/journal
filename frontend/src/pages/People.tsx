@@ -103,7 +103,7 @@ export default function People() {
         {!aiOn && (
           <p className="notice notice-warn">
             {settings?.aiServerConfigured
-              ? <>AI is turned off, so new people and places aren't found. <Link to="/settings#ai">Settings → AI</Link></>
+              ? <>AI is turned off, so new people and places aren't found. <Link to="/settings/ai">Settings → AI</Link></>
               : <>AI isn't set up on this server, so people and places aren't found automatically.</>}
           </p>
         )}

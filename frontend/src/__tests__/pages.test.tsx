@@ -35,7 +35,7 @@ describe('Ask AI', () => {
   it('is off until the person turns AI on, and says where', () => {
     renderApp(<Ask />, { auth: fakeAuth({}, { aiEnabled: false }) });
     expect(screen.getByText('Ask AI is turned off')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Settings → AI' })).toHaveAttribute('href', '/settings#ai');
+    expect(screen.getByRole('link', { name: 'Settings → AI' })).toHaveAttribute('href', '/settings/ai');
     expect(screen.queryByLabelText('Your question')).not.toBeInTheDocument();
   });
 

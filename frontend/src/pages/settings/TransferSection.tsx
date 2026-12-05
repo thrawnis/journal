@@ -36,30 +36,32 @@ export default function TransferSection() {
   };
 
   return (
-    <section id="transfer" className={`card ${styles.section}`}>
-      <h2>Import & export</h2>
-      <p className={styles.lead}>Your journal is yours. Download it any time, or bring in writing from elsewhere.</p>
+    <>
+      <section className={`card ${styles.section}`} aria-labelledby="export-h">
+        <h2 id="export-h">Export</h2>
+        <p className={styles.lead}>Your journal is yours. Download it any time, all of it or just some dates.</p>
+        <div className="field">
+          <label className="label" htmlFor="fmt">Format</label>
+          <select id="fmt" className="select" value={format} onChange={e => setFormat(e.target.value as ExportFormat)}>
+            {formats.map(f => <option key={f.id} value={f.id}>{f.label}</option>)}
+          </select>
+          <p className="hint">{formats.find(f => f.id === format)?.help}</p>
+        </div>
+        <div className={styles.grid}>
+          <div><label className="label" htmlFor="ex-from">From (optional)</label><input id="ex-from" type="date" className="input" value={from} max={to || undefined} onChange={e => setFrom(e.target.value)} /></div>
+          <div><label className="label" htmlFor="ex-to">To (optional)</label><input id="ex-to" type="date" className="input" value={to} min={from || undefined} onChange={e => setTo(e.target.value)} /></div>
+        </div>
+        <label className="check"><input type="checkbox" checked={tags} onChange={e => setTags(e.target.checked)} /><span>Include tags</span></label>
+        <label className="check"><input type="checkbox" checked={summaries} onChange={e => setSummaries(e.target.checked)} /><span>Include AI summaries</span></label>
+        <p className="hint">Exported files are not encrypted. Keep them somewhere safe.</p>
+        <button type="button" className="btn btn-primary" style={{ marginTop: 10 }} disabled={exporting} onClick={() => void doExport()}>{exporting ? 'Preparing…' : 'Download'}</button>
+      </section>
 
-      <h3>Export</h3>
-      <div className="field">
-        <label className="label" htmlFor="fmt">Format</label>
-        <select id="fmt" className="select" value={format} onChange={e => setFormat(e.target.value as ExportFormat)}>
-          {formats.map(f => <option key={f.id} value={f.id}>{f.label}</option>)}
-        </select>
-        <p className="hint">{formats.find(f => f.id === format)?.help}</p>
-      </div>
-      <div className={styles.grid}>
-        <div><label className="label" htmlFor="ex-from">From (optional)</label><input id="ex-from" type="date" className="input" value={from} max={to || undefined} onChange={e => setFrom(e.target.value)} /></div>
-        <div><label className="label" htmlFor="ex-to">To (optional)</label><input id="ex-to" type="date" className="input" value={to} min={from || undefined} onChange={e => setTo(e.target.value)} /></div>
-      </div>
-      <label className="check"><input type="checkbox" checked={tags} onChange={e => setTags(e.target.checked)} /><span>Include tags</span></label>
-      <label className="check"><input type="checkbox" checked={summaries} onChange={e => setSummaries(e.target.checked)} /><span>Include AI summaries</span></label>
-      <p className="hint">Exported files are not encrypted. Keep them somewhere safe.</p>
-      <button type="button" className="btn btn-primary" style={{ marginTop: 10 }} disabled={exporting} onClick={() => void doExport()}>{exporting ? 'Preparing…' : 'Download'}</button>
-
-      <h3>Import</h3>
-      <p className="hint" style={{ marginTop: 0 }}>Bring in writing from Word, Markdown, text, a .zip of Markdown files or a Journal backup. Days are found from their date headings, or by the AI for a loosely structured document. You review every day before anything is saved, and templates show the structure imports read.</p>
-      <Link className="btn" to="/import" style={{ marginTop: 8 }}>Import a file…</Link>
-    </section>
+      <section className={`card ${styles.section}`} aria-labelledby="import-h">
+        <h2 id="import-h">Import</h2>
+        <p className={styles.lead}>Bring in writing from Word, Markdown, text, a .zip of Markdown files or a Journal backup. Days are found from their date headings, or by the AI for a loosely structured document. You review every day before anything is saved, and templates show the structure imports read.</p>
+        <Link className="btn" to="/import">Import a file…</Link>
+      </section>
+    </>
   );
 }

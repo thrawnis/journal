@@ -140,6 +140,7 @@ Envelope AES-256-GCM (`Auth/EncryptionService.cs`):
 - **Page titles**: always `usePageTitle()`, which gives "Journal". Never put a day or a search in the title; it shows in history and on lock screens.
 - **Privacy**: no journal text in localStorage or sessionStorage, and remote images are not loaded. The Ask history lives in memory and is cleared on sign-out.
 - **Wildcards**: filter boxes use `utils/wildcard.ts`.
+- **Settings**: `/settings` lists screens and `/settings/:screen` shows one (`pages/settings/screens.ts` lists them, `Settings.tsx` maps ids to section components and redirects old `#hash` links). Link to a screen as `/settings/ai`, never `#ai`. The top bar's `UserMenu` opens Profile, Settings and Sign out.
 - **Focus mode**: `utils/focusMode.ts` marks the card `data-focused` and its ancestors `data-focus-path`; `index.css` hides their other children (dialogs excepted), so new pages need nothing extra.
 
 ### Data ownership

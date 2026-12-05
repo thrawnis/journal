@@ -63,7 +63,7 @@ public class Reminders(AppDbContext db, EncryptionService encryption, IEmailSend
         var dayText = day.ToString("dddd, MMMM d", CultureInfo.GetCultureInfo("en-US"));
         var write = $"{AppUrl}/day/{day:yyyy-MM-dd}?edit=1";
         var off = UnsubscribePageUrl(u.Id, address);
-        var settings = $"{AppUrl}/settings#reminders";
+        var settings = $"{AppUrl}/settings/reminders";
         var text = $"""
             You haven't written in your journal for {dayText} yet.
 
@@ -98,9 +98,9 @@ public class Reminders(AppDbContext db, EncryptionService encryption, IEmailSend
 
     public EmailMessage TestEmail(ApplicationUser u, string address) => new(address,
         $"Test email from {AppName}",
-        $"Email reminders from {AppName} reach you. You'll get one at {HourText(u.ReminderHour)} when you haven't written about the day before.\n\nSettings: {AppUrl}/settings#reminders",
+        $"Email reminders from {AppName} reach you. You'll get one at {HourText(u.ReminderHour)} when you haven't written about the day before.\n\nSettings: {AppUrl}/settings/reminders",
         Layout($"<p style=\"margin:0\">Email reminders from {WebUtility.HtmlEncode(AppName)} reach you. You'll get one at {HourText(u.ReminderHour)} when you haven't written about the day before.</p>",
-            $"<a href=\"{WebUtility.HtmlEncode(AppUrl)}/settings#reminders\" style=\"color:#6b7280\">Reminder settings</a>"),
+            $"<a href=\"{WebUtility.HtmlEncode(AppUrl)}/settings/reminders\" style=\"color:#6b7280\">Reminder settings</a>"),
         UnsubscribeApiUrl(u.Id, address));
 
     public static string HourText(int hour) =>

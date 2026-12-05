@@ -14,7 +14,8 @@ import { applyAppearance } from './utils/appearance';
 
 const Search = lazy(() => import('./pages/Search'));
 const Ask = lazy(() => import('./pages/Ask'));
-const Settings = lazy(() => import('./pages/settings/Settings'));
+const SettingsHome = lazy(() => import('./pages/settings/Settings').then(m => ({ default: m.SettingsHome })));
+const SettingsScreen = lazy(() => import('./pages/settings/Settings').then(m => ({ default: m.SettingsScreen })));
 const WhatsNew = lazy(() => import('./pages/WhatsNew'));
 const Import = lazy(() => import('./pages/Import'));
 const Periods = lazy(() => import('./pages/Periods'));
@@ -77,7 +78,8 @@ const router = createBrowserRouter([
           { path: '/day/:date', element: <Day /> },
           { path: '/search', element: <Search /> },
           { path: '/ask', element: <Ask /> },
-          { path: '/settings', element: <Settings /> },
+          { path: '/settings', element: <SettingsHome /> },
+          { path: '/settings/:screen', element: <SettingsScreen /> },
           { path: '/whats-new', element: <WhatsNew /> },
           { path: '/import', element: <Import /> },
           { path: '/periods', element: <Periods /> },

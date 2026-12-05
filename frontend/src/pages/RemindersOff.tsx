@@ -32,7 +32,7 @@ export default function RemindersOff() {
   if (!u || !t) {
     return (
       <AuthShell title="Reminder emails">
-        <p>This link is incomplete. You can turn reminders off in <Link to="/settings#reminders">Settings</Link>.</p>
+        <p>This link is incomplete. You can turn reminders off in <Link to="/settings/reminders">Settings</Link>.</p>
       </AuthShell>
     );
   }
@@ -41,7 +41,7 @@ export default function RemindersOff() {
       {state === 'done' ? (
         <>
           <p role="status">Reminder emails are off. You can turn them back on any time in Settings.</p>
-          <Link className="btn" to="/settings#reminders">Open Settings</Link>
+          <Link className="btn" to="/settings/reminders">Open Settings</Link>
         </>
       ) : (
         <>

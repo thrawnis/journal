@@ -203,7 +203,7 @@ export default function Import() {
   if (step.kind === 'choose') {
     return (
       <div className={styles.page}>
-        <p><Link to="/settings#transfer">← Settings</Link></p>
+        <p><Link to="/settings/transfer">← Import &amp; export</Link></p>
         <section className={`card ${styles.card}`}>
           <h1>Import</h1>
           <p className={styles.lead}>Bring in writing from a file. You'll see every day, and can fix anything, before it's added to your journal.</p>
