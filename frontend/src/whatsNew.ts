@@ -14,6 +14,12 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    date: '2026-12-05',
+    items: [
+      'AI summaries always match what you wrote. When you change an entry, its old summary is removed straight away, and a new one is made a couple of minutes after you stop writing. Out-of-date summaries already in your journal have been cleared and will be redone.',
+    ],
+  },
+  {
     date: '2026-12-04',
     items: [
       'On a large screen, a calendar now sits beside your journal and follows along as you scroll, highlighting the days you\'re looking at. A dot marks each day you wrote, and a small diamond marks months and years that have their own entries. Click a day to jump to it, or the month\'s name to see the whole year.',

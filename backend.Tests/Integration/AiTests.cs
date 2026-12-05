@@ -16,6 +16,9 @@ public class AiTests(TestApp app)
     {
         // Pretend the entries were last edited long enough ago to be picked up.
         await app.WithDb(db => db.Entries.ExecuteUpdateAsync(s => s.SetProperty(e => e.UpdatedAt, DateTime.UtcNow.AddMinutes(-10))));
+        // ...and any earlier AI attempt as happening before that edit, as it really did.
+        var before = DateTime.UtcNow.AddMinutes(-11);
+        await app.WithDb(db => db.EntryAiData.Where(a => a.AttemptAt > before).ExecuteUpdateAsync(s => s.SetProperty(a => a.AttemptAt, before)));
         var svc = new AiBackgroundService(app.Services.GetRequiredService<IServiceScopeFactory>(), app.Ai,
             app.Services.GetRequiredService<Journal.Services.BusyTracker>(),
             app.Services.GetRequiredService<Microsoft.Extensions.Logging.ILogger<AiBackgroundService>>());
@@ -57,8 +60,9 @@ public class AiTests(TestApp app)
         Assert.False(app.Ai.SawText(marker));
         Assert.Equal(HttpStatusCode.Forbidden, (await u.Client.PostAsJsonAsync("/api/ai/ask", new { question = marker })).StatusCode);
 
+        // The edit dropped the summary of the earlier text, and nothing made a new one.
         var raw = await app.WithDb(db => db.EntryAiData.Where(a => a.UserId == u.UserId).Select(a => a.SummaryEncrypted).SingleAsync());
-        Assert.NotNull(raw);
+        Assert.Null(raw);
         Assert.Equal(HttpStatusCode.OK, (await u.Client.DeleteAsync("/api/ai/data")).StatusCode);
         var day = await Json(await u.Client.GetAsync("/api/entries/2026-10-02"));
         Assert.Equal(JsonValueKind.Null, day.GetProperty("summary").ValueKind);
@@ -130,6 +134,121 @@ public class AiTests(TestApp app)
         var day = await Json(await u.Client.GetAsync("/api/entries/2026-10-07"));
         Assert.Equal("You wrote about your day.", day.GetProperty("summary").GetString());
         Assert.Equal(JsonValueKind.Null, day.GetProperty("aiError").ValueKind);
+    }
+
+    private async Task<(int status, JsonElement day)> GetDay(TestApp.User u, string key)
+    {
+        var r = await u.Client.GetAsync($"/api/entries/{key}");
+        return ((int)r.StatusCode, await Json(r));
+    }
+
+    /// <summary>Runs the background pass as it is now, without pretending the entries were left alone.</summary>
+    private async Task RunBackgroundNowAsync()
+    {
+        var svc = new AiBackgroundService(app.Services.GetRequiredService<IServiceScopeFactory>(), app.Ai,
+            app.Services.GetRequiredService<Journal.Services.BusyTracker>(),
+            app.Services.GetRequiredService<Microsoft.Extensions.Logging.ILogger<AiBackgroundService>>());
+        while (await svc.RunOnceAsync(CancellationToken.None)) { }
+    }
+
+    [Fact]
+    public async Task AnEditedEntryLosesItsOldSummaryAndIsSummarizedAgainOnceLeftAlone()
+    {
+        var u = await app.NewUserAsync();
+        await u.Client.PutAsJsonAsync("/api/settings", new { aiEnabled = true });
+        await u.Client.PutAsJsonAsync("/api/entries/2026-09-01", new { content = "a quiet morning", baseVersion = 0 });
+        await RunBackgroundAsync();
+        Assert.Equal("You wrote about your day.", (await GetDay(u, "2026-09-01")).day.GetProperty("summary").GetString());
+
+        var marker = "edited-" + Guid.NewGuid().ToString("N");
+        var saved = await Json(await u.Client.PutAsJsonAsync("/api/entries/2026-09-01", new { content = "a quiet morning, then " + marker, baseVersion = 1 }));
+        // Straight away: no summary of the earlier text, anywhere.
+        Assert.Equal(JsonValueKind.Null, saved.GetProperty("entry").GetProperty("summary").ValueKind);
+        var (_, day) = await GetDay(u, "2026-09-01");
+        Assert.Equal(JsonValueKind.Null, day.GetProperty("summary").ValueKind);
+        Assert.True(day.GetProperty("aiStale").GetBoolean());
+        var export = await (await u.Client.GetAsync("/api/export?format=json")).Content.ReadAsStringAsync();
+        Assert.DoesNotContain("You wrote about your day.", export);
+        Assert.Null(await app.WithDb(db => db.EntryAiData.Where(a => a.UserId == u.UserId).Select(a => a.SummaryEncrypted).SingleAsync()));
+
+        // Not while the person may still be writing...
+        await RunBackgroundNowAsync();
+        Assert.False(app.Ai.SawText(marker));
+        // ...but once the entry has been left alone for a while.
+        await RunBackgroundAsync();
+        Assert.True(app.Ai.SawText(marker));
+        (_, day) = await GetDay(u, "2026-09-01");
+        Assert.Equal("You wrote about your day.", day.GetProperty("summary").GetString());
+        Assert.False(day.GetProperty("aiStale").GetBoolean());
+    }
+
+    [Fact]
+    public async Task WithSummariesOffAnOldSummaryIsNeverPassedOffAsCurrent()
+    {
+        var u = await app.NewUserAsync();
+        await u.Client.PutAsJsonAsync("/api/settings", new { aiEnabled = true });
+        await u.Client.PutAsJsonAsync("/api/entries/2026-09-02", new { content = "first", baseVersion = 0 });
+        await RunBackgroundAsync();
+        await u.Client.PutAsJsonAsync("/api/settings", new { aiAutoSummary = false });
+        // Put back a summary of the earlier text, as an older version of the app could leave it.
+        var stale = await app.WithDb(db => db.EntryAiData.Where(a => a.UserId == u.UserId).Select(a => a.SummaryEncrypted).SingleAsync());
+        await u.Client.PutAsJsonAsync("/api/entries/2026-09-02", new { content = "first, changed", baseVersion = 1 });
+        await app.WithDb(db => db.EntryAiData.Where(a => a.UserId == u.UserId).ExecuteUpdateAsync(s => s.SetProperty(a => a.SummaryEncrypted, stale)));
+
+        await RunBackgroundAsync();   // tags and search are still on, so it's processed, but not summarized
+        var (_, day) = await GetDay(u, "2026-09-02");
+        Assert.False(day.GetProperty("aiStale").GetBoolean());
+        Assert.Equal(JsonValueKind.Null, day.GetProperty("summary").ValueKind);
+        Assert.Null(await app.WithDb(db => db.EntryAiData.Where(a => a.UserId == u.UserId).Select(a => a.SummaryEncrypted).SingleAsync()));
+    }
+
+    [Fact]
+    public async Task MovingOrRetitlingAMonthEntryHasItSummarizedAgainWithItsTitle()
+    {
+        var u = await app.NewUserAsync();
+        await u.Client.PutAsJsonAsync("/api/settings", new { aiEnabled = true });
+        var created = await Json(await u.Client.PostAsJsonAsync("/api/entries", new { period = "2019-06", title = "Boxes", content = "Packing." }));
+        var id = created.GetProperty("id").GetString();
+        await RunBackgroundAsync();
+        Assert.True(app.Ai.SawText("titled \"Boxes\""));
+
+        var marker = "Title-" + Guid.NewGuid().ToString("N");
+        await u.Client.PutAsJsonAsync($"/api/entries/{id}/period", new { period = "2019-07", title = marker });
+        var (_, entry) = await GetDay(u, id!);
+        Assert.Equal(JsonValueKind.Null, entry.GetProperty("summary").ValueKind);
+        await RunBackgroundAsync();
+        Assert.True(app.Ai.SawText(marker));
+        (_, entry) = await GetDay(u, id!);
+        Assert.Equal("You wrote about your day.", entry.GetProperty("summary").GetString());
+
+        // Saving the same period and title again changes nothing.
+        await u.Client.PutAsJsonAsync($"/api/entries/{id}/period", new { period = "2019-07", title = marker });
+        (_, entry) = await GetDay(u, id!);
+        Assert.Equal("You wrote about your day.", entry.GetProperty("summary").GetString());
+    }
+
+    [Fact]
+    public async Task TheUpgradeDropsSummariesAlreadyOutOfDate()
+    {
+        var u = await app.NewUserAsync();
+        await u.Client.PutAsJsonAsync("/api/settings", new { aiEnabled = true });
+        await u.Client.PutAsJsonAsync("/api/entries/2026-09-03", new { content = "kept", baseVersion = 0 });
+        await u.Client.PutAsJsonAsync("/api/entries/2026-09-04", new { content = "will be out of date", baseVersion = 0 });
+        await RunBackgroundAsync();
+        // As an older version left things: a summary whose text has since changed.
+        var outOfDate = await app.WithDb(db => db.Entries.Where(e => e.UserId == u.UserId && e.EntryDate == new DateOnly(2026, 9, 4)).Select(e => e.Id).SingleAsync());
+        await app.WithDb(db => db.EntryAiData.Where(a => a.EntryId == outOfDate).ExecuteUpdateAsync(s => s.SetProperty(a => a.ProcessedHash, "old-hash")));
+
+        await app.WithDb(db => db.Database.ExecuteSqlRawAsync(Journal.Migrations.ClearStaleSummaries.Sql));
+
+        var rows = await app.WithDb(db => db.EntryAiData.AsNoTracking().Where(a => a.UserId == u.UserId).ToListAsync());
+        Assert.NotNull(rows.Single(a => a.EntryId != outOfDate).SummaryEncrypted);
+        var cleared = rows.Single(a => a.EntryId == outOfDate);
+        Assert.Null(cleared.SummaryEncrypted);
+        Assert.Null(cleared.ProcessedHash);
+        // ...and it's summarized again.
+        await RunBackgroundAsync();
+        Assert.Equal("You wrote about your day.", (await GetDay(u, "2026-09-04")).day.GetProperty("summary").GetString());
     }
 
     [Fact]

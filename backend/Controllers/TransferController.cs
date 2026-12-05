@@ -136,7 +136,7 @@ public class TransferController(AppDbContext db, EntryService entries, TagServic
         var names = await tags.NamesAsync(UserId, key);
         var items = list.Select(e => new ExportEntry(e.EntryDate, entries.Decrypt(key, e),
             e.Tags.Select(t => names.GetValueOrDefault(t.TagId)).OfType<string>().OrderBy(n => n, StringComparer.OrdinalIgnoreCase).ToList(),
-            key.DecryptOrNull(e.Ai?.SummaryEncrypted, Journal.Auth.Purpose.Summary), e.CreatedAt, e.UpdatedAt,
+            EntryService.CurrentSummary(key, e, e.Ai), e.CreatedAt, e.UpdatedAt,
             e.Precision, e.Precision == DatePrecision.Day ? null : EntryService.DecryptTitle(key, e))).ToList();
         var options = new ExportOptions(includeTags, summaries);
         var stamp = DateTime.UtcNow.ToString("yyyy-MM-dd");

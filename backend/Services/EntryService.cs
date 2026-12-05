@@ -88,10 +88,33 @@ public class EntryService(AppDbContext db, EncryptionService encryption, TagServ
         entryTags.Where(t => tagNames.ContainsKey(t.TagId))
             .Select(t => new TagDto(t.TagId, tagNames[t.TagId], t.Source.ToString().ToLowerInvariant()))
             .OrderBy(t => t.Name, StringComparer.OrdinalIgnoreCase).ToList(),
-        key.DecryptOrNull(ai?.SummaryEncrypted, Purpose.Summary),
+        CurrentSummary(key, e, ai),
         e.ContentEncrypted.Length > 0 && ai?.ProcessedHash != e.ContentHash,
         ai?.ProcessedAt, ai?.Error,
         e.Precision.ToString().ToLowerInvariant(), Period.Of(e).Key, e.Precision == DatePrecision.Day ? null : DecryptTitle(key, e));
+
+    /// <summary>
+    /// The AI summary, but only while it describes the entry as it is now. A
+    /// summary of an earlier version is never shown, exported, searched or
+    /// given to Ask: the entry is summarized again once it's left alone.
+    /// </summary>
+    public static string? CurrentSummary(UserKey key, JournalEntry e, EntryAiData? ai) =>
+        ai is not null && ai.ProcessedHash == e.ContentHash ? key.DecryptOrNull(ai.SummaryEncrypted, Purpose.Summary) : null;
+
+    /// <summary>
+    /// The entry changed: its summary no longer fits, so it's dropped, and the
+    /// AI's work is marked out of date so the background pass redoes it once the
+    /// entry has been left alone for a while (<see cref="Ai.AiBackgroundService.Settle"/>).
+    /// Its search fingerprint stays until then, so searching by meaning keeps working.
+    /// Saved with the entry's own change.
+    /// </summary>
+    private async Task MarkAiOutOfDateAsync(JournalEntry entry)
+    {
+        var ai = entry.Ai ?? await db.EntryAiData.FirstOrDefaultAsync(a => a.EntryId == entry.Id);
+        if (ai is null) return;
+        ai.SummaryEncrypted = null;
+        ai.ProcessedHash = null;
+    }
 
     public Task<SaveResult> SaveAsync(string userId, DateOnly date, string? content, int baseVersion, string reason = "edit") =>
         SaveAsync(userId, EntryRef.Day(date), content, baseVersion, reason);
@@ -141,6 +164,7 @@ public class EntryService(AppDbContext db, EncryptionService encryption, TagServ
         entry.WordCount = MarkdownText.WordCount(text);
         entry.UpdatedAt = DateTime.UtcNow;
         entry.Version++;
+        await MarkAiOutOfDateAsync(entry);
         try { await db.SaveChangesAsync(); }
         catch (DbUpdateConcurrencyException)
         {
@@ -205,9 +229,13 @@ public class EntryService(AppDbContext db, EncryptionService encryption, TagServ
         if (entry is null) return null;
         if (entry.Precision == DatePrecision.Day) throw new ArgumentException("Only month and year entries can be moved.");
         var t = NormalizeTitle(title);
+        var changed = Period.Of(entry) != period || DecryptTitle(key, entry) != t;
+        if (!changed) return entry;
         period.ApplyTo(entry);
         entry.TitleEncrypted = t.Length == 0 ? "" : key.Encrypt(t, Purpose.EntryTitle);
         entry.UpdatedAt = DateTime.UtcNow;
+        // The AI is told the entry's month or year and title, so its summary is redone too.
+        await MarkAiOutOfDateAsync(entry);
         await db.SaveChangesAsync();
         return entry;
     }

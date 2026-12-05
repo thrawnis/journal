@@ -57,6 +57,7 @@ flexibility, ease of use.**
 - Works with any OpenAI-compatible server, configured by the server owner.
 - Each user opts in or out at any time, with separate switches for summaries, auto-tags and Ask. They can delete all AI data.
 - For people who turned them on, summaries and tags are added automatically shortly after writing.
+- A summary is never out of date: when an entry's text (or a month or year entry's date or title) changes, its summary is dropped at once, and the entry is summarized again once it has been left alone for a couple of minutes. Out-of-date summaries are never shown, exported, searched or given to Ask.
 - AI output is stored separately from the journal entry itself: summaries and search data in their own table, AI tags marked as AI tags. AI work never changes what the person wrote. Removed AI tags aren't re-added.
 
 ## Reminders (optional)

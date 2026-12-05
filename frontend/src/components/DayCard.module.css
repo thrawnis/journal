@@ -38,4 +38,5 @@
 .meta { margin: 0; font-size: 0.75rem; color: var(--muted); }
 .summary { font-size: 0.9375rem; }
 .summaryToggle { display: inline-flex; align-items: center; gap: 6px; border: none; background: none; padding: 4px 0; color: var(--accent); font-weight: 600; cursor: pointer; font-size: 0.875rem; }
+.summaryPending { display: flex; align-items: center; gap: 6px; margin: 4px 0 0; color: var(--muted); font-size: 0.875rem; }
 .summaryText { margin: 2px 0 4px; padding: 10px 12px; background: var(--surface-2); border-radius: var(--radius-sm); line-height: 1.5; }

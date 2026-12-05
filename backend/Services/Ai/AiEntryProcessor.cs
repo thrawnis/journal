@@ -24,9 +24,10 @@ public class AiEntryProcessor(AppDbContext db, IAiClient ai, EntryService entrie
 
     public static string UserPrompt(DateOnly date, string plain, IEnumerable<string> existingTags) => UserPrompt(Period.Day(date), plain, existingTags);
 
-    public static string UserPrompt(Period period, string plain, IEnumerable<string> existingTags) =>
+    public static string UserPrompt(Period period, string plain, IEnumerable<string> existingTags, string? title = null) =>
         $"Existing tags: {string.Join(", ", existingTags.Take(150))}\n\n" +
-        $"Entry for {(period.IsDay ? period.Label : $"sometime in {period.Label} (no exact day)")}:\n\"\"\"\n{(plain.Length > MaxCharsToAi ? plain[..MaxCharsToAi] + "…" : plain)}\n\"\"\"";
+        $"Entry for {(period.IsDay ? period.Label : $"sometime in {period.Label} (no exact day)")}" +
+        $"{(string.IsNullOrWhiteSpace(title) ? "" : $", titled \"{title}\"")}:\n\"\"\"\n{(plain.Length > MaxCharsToAi ? plain[..MaxCharsToAi] + "…" : plain)}\n\"\"\"";
 
     /// <summary>Parses the model's reply into a summary and cleaned tags.</summary>
     public static (string? summary, List<string> tags) ParseReply(string reply)
@@ -49,8 +50,8 @@ public class AiEntryProcessor(AppDbContext db, IAiClient ai, EntryService entrie
 
     public static string EmbeddingText(DateOnly date, string plain, string? summary) => EmbeddingText(Period.Day(date), plain, summary);
 
-    public static string EmbeddingText(Period period, string plain, string? summary) =>
-        $"{period.Label}\n{summary}\n{(plain.Length > 6000 ? plain[..6000] : plain)}";
+    public static string EmbeddingText(Period period, string plain, string? summary, string? title = null) =>
+        $"{period.Label}{(string.IsNullOrWhiteSpace(title) ? "" : $" — {title}")}\n{summary}\n{(plain.Length > 6000 ? plain[..6000] : plain)}";
 
     /// <summary>
     /// Processes one entry. Never throws for AI failures: they're recorded in
@@ -67,6 +68,10 @@ public class AiEntryProcessor(AppDbContext db, IAiClient ai, EntryService entrie
         var hash = entry.ContentHash;
         var data = EntryService.AiDataFor(entry);
         data.AttemptAt = DateTime.UtcNow;
+        // A summary of an earlier version never survives: it's replaced below, or left out if
+        // summaries are off or the AI gives none.
+        if (data.ProcessedHash != hash) data.SummaryEncrypted = null;
+        var title = entry.Precision == DatePrecision.Day ? null : EntryService.DecryptTitle(key, entry);
 
         if (markdown.Length == 0)
         {
@@ -88,7 +93,7 @@ public class AiEntryProcessor(AppDbContext db, IAiClient ai, EntryService entrie
             {
                 var names = await tags.NamesAsync(user.Id, key);
                 var reply = await ai.ChatAsync(
-                    [new ChatMessage("system", SystemPrompt), new ChatMessage("user", UserPrompt(Period.Of(entry), plain, names.Values.OrderBy(n => n)))],
+                    [new ChatMessage("system", SystemPrompt), new ChatMessage("user", UserPrompt(Period.Of(entry), plain, names.Values.OrderBy(n => n), title))],
                     json: true, ct);
                 var (newSummary, newTags) = ParseReply(reply);
                 if (newSummary is null && newTags.Count == 0) throw new AiUnavailableException("The AI's reply couldn't be read.");
@@ -102,7 +107,7 @@ public class AiEntryProcessor(AppDbContext db, IAiClient ai, EntryService entrie
             }
             if (user.AiSearch && ai.EmbeddingsConfigured)
             {
-                var vector = (await ai.EmbedAsync([EmbeddingText(Period.Of(entry), plain, summary)], ct))[0];
+                var vector = (await ai.EmbedAsync([EmbeddingText(Period.Of(entry), plain, summary, title)], ct))[0];
                 data.EmbeddingEncrypted = key.EncryptBytes(Vectors.ToBytes(vector), Purpose.Embedding);
                 data.EmbeddingModel = ai.EmbeddingModel;
             }

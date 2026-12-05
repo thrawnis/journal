@@ -34,6 +34,10 @@ interface Props {
   highlightToday?: boolean;
 }
 
+/** The server summarizes an entry 2 minutes after its last change, on a pass that runs every minute. */
+const SUMMARY_DELAY_MS = 3.5 * 60_000;
+const SUMMARY_CHECKS = 5;
+
 // The editor (and its libraries) loads the first time someone writes.
 const Editor = lazy(() => import('./Editor'));
 
@@ -70,6 +74,8 @@ export default function DayCard({ date, entry, today, onEntryChange, startEditin
   const rel = isPeriod ? (entry!.title?.trim() ? `${label} · no exact day` : 'No exact day') : relativeDay(date, today);
   const isToday = !isPeriod && date === today;
   const aiOn = !!settings?.aiEnabled && !!settings?.aiServerConfigured;
+  // The text changed since the last summary: the server dropped it, and makes a new one once the entry is left alone.
+  const summaryComing = aiOn && !!settings?.aiAutoSummary && !!entry?.aiStale && !empty && !entry.aiError;
 
   // One saver per editing session.
   useEffect(() => {
@@ -88,6 +94,22 @@ export default function DayCard({ date, entry, today, onEntryChange, startEditin
       if (saverRef.current === saver) saverRef.current = null;
     };
   }, [editing, editorKey, key]);
+
+  // Pick up the new summary once the server has had time to make it (not while editing: the saver owns the entry then).
+  const waitFrom = summaryComing && !editing ? entry!.updatedAt : null;
+  useEffect(() => {
+    if (!waitFrom) return;
+    let cancelled = false, tries = 0, timer: ReturnType<typeof setTimeout>;
+    const check = () => {
+      entriesApi.get(key).then(e => {
+        if (cancelled) return;
+        if (!e.aiStale || e.aiError || ++tries >= SUMMARY_CHECKS) changeRef.current(key, e);
+        else timer = setTimeout(check, 60_000);
+      }).catch(() => { if (!cancelled && ++tries < SUMMARY_CHECKS) timer = setTimeout(check, 60_000); });
+    };
+    timer = setTimeout(check, Math.max(5_000, Date.parse(waitFrom) + SUMMARY_DELAY_MS - Date.now()));
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [waitFrom, key]);
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -249,10 +271,13 @@ export default function DayCard({ date, entry, today, onEntryChange, startEditin
         {entry?.summary && (
           <div className={styles.summary}>
             <button type="button" className={styles.summaryToggle} aria-expanded={showSummary} onClick={() => setShowSummary(s => !s)}>
-              <Icon name="sparkle" size={15} /> AI summary{entry.aiStale ? ' (from an earlier version)' : ''}
+              <Icon name="sparkle" size={15} /> AI summary
             </button>
             {showSummary && <p className={styles.summaryText}>{entry.summary}</p>}
           </div>
+        )}
+        {!entry?.summary && summaryComing && !aiBusy && (
+          <p className={styles.summaryPending}><Icon name="sparkle" size={15} /> A new AI summary is made a couple of minutes after you stop writing.</p>
         )}
         {aiBusy && <p className="muted" role="status"><span className="spinner" /> Summarizing…</p>}
         {entry && !empty && (

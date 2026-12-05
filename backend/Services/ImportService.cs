@@ -107,16 +107,16 @@ public class ImportService(AppDbContext db, EntryService entries, TagService tag
         foreach (var t in found)
             if (entry.Tags.All(x => x.TagId != t.Id) && entry.Tags.Count < TagService.MaxPerEntry)
                 entry.Tags.Add(new EntryTag { EntryId = entry.Id, TagId = t.Id, Source = TagSource.Import });
-        if (item.Summary is not null && entry.Ai?.SummaryEncrypted is null)
+        // An imported summary describes the imported text: it's kept only if that's exactly what the
+        // entry holds now (otherwise it would be out of date, and the entry is summarized afresh).
+        if (item.Summary is not null && EntryService.CurrentSummary(key, entry, entry.Ai) is null
+            && entry.ContentEncrypted.Length > 0
+            && entry.ContentHash == EntryService.ContentHash(key, EntryService.Normalize(item.Markdown)))
         {
             var data = EntryService.AiDataFor(entry);
             data.SummaryEncrypted = key.Encrypt(item.Summary.Length > 1000 ? item.Summary[..1000] : item.Summary, Purpose.Summary);
-            // It describes the imported text: if that's exactly what the day holds now, it's up to date.
-            if (entry.ContentHash == EntryService.ContentHash(key, EntryService.Normalize(item.Markdown)))
-            {
-                data.ProcessedHash = entry.ContentHash;
-                data.ProcessedAt = DateTime.UtcNow;
-            }
+            data.ProcessedHash = entry.ContentHash;
+            data.ProcessedAt = DateTime.UtcNow;
         }
         await db.SaveChangesAsync();
     }

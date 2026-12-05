@@ -106,7 +106,7 @@ public partial class AiAskService(AppDbContext db, IAiClient ai, EntryService en
         var docs = candidates.Select(e =>
         {
             var plain = MarkdownText.ToPlainText(entries.Decrypt(key, e));
-            var summary = key.DecryptOrNull(e.Ai?.SummaryEncrypted, Purpose.Summary);
+            var summary = EntryService.CurrentSummary(key, e, e.Ai);
             var tagText = string.Join(" ", e.Tags.Select(t => tagNames.GetValueOrDefault(t.TagId)));
             var title = e.Precision == DatePrecision.Day ? null : EntryService.DecryptTitle(key, e);
             return new Doc(e, plain, summary, SearchService.Fold(plain + " " + summary + " " + tagText + " " + title), string.IsNullOrEmpty(title) ? null : title);

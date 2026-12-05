@@ -118,7 +118,7 @@ public partial class SearchService(AppDbContext db, EntryService entries, TagSer
         foreach (var e in list)
         {
             var markdown = entries.Decrypt(key, e);
-            var summary = key.DecryptOrNull(e.Ai?.SummaryEncrypted, Purpose.Summary);
+            var summary = EntryService.CurrentSummary(key, e, e.Ai);
             var title = e.Precision == DatePrecision.Day ? null : EntryService.DecryptTitle(key, e);
             if (markdown.Length == 0 && e.Tags.Count == 0 && string.IsNullOrEmpty(title)) continue;
             var plain = MarkdownText.ToPlainText(markdown);

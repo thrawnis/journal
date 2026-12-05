@@ -240,5 +240,39 @@ describe('DayCard', () => {
       expect(onChange).toHaveBeenCalledWith('m1', null);
     });
   });
-});
 
+  describe('AI summaries', () => {
+    const aiAuth = (autoSummary = true) => fakeAuth({}, { aiEnabled: true, aiServerConfigured: true, aiAutoSummary: autoSummary });
+
+    it('never shows a summary of an earlier version, and picks up the new one once it is made', async () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'], now: new Date('2026-12-02T10:00:30Z') });
+      try {
+        const stale = makeEntry('2026-12-02', 'Changed text', 2, { aiStale: true, summary: null, updatedAt: '2026-12-02T10:00:00Z' });
+        const fresh = { ...stale, aiStale: false, summary: 'A quiet day.' };
+        vi.mocked(entriesApi.get).mockResolvedValueOnce(stale).mockResolvedValueOnce(fresh);
+        const onChange = vi.fn();
+        renderApp(<DayCard date="2026-12-02" entry={stale} today="2026-12-02" onEntryChange={onChange} />, { auth: aiAuth() });
+        expect(screen.getByText(/new AI summary is made a couple of minutes after you stop writing/)).toBeInTheDocument();
+
+        // Not before the server has had time to make it.
+        await act(async () => { await vi.advanceTimersByTimeAsync(2 * 60_000); });
+        expect(entriesApi.get).not.toHaveBeenCalled();
+        // Still being made at the first look: looks again a minute later, and passes on the new summary.
+        await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+        expect(entriesApi.get).toHaveBeenCalledTimes(1);
+        expect(onChange).not.toHaveBeenCalled();
+        await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+        expect(entriesApi.get).toHaveBeenCalledTimes(2);
+        expect(onChange).toHaveBeenCalledWith('2026-12-02', fresh);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('says nothing is coming when summaries are off', () => {
+      const stale = makeEntry('2026-12-02', 'Changed text', 2, { aiStale: true, summary: null });
+      renderApp(<DayCard date="2026-12-02" entry={stale} today="2026-12-02" onEntryChange={vi.fn()} />, { auth: aiAuth(false) });
+      expect(screen.queryByText(/new AI summary/)).not.toBeInTheDocument();
+    });
+  });
+});
