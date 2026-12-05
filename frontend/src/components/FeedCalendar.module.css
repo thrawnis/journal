@@ -53,3 +53,5 @@ button.title:hover { background: var(--surface-2); }
 .legendDot { width: 5px; height: 5px; border-radius: 50%; background: var(--accent); }
 .legendSeen { width: 10px; height: 10px; border-radius: 3px; background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--border); }
 .todayBtn { width: 100%; margin-top: 6px; }
+.moodScale { display: inline-flex; align-items: center; gap: 2px; }
+.moodSwatch { display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 4px; font-size: 0.625rem; color: var(--text); }

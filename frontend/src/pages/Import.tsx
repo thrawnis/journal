@@ -15,6 +15,8 @@ import {
 import { monthNames, periodLabel, validPeriod } from '../utils/period';
 import { tagStore } from '../utils/tagStore';
 import MarkdownView from '../components/MarkdownView';
+import Icon from '../components/Icon';
+import { MOODS, moodLabel } from '../utils/mood';
 import styles from './Import.module.css';
 
 type Conflict = 'append' | 'replace' | 'skip';
@@ -330,6 +332,18 @@ export default function Import() {
                     value={yearOf(d.date)} onChange={e => setYear(e.target.value)} />
                 </>}
                 <span className="muted">{when} · {wordCount(d.content).toLocaleString()} words</span>
+                <button type="button" className={`btn btn-small btn-ghost ${d.starred ? styles.starOn : ''}`} aria-pressed={!!d.starred}
+                  aria-label={d.starred ? 'Starred' : 'Star'} title={d.starred ? 'Starred' : 'Star'} onClick={() => change(d.key, { starred: !d.starred })}>
+                  <Icon name="star" size={16} filled={!!d.starred} />
+                </button>
+                {d.precision === 'day' && (d.mood || settings?.moodEnabled) && <>
+                  <label className="sr-only" htmlFor={`mood-${d.key}`}>Rating</label>
+                  <select id={`mood-${d.key}`} className={`select ${styles.precision}`} value={d.mood ?? ''}
+                    onChange={e => change(d.key, { mood: e.target.value ? Number(e.target.value) : null })}>
+                    <option value="">No rating</option>
+                    {MOODS.map(m => <option key={m} value={m}>{moodLabel(m)}</option>)}
+                  </select>
+                </>}
                 {action && <span className={styles.action}>{actionText[action.action] ?? action.action}</span>}
               </div>
               {d.note && (

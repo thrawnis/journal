@@ -16,6 +16,7 @@ import TagEditor from './TagEditor';
 import RevisionsDialog from './RevisionsDialog';
 import PeriodDialog from './PeriodDialog';
 import { entryName, isPeriodEntry, periodLabel } from '../utils/period';
+import { MOODS, moodColor, moodLabel } from '../utils/mood';
 import Icon from './Icon';
 import styles from './DayCard.module.css';
 
@@ -178,6 +179,31 @@ export default function DayCard({ date, entry, today, onEntryChange, startEditin
 
   const onTags = useCallback((e: Entry) => { saverRef.current?.adopt(e); onEntryChange(key, e); }, [key, onEntryChange]);
 
+  // Starring and rating aren't edits of the text: shown at once, put back if the server says no.
+  const starred = !!entry?.starred;
+  const toggleStar = async () => {
+    const before = entryRef.current;
+    if (before) onEntryChange(key, { ...before, starred: !starred });
+    try {
+      onTags(await entriesApi.star(key, !starred));
+    } catch (err) {
+      if (before) onEntryChange(key, before);
+      await alertDialog(errorMessage(err, "That couldn't be changed."));
+    }
+  };
+  const rate = async (m: number) => {
+    const next = entry?.mood === m ? null : m;
+    const before = entryRef.current;
+    if (before) onEntryChange(key, { ...before, mood: next });
+    try {
+      onTags(await entriesApi.mood(date, next));
+    } catch (err) {
+      if (before) onEntryChange(key, before);
+      await alertDialog(errorMessage(err, "The rating couldn't be saved."));
+    }
+  };
+  const showMood = !isPeriod && !!settings?.moodEnabled;
+
   const restored = useCallback((e: Entry) => {
     setShowHistory(false);
     onEntryChange(key, e);
@@ -206,6 +232,11 @@ export default function DayCard({ date, entry, today, onEntryChange, startEditin
               {status}
             </span>
           )}
+          <button type="button" className={`btn btn-small btn-ghost ${styles.iconBtn} ${starred ? styles.starred : ''}`}
+            aria-pressed={starred} aria-label={starred ? `Unstar ${name}` : `Star ${name}`} title={starred ? 'Starred' : 'Star'}
+            onClick={() => void toggleStar()}>
+            <Icon name="star" size={18} filled={starred} />
+          </button>
           {editing
             ? <button type="button" className="btn btn-small btn-primary" onClick={() => void finish()}>Done</button>
             : <button type="button" className="btn btn-small btn-ghost" onClick={() => setEditing(true)} aria-label={`Write for ${name}`}>
@@ -267,6 +298,18 @@ export default function DayCard({ date, entry, today, onEntryChange, startEditin
 
       {/* Always shown, so a day can be tagged before (or without) writing in it. */}
       <footer className={styles.foot}>
+        {showMood && (
+          <div className={styles.mood} role="group" aria-label={`How was ${isToday ? 'today' : 'this day'}?`}>
+            <span className={styles.moodLabel}>{isToday ? 'How was today?' : 'How was it?'}</span>
+            {MOODS.map(m => (
+              <button key={m} type="button" className={`${styles.moodBtn} ${entry?.mood === m ? styles.moodOn : ''}`}
+                style={entry?.mood === m ? { background: moodColor(m) } : undefined}
+                aria-pressed={entry?.mood === m} aria-label={moodLabel(m)} title={moodLabel(m)} onClick={() => void rate(m)}>
+                {m}
+              </button>
+            ))}
+          </div>
+        )}
         <TagEditor date={key} tags={entry?.tags ?? []} onChange={onTags} />
         {entry?.summary && (
           <div className={styles.summary}>

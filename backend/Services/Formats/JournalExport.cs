@@ -8,7 +8,7 @@ using Journal.Models;
 namespace Journal.Services.Formats;
 
 public record ExportEntry(DateOnly Date, string Markdown, IReadOnlyList<string> Tags, string? Summary, DateTime CreatedAt, DateTime UpdatedAt,
-    DatePrecision Precision = DatePrecision.Day, string? Title = null)
+    DatePrecision Precision = DatePrecision.Day, string? Title = null, bool Starred = false, int? Mood = null)
 {
     public Period Period => new(Date, Precision);
 }
@@ -18,7 +18,7 @@ public record ExportOptions(bool IncludeTags = true, bool IncludeSummaries = fal
 /// <summary>
 /// Writes a journal (oldest first) as Markdown, plain text, Word, a zip of
 /// one Markdown file per day, or JSON. Every format can be imported back:
-/// days are headed by their date, and tags/summaries use the labelled lines
+/// days are headed by their date, and tags, summaries, stars and ratings use the labelled lines
 /// <see cref="JournalImport"/> recognises.
 /// </summary>
 public static class JournalExport
@@ -36,6 +36,8 @@ public static class JournalExport
     private static List<string> MetaLines(ExportEntry e, ExportOptions o)
     {
         var lines = new List<string>();
+        if (e.Starred) lines.Add("Starred: yes");
+        if (e.Mood is { } m) lines.Add($"Mood: {m}/5");
         if (o.IncludeTags && e.Tags.Count > 0) lines.Add("Tags: " + string.Join(", ", e.Tags));
         if (o.IncludeSummaries && !string.IsNullOrWhiteSpace(e.Summary)) lines.Add("Summary: " + e.Summary.Trim().Replace("\n", " "));
         return lines;
@@ -101,6 +103,8 @@ public static class JournalExport
                 w.Write("---\n");
                 w.Write($"date: {e.Period.Key}\n");
                 if (!e.Period.IsDay && !string.IsNullOrWhiteSpace(e.Title)) w.Write("title: " + YamlString(e.Title.Trim()) + "\n");
+                if (e.Starred) w.Write("starred: true\n");
+                if (e.Mood is { } mood) w.Write($"mood: {mood}\n");
                 if (o.IncludeTags && e.Tags.Count > 0) w.Write("tags: [" + string.Join(", ", e.Tags.Select(YamlString)) + "]\n");
                 if (o.IncludeSummaries && !string.IsNullOrWhiteSpace(e.Summary)) w.Write("summary: " + YamlString(e.Summary.Trim().Replace("\n", " ")) + "\n");
                 w.Write("---\n\n");
@@ -129,7 +133,8 @@ public static class JournalExport
                 o.IncludeTags ? e.Tags.ToList() : [],
                 o.IncludeSummaries ? e.Summary : null,
                 e.CreatedAt, e.UpdatedAt,
-                e.Period.IsDay || string.IsNullOrWhiteSpace(e.Title) ? null : e.Title.Trim())).ToList()),
+                e.Period.IsDay || string.IsNullOrWhiteSpace(e.Title) ? null : e.Title.Trim(),
+                e.Starred ? true : null, e.Mood)).ToList()),
             new JsonSerializerOptions { WriteIndented = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
                 DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull });
 }
@@ -139,4 +144,5 @@ public record JsonExport(string Format, int Version, DateTime ExportedAt, List<J
     public const string FormatName = "journal-export";
 }
 /// <summary>One entry in the JSON export. <c>Date</c> is "2026-06-01" for a day, or "2026-06" / "2026" for a month or year entry (which can have a title).</summary>
-public record JsonExportEntry(string Date, string Content, List<string>? Tags, string? Summary, DateTime? CreatedAt, DateTime? UpdatedAt, string? Title = null);
+public record JsonExportEntry(string Date, string Content, List<string>? Tags, string? Summary, DateTime? CreatedAt, DateTime? UpdatedAt, string? Title = null,
+    bool? Starred = null, int? Mood = null);

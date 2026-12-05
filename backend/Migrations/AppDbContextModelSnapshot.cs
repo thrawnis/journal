@@ -74,6 +74,9 @@ namespace Journal.Migrations
                     b.Property<bool>("MfaEnrolled")
                         .HasColumnType("boolean");
 
+                    b.Property<bool>("MoodEnabled")
+                        .HasColumnType("boolean");
+
                     b.Property<string>("NormalizedEmail")
                         .HasMaxLength(256)
                         .HasColumnType("character varying(256)");
@@ -132,6 +135,9 @@ namespace Journal.Migrations
 
                     b.Property<DateTime?>("ReminderLastSentAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("SavedSearchesEncrypted")
+                        .HasColumnType("text");
 
                     b.Property<string>("SecurityStamp")
                         .HasColumnType("text");
@@ -334,11 +340,17 @@ namespace Journal.Migrations
                     b.Property<DateOnly>("EntryDate")
                         .HasColumnType("date");
 
+                    b.Property<string>("MoodEncrypted")
+                        .HasColumnType("text");
+
                     b.Property<DateOnly>("PeriodEnd")
                         .HasColumnType("date");
 
                     b.Property<int>("Precision")
                         .HasColumnType("integer");
+
+                    b.Property<bool>("Starred")
+                        .HasColumnType("boolean");
 
                     b.Property<string>("TitleEncrypted")
                         .IsRequired()

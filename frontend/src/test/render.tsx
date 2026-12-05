@@ -10,7 +10,7 @@ import ReauthHost from '../components/ReauthHost';
 export const baseSettings: Settings = {
   userName: 'alice', role: 'User', theme: 'system', fontSize: 'medium', pageWidth: 'normal', weekStartsOn: 0, timeZoneId: 'UTC',
   aiEnabled: false, aiAutoSummary: true, aiAutoTags: true, aiSearch: true, aiServerConfigured: true, aiSemanticSearch: true,
-  createdAt: '2026-01-01T00:00:00Z',
+  createdAt: '2026-01-01T00:00:00Z', moodEnabled: false,
 };
 
 export function fakeAuth(patch: Partial<AuthState> = {}, settings: Partial<Settings> = {}): AuthState {
@@ -38,7 +38,7 @@ export function renderApp(ui: ReactElement, { auth = fakeAuth(), path = '/' }: {
 export const makeEntry = (date: string, content: string, version = 1, patch: Partial<Entry> = {}): Entry => ({
   id: `id-${date}`, date, precision: 'day', period: date, title: null, content, version, wordCount: content.split(/\s+/).filter(Boolean).length,
   createdAt: '2026-12-02T10:00:00Z', updatedAt: '2026-12-02T10:00:00Z', tags: [], summary: null, aiStale: false,
-  aiProcessedAt: null, aiError: null, ...patch,
+  aiProcessedAt: null, aiError: null, starred: false, mood: null, ...patch,
 });
 
 /** An axios-shaped error. */

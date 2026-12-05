@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { detectTimeZone, timeZones } from '../../utils/dates';
 import { getEditorMode, setEditorMode } from '../../utils/preferences';
 import { useSettingsUpdate } from './useSettingsUpdate';
+import Toggle from './Toggle';
 import styles from './Settings.module.css';
 
 export default function AppearanceSection() {
@@ -66,6 +67,9 @@ export default function AppearanceSection() {
           </select>
         </div>
       </div>
+      <Toggle id="mood" label="Rate each day" checked={settings.moodEnabled}
+        help="Give each day a score from 1 (awful) to 5 (great). Ratings are encrypted, colour the calendar, and can be searched."
+        onChange={v => void update({ moodEnabled: v })} />
       {error && <p className="error-text" role="alert">{error}</p>}
     </section>
   );

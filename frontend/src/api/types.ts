@@ -24,6 +24,10 @@ export interface Entry {
   aiStale: boolean;
   aiProcessedAt: string | null;
   aiError: string | null;
+  /** A favourite. */
+  starred: boolean;
+  /** The day's rating, 1–5 (days only), or null. */
+  mood: number | null;
 }
 
 /** An entry in the Trash. `removedAt` is when it goes for good. */
@@ -31,6 +35,18 @@ export interface TrashedEntry {
   id: string; date: string; precision: Precision; period: string; title: string | null;
   preview: string; wordCount: number; deletedAt: string; removedAt: string;
 }
+
+/** Which entries the feed shows. Empty means everything. */
+export interface FeedFilter {
+  /** Entries with every one of these tags. */
+  tags: number[];
+  starred: boolean;
+  kind: 'all' | 'days' | 'periods';
+  /** Written entries without a current AI summary. */
+  noSummary: boolean;
+}
+
+export interface SavedSearch { name: string; query: string }
 
 export interface FeedPage { entries: Entry[]; hasMore: boolean; nextBefore?: string | null; nextAfter?: string | null }
 
@@ -49,6 +65,8 @@ export interface Settings {
   aiServerConfigured: boolean;
   aiSemanticSearch: boolean;
   createdAt: string;
+  /** Show the 1–5 rating on each day. */
+  moodEnabled: boolean;
 }
 
 export interface TagSummary { id: number; name: string; count: number; aiCount: number }
@@ -57,6 +75,7 @@ export interface SearchHit {
   date: string; snippet: string; highlights: [number, number][]; score: number;
   wordCount: number; tags: Tag[]; summary: string | null;
   id: string; precision: Precision; period: string; title: string | null;
+  starred: boolean; mood: number | null;
 }
 export interface SearchResponse { results: SearchHit[]; total: number; truncated: boolean }
 
@@ -72,6 +91,7 @@ export interface AiStatus { serverConfigured: boolean; semanticSearch: boolean; 
 export interface ParsedDay {
   date: string; content: string; tags: string[]; summary?: string | null; words: number;
   precision?: Precision; title?: string | null; note?: string | null;
+  starred?: boolean; mood?: number | null;
 }
 export interface ParsedImport { days: ParsedDay[]; warnings: string[]; undated: string | null }
 export type AiImportStatus =

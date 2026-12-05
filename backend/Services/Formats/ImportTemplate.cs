@@ -32,8 +32,9 @@ public static class ImportTemplate
                 ["example", "family"], null, at, at),
             new(new DateOnly(2026, 1, 3),
                 "Days can be in any order. If the same date appears twice, both parts are joined into one day.\n\n" +
+                "A day can also be starred and rated from 1 to 5, with lines like *Starred: yes* and *Mood: 4/5* above. Both are optional.\n\n" +
                 "When you import, you'll see every day first and can fix anything before it's saved.\n",
-                [], null, at, at),
+                [], null, at, at, Starred: true, Mood: 4),
         ];
     }
 

@@ -1,6 +1,6 @@
 import api from './client';
 import type {
-  ActivityItem, AiImportStatus, AiStatus, AskResponse, AskTurn, Entry, FeedPage, ImportResult, ParsedImport, ReminderStatus, Revision, SearchResponse, Settings, TagSummary, TrashedEntry,
+  ActivityItem, AiImportStatus, AiStatus, AskResponse, AskTurn, Entry, FeedPage, ImportResult, ParsedImport, ReminderStatus, Revision, SavedSearch, SearchResponse, Settings, TagSummary, TrashedEntry, FeedFilter,
 } from './types';
 
 export type SaveResponse = { status: 'saved' | 'unchanged'; entry: Entry | null };
@@ -10,14 +10,28 @@ export const entriesApi = {
    * A page of the feed, newest first. `before` pages towards older entries (a date or the last page's `nextBefore`);
    * `after` towards newer ones, for a feed opened at a date (a date or the last newer page's `nextAfter`).
    */
-  feed: ({ before, after, limit = 15, tagId }: { before?: string | null; after?: string | null; limit?: number; tagId?: number } = {}) =>
-    api.get<FeedPage>('/entries', { params: { before: before ?? undefined, after: after ?? undefined, limit, tagId } }).then(r => r.data),
+  feed: ({ before, after, limit = 15, filter }: { before?: string | null; after?: string | null; limit?: number; filter?: Partial<FeedFilter> } = {}) =>
+    api.get<FeedPage>('/entries', {
+      params: {
+        before: before ?? undefined, after: after ?? undefined, limit,
+        tags: filter?.tags?.length ? filter.tags.join(',') : undefined,
+        starred: filter?.starred || undefined,
+        kind: filter?.kind && filter.kind !== 'all' ? filter.kind : undefined,
+        noSummary: filter?.noSummary || undefined,
+      },
+    }).then(r => r.data),
   // `key` is a day's date (yyyy-MM-dd) or any entry's id (see utils/period.ts entryKey).
   get: (key: string) => api.get<Entry>(`/entries/${key}`).then(r => r.data),
   save: (key: string, content: string, baseVersion: number) =>
     api.put<SaveResponse>(`/entries/${key}`, { content, baseVersion }).then(r => r.data),
   remove: (key: string) => api.delete(`/entries/${key}`),
   setTags: (key: string, names: string[]) => api.put<Entry>(`/entries/${key}/tags`, { names }).then(r => r.data),
+  /** Stars or unstars an entry (not an edit: its version doesn't change). */
+  star: (key: string, starred: boolean) => api.put<Entry>(`/entries/${key}/star`, { starred }).then(r => r.data),
+  /** Rates a day 1–5, or clears its rating. */
+  mood: (date: string, mood: number | null) => api.put<Entry>(`/entries/${date}/mood`, { mood }).then(r => r.data),
+  /** Every rated day, for the calendars. */
+  moods: () => api.get<{ date: string; mood: number }[]>('/entries/moods').then(r => r.data),
   revisions: (key: string) => api.get<Revision[]>(`/entries/${key}/revisions`).then(r => r.data),
   revision: (key: string, id: number) => api.get<{ id: number; savedAt: string; content: string }>(`/entries/${key}/revisions/${id}`).then(r => r.data),
   restore: (key: string, id: number) => api.post<Entry>(`/entries/${key}/revisions/${id}/restore`).then(r => r.data),
@@ -50,13 +64,23 @@ export const tagsApi = {
   remove: (id: number) => api.delete(`/tags/${id}`),
 };
 
-export interface SearchParams { q?: string; from?: string; to?: string; tags?: number[]; sort?: 'date' | 'relevance' }
+export interface SearchParams {
+  q?: string; from?: string; to?: string; tags?: number[]; sort?: 'date' | 'relevance';
+  starred?: boolean; moodMin?: number | null; moodMax?: number | null; kind?: 'all' | 'days' | 'periods'; noSummary?: boolean;
+}
 export const searchApi = {
   search: (p: SearchParams, signal?: AbortSignal) =>
     api.get<SearchResponse>('/search', {
-      params: { q: p.q || undefined, from: p.from || undefined, to: p.to || undefined, tags: p.tags?.length ? p.tags.join(',') : undefined, sort: p.sort },
+      params: {
+        q: p.q || undefined, from: p.from || undefined, to: p.to || undefined, tags: p.tags?.length ? p.tags.join(',') : undefined, sort: p.sort,
+        starred: p.starred || undefined, moodMin: p.moodMin ?? undefined, moodMax: p.moodMax ?? undefined,
+        kind: p.kind && p.kind !== 'all' ? p.kind : undefined, noSummary: p.noSummary || undefined,
+      },
       signal,
     }).then(r => r.data),
+  /** Saved searches: a name and the search page's query string. Stored encrypted on the server. */
+  saved: () => api.get<SavedSearch[]>('/search/saved').then(r => r.data),
+  setSaved: (list: SavedSearch[]) => api.put<SavedSearch[]>('/search/saved', list).then(r => r.data),
 };
 
 export const aiApi = {
@@ -69,7 +93,7 @@ export const aiApi = {
 
 export const settingsApi = {
   get: () => api.get<Settings>('/settings').then(r => r.data),
-  update: (s: Partial<Pick<Settings, 'theme' | 'fontSize' | 'pageWidth' | 'weekStartsOn' | 'timeZoneId' | 'aiEnabled' | 'aiAutoSummary' | 'aiAutoTags' | 'aiSearch'>>) =>
+  update: (s: Partial<Pick<Settings, 'theme' | 'fontSize' | 'pageWidth' | 'weekStartsOn' | 'timeZoneId' | 'aiEnabled' | 'aiAutoSummary' | 'aiAutoTags' | 'aiSearch' | 'moodEnabled'>>) =>
     api.put<Settings>('/settings', s).then(r => r.data),
   activity: () => api.get<ActivityItem[]>('/activity').then(r => r.data),
   deleteAccount: (reauthToken: string, confirmUserName: string) => api.post('/account/delete', { reauthToken, confirmUserName }),

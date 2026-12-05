@@ -8,6 +8,8 @@ import { useToday } from '../hooks/useToday';
 import { usePageTitle } from '../hooks/usePageTitle';
 import { buildFeed, gapText, mergeEntries } from '../utils/feed';
 import { tagStore } from '../utils/tagStore';
+import { describeFilter, filterKey, isFiltered, parseFilter, withFilter } from '../utils/feedFilter';
+import FeedFilters from '../components/FeedFilters';
 import { ISO_DATE, addDays, longDate, shortDate } from '../utils/dates';
 import DayCard from '../components/DayCard';
 import CalendarDialog from '../components/CalendarDialog';
@@ -23,10 +25,10 @@ const PAGE = 15;
 /** Wide enough for the calendar beside the feed (see Feed.module.css). */
 const WIDE = '(min-width: 1100px)';
 
-/** The feed is keyed by its tag filter and the date it opens at, so changing either starts fresh. */
+/** The feed is keyed by its filter and the date it opens at, so changing either starts fresh. */
 export default function FeedPage() {
   const [params] = useSearchParams();
-  return <Feed key={`${params.get('tag') ?? ''}|${params.get('date') ?? ''}`} />;
+  return <Feed key={`${filterKey(parseFilter(params))}|${params.get('date') ?? ''}`} />;
 }
 
 function Feed() {
@@ -34,9 +36,11 @@ function Feed() {
   const { settings } = useAuth();
   const today = useToday();
   const [params, setParams] = useSearchParams();
-  const tagId = params.get('tag') ? Number(params.get('tag')) : undefined;
+  // Read once: the page is remounted when the filter changes (see FeedPage).
+  const [filter] = useState(() => parseFilter(params));
+  const filtered = isFiltered(filter);
   const tags = useSyncExternalStore(tagStore.subscribe, tagStore.get);
-  const tagName = tagId ? tags.find(t => t.id === tagId)?.name : undefined;
+  const aiOn = !!settings?.aiEnabled && !!settings?.aiServerConfigured;
   // Opened at a date (?date=2019-06-10, 2019-06 or 2019): entries around it, with newer ones loaded on the way up.
   const anchor = parseAnchor(params.get('date'));
 
@@ -58,6 +62,7 @@ function Feed() {
   const feedRef = useRef<HTMLDivElement>(null);
   const wide = useMediaQuery(WIDE);
   const wideRef = useRef(wide);
+  const moodOn = !!settings?.moodEnabled;
   const [marks, setMarks] = useState<CalendarMarks>({ days: new Map(), periods: new Map() });
   const [seen, setSeen] = useState<SeenCard[]>([]);
   const gen = useRef(0);
@@ -79,28 +84,28 @@ function Feed() {
 
   /** The first page: the newest entries, or for a feed opened at a date, the entries either side of it. */
   const loadFirst = useCallback((g: number) => {
-    if (!anchor) { apply(null, g, entriesApi.feed({ limit: PAGE, tagId })); return; }
+    if (!anchor) { apply(null, g, entriesApi.feed({ limit: PAGE, filter })); return; }
     // Everything on or before the day (or the period's first day, where its own entries sit), and the entries after it.
     const end = anchor.start;
-    const older = entriesApi.feed({ before: end < '2299-12-31' ? addDays(end, 1) : null, limit: PAGE, tagId });
-    const newerFirst = entriesApi.feed({ after: end, limit: 5, tagId });
+    const older = entriesApi.feed({ before: end < '2299-12-31' ? addDays(end, 1) : null, limit: PAGE, filter });
+    const newerFirst = entriesApi.feed({ after: end, limit: 5, filter });
     apply(null, g, Promise.all([older, newerFirst]).then(([o, n]) => {
       if (g === gen.current) { setNewer(n.nextAfter ?? null); setHasNewer(n.hasMore); }
       return { ...o, entries: mergeEntries(o.entries, n.entries) };
     }));
-  }, [apply, anchor?.precision, anchor?.start, tagId]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [apply, anchor?.precision, anchor?.start, filter]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const loadMore = useCallback((reset = false) => {
     if (loadingRef.current && !reset) return;
     setLoading(true); setError(undefined);
     if (reset) loadFirst(++gen.current);
-    else apply(next, gen.current, entriesApi.feed({ before: next, limit: PAGE, tagId }));
-  }, [apply, loadFirst, next, tagId]);
+    else apply(next, gen.current, entriesApi.feed({ before: next, limit: PAGE, filter }));
+  }, [apply, loadFirst, next, filter]);
 
   // First page.
   useEffect(() => {
     loadFirst(++gen.current);
-    if (tagId) tagStore.ensure();
+    if (filter.tags.length) tagStore.ensure();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // A feed opened at a date: once it's loaded, start there.
@@ -118,7 +123,7 @@ function Feed() {
     if (loadingNewer || !hasNewer || !newer) return;
     setLoadingNewer(true);
     const g = gen.current;
-    entriesApi.feed({ after: newer, limit: PAGE, tagId }).then(page => {
+    entriesApi.feed({ after: newer, limit: PAGE, filter }).then(page => {
       if (g !== gen.current) return;
       const first = feedRef.current?.querySelector<HTMLElement>('article[data-key]');
       if (first) keepPlace.current = { key: first.dataset.key!, top: first.getBoundingClientRect().top };
@@ -128,7 +133,7 @@ function Feed() {
     }).catch(err => {
       if (g === gen.current) setError(errorMessage(err, "Your journal couldn't be loaded."));
     }).finally(() => { if (g === gen.current) setLoadingNewer(false); });
-  }, [hasNewer, loadingNewer, newer, tagId]);
+  }, [hasNewer, loadingNewer, newer, filter]);
 
   // Entries added above: put back the card that was at the top where it was.
   useLayoutEffect(() => {
@@ -171,19 +176,20 @@ function Feed() {
     wideRef.current = wide;
     if (!wide) return;
     entriesApi.dates().then(d => setMarks(m => ({ ...m, days: new Map(d.map(x => [x.date, x.words])) }))).catch(() => undefined);
+    if (moodOn) entriesApi.moods().then(d => setMarks(m => ({ ...m, moods: new Map(d.map(x => [x.date, x.mood])) }))).catch(() => undefined);
     loadPeriodMarks();
-  }, [wide, loadPeriodMarks]);
+  }, [wide, loadPeriodMarks, moodOn]);
 
   const onEntryChange = useCallback((key: string, e: Entry | null) => {
     // A month or year entry may have moved: drop it under its key, then put it back where it now belongs.
     setEntries(cur => { const rest = cur.filter(x => entryKey(x) !== key); return e ? mergeEntries(rest, [e]) : rest; });
     if (!wideRef.current) return;
-    if (ISO_DATE.test(key)) setMarks(m => ({ ...m, days: withDay(m.days, key, e && e.content.trim() ? e.wordCount : null) }));
+    if (ISO_DATE.test(key)) setMarks(m => ({ ...m, days: withDay(m.days, key, e && e.content.trim() ? e.wordCount : null), moods: withDay(m.moods ?? new Map(), key, e?.mood ?? null) }));
     else loadPeriodMarks();
   }, [loadPeriodMarks]);
 
   // Today's card is shown once the newest entries are loaded; the day a feed was opened at always has one.
-  const items = buildFeed(entries, today, !tagId && !hasNewer, !tagId && anchor?.precision === 'day' ? anchor.start : undefined);
+  const items = buildFeed(entries, today, !filtered && !hasNewer, !filtered && anchor?.precision === 'day' ? anchor.start : undefined);
   const itemKeys = items.map(i => i.key).join('|');
 
   // Which cards are on screen, for the calendar: measured on scroll, resize, and when cards change size.
@@ -234,9 +240,9 @@ function Feed() {
       <div className={styles.feed} ref={feedRef}>
         <div className={styles.bar}>
           <div className={styles.barText}>
-            {tagId
-              ? <span className={styles.filter}>Days tagged <strong>{tagName ?? '…'}</strong>
-                  <button type="button" className="btn btn-small btn-ghost" onClick={() => setParams({})} aria-label="Show all days"><Icon name="close" size={16} /></button>
+            {filtered
+              ? <span className={styles.filter}><strong>{describeFilter(filter, id => tags.find(t => t.id === id)?.name)}</strong>
+                  <button type="button" className="btn btn-small btn-ghost" onClick={() => setParams(withFilter(params, { tags: [], starred: false, kind: 'all', noSummary: false }))} aria-label="Show everything"><Icon name="close" size={16} /></button>
                 </span>
               : stats && stats.entries > 0 && (
                   <span className="muted">
@@ -246,6 +252,7 @@ function Feed() {
                 )}
           </div>
           <div className="row">
+            <FeedFilters filter={filter} aiOn={aiOn} onChange={f => { setParams(withFilter(params, f)); window.scrollTo(0, 0); }} />
             <button type="button" className="btn" onClick={() => setCalendar(true)}><Icon name="calendar" size={18} /> Go to a day</button>
             <Link className="btn btn-ghost" to="/periods" title="Entries for a month or a year, without an exact day">Month &amp; year</Link>
           </div>
@@ -266,7 +273,7 @@ function Feed() {
           </div>
         )}
 
-        {!anchor && !tagId && onThisDay.length > 0 && (
+        {!anchor && !filtered && onThisDay.length > 0 && (
           <aside className={`card ${styles.otd}`} aria-label="On this day">
             <h2 className={styles.otdTitle}>On this day</h2>
             <ul>
@@ -293,7 +300,7 @@ function Feed() {
           {!loading && !hasMore && entries.length > 0 && (
             <span className="muted">That's the beginning{entries.length ? ` — ${beginning(entries[entries.length - 1])}` : ''}.</span>
           )}
-          {!loading && !hasMore && entries.length === 0 && tagId && <span className="muted">No days have this tag.</span>}
+          {!loading && !hasMore && entries.length === 0 && filtered && <span className="muted">Nothing matches these filters.</span>}
         </div>
 
         {calendar && (

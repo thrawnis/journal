@@ -39,3 +39,4 @@
 .note { margin: 8px 0 0; font-size: 0.95em; }
 .precision { width: auto; }
 .year { max-width: 90px; }
+.starOn { color: var(--star); }

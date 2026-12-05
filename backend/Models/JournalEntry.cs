@@ -46,6 +46,12 @@ public class JournalEntry
     /// </summary>
     public DateTime? DeletedAt { get; set; }
 
+    /// <summary>Starred by the user (a favourite). A plain flag, so the feed and search can filter by it in the database.</summary>
+    public bool Starred { get; set; }
+
+    /// <summary>The day's rating, 1–5, encrypted with the user's key (<see cref="Auth.Purpose.EntryMood"/>); null if not rated. Days only.</summary>
+    public string? MoodEncrypted { get; set; }
+
     /// <summary>Incremented on every save; a save must name the version it edited (optimistic concurrency between devices).</summary>
     public int Version { get; set; } = 1;
 

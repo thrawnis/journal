@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { entriesApi } from '../api/journal';
 import { isValidDate, monthGrid, monthName, weekdayInitials } from '../utils/dates';
+import { useAuth } from '../contexts/auth';
+import { moodColor, moodLabel } from '../utils/mood';
 import Modal from './Modal';
 import Icon from './Icon';
 import styles from './CalendarDialog.module.css';
@@ -13,10 +15,13 @@ export default function CalendarDialog({ today, initial, weekStartsOn, onPick, o
   const [ym, setYm] = useState({ y: Number(start.slice(0, 4)), m: Number(start.slice(5, 7)) });
   const [typed, setTyped] = useState(start);
   const [written, setWritten] = useState<Map<string, number>>(new Map());
+  const [moods, setMoods] = useState<Map<string, number>>(new Map());
+  const moodOn = !!useAuth().settings?.moodEnabled;
 
   useEffect(() => {
     entriesApi.dates().then(d => setWritten(new Map(d.map(x => [x.date, x.words])))).catch(() => undefined);
-  }, []);
+    if (moodOn) entriesApi.moods().then(d => setMoods(new Map(d.map(x => [x.date, x.mood])))).catch(() => undefined);
+  }, [moodOn]);
 
   const weeks = useMemo(() => monthGrid(ym.y, ym.m, weekStartsOn), [ym, weekStartsOn]);
   const move = (n: number) => setYm(({ y, m }) => {
@@ -50,7 +55,8 @@ export default function CalendarDialog({ today, initial, weekStartsOn, onPick, o
                   {d && (
                     <button type="button" onClick={() => onPick(d)}
                       className={`${styles.day} ${written.has(d) ? styles.has : ''} ${d === today ? styles.today : ''} ${d === initial ? styles.sel : ''}`}
-                      aria-label={`${d}${written.has(d) ? `, ${written.get(d)} words` : ''}${d === today ? ', today' : ''}`}>
+                      style={moods.has(d) ? { background: moodColor(moods.get(d)) } : undefined}
+                      aria-label={`${d}${written.has(d) ? `, ${written.get(d)} words` : ''}${moods.has(d) ? `, rated ${moodLabel(moods.get(d)!)}` : ''}${d === today ? ', today' : ''}`}>
                       {Number(d.slice(8))}
                     </button>
                   )}

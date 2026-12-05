@@ -11,9 +11,9 @@ using Microsoft.EntityFrameworkCore;
 namespace Journal.Controllers;
 
 public record SettingsDto(string UserName, string Role, string Theme, string FontSize, string PageWidth, int WeekStartsOn, string? TimeZoneId,
-    bool AiEnabled, bool AiAutoSummary, bool AiAutoTags, bool AiSearch, bool AiServerConfigured, bool AiSemanticSearch, DateTime CreatedAt);
+    bool AiEnabled, bool AiAutoSummary, bool AiAutoTags, bool AiSearch, bool AiServerConfigured, bool AiSemanticSearch, DateTime CreatedAt, bool MoodEnabled);
 public record UpdateSettingsRequest(string? Theme, string? FontSize, string? PageWidth, int? WeekStartsOn, string? TimeZoneId,
-    bool? AiEnabled, bool? AiAutoSummary, bool? AiAutoTags, bool? AiSearch);
+    bool? AiEnabled, bool? AiAutoSummary, bool? AiAutoTags, bool? AiSearch, bool? MoodEnabled = null);
 public record DeleteAccountRequest(string? ReauthToken, string? ConfirmUserName);
 
 [ApiController]
@@ -23,7 +23,7 @@ public class SettingsController(AppDbContext db, UserManager<ApplicationUser> us
 {
     private async Task<SettingsDto> DtoAsync(ApplicationUser u) => new(
         u.UserName!, await sessions.RoleOf(u), u.Theme, u.FontSize, u.PageWidth, u.WeekStartsOn, u.TimeZoneId,
-        u.AiEnabled, u.AiAutoSummary, u.AiAutoTags, u.AiSearch, ai.IsConfigured, ai.EmbeddingsConfigured, u.CreatedAt);
+        u.AiEnabled, u.AiAutoSummary, u.AiAutoTags, u.AiSearch, ai.IsConfigured, ai.EmbeddingsConfigured, u.CreatedAt, u.MoodEnabled);
 
     [HttpGet("settings")]
     public async Task<IActionResult> Get() => Ok(await DtoAsync(await db.Users.FirstAsync(u => u.Id == UserId)));
@@ -46,6 +46,7 @@ public class SettingsController(AppDbContext db, UserManager<ApplicationUser> us
         if (r.AiAutoSummary is not null) u.AiAutoSummary = r.AiAutoSummary.Value;
         if (r.AiAutoTags is not null) u.AiAutoTags = r.AiAutoTags.Value;
         if (r.AiSearch is not null) u.AiSearch = r.AiSearch.Value;
+        if (r.MoodEnabled is not null) u.MoodEnabled = r.MoodEnabled.Value;
         await db.SaveChangesAsync();
         return Ok(await DtoAsync(u));
     }

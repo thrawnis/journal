@@ -33,6 +33,19 @@ describe('importReview', () => {
     expect(body.entries).toEqual([{ date: '2026-06-01', content: 'Hello', tags: ['trip'], summary: 'Sum' }]);
   });
 
+  it('carries stars and day ratings into the import file', async () => {
+    const rows = toReview({ days: [
+      { date: '2026-06-01', content: 'A', tags: [], words: 1, starred: true, mood: 4 },
+      { date: '2019-06-01', content: 'M', tags: [], words: 1, precision: 'month', starred: true, mood: 2 },
+    ], warnings: [], undated: null });
+    expect(rows[0]).toMatchObject({ starred: true, mood: 4 });
+    const body = JSON.parse(await toImportFile(rows).text());
+    expect(body.entries[0]).toMatchObject({ starred: true, mood: 4 });
+    expect(body.entries[1]).toMatchObject({ starred: true });
+    expect(body.entries[1].mood).toBeUndefined();
+    expect(rowProblem(day({ content: '', starred: true }))).toBeUndefined();
+  });
+
   it('keeps the review notes and titles of month and year entries', () => {
     const rows = toReview({ days: [{ date: '2019-06-01', content: 'Trip', tags: [], words: 1, precision: 'month', title: 'June 1–5, 2019', note: 'A range.' }], warnings: [], undated: null });
     expect(rows[0]).toMatchObject({ precision: 'month', title: 'June 1–5, 2019', note: 'A range.' });

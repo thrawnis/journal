@@ -10,7 +10,7 @@ import { entryKey, entryName, parseAnchor, periodKey, periodLabel, periodStart }
 import { daysPerMonth, stepView, viewFor, visibleCards, withDay } from '../utils/feedCalendar';
 
 const e = (date: string, content = 'x'): Entry => ({
-  id: date, date, content, version: 1, wordCount: 1, createdAt: '', updatedAt: '', tags: [], summary: null, aiStale: false, aiProcessedAt: null, aiError: null, precision: 'day', period: '2026-12-02', title: null,
+  id: date, date, content, version: 1, wordCount: 1, createdAt: '', updatedAt: '', tags: [], summary: null, aiStale: false, aiProcessedAt: null, aiError: null, starred: false, mood: null, precision: 'day', period: '2026-12-02', title: null,
 });
 
 describe('feed', () => {

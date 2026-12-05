@@ -149,12 +149,12 @@ public class ImportExportTests
 
     private static readonly List<ExportEntry> Sample =
     [
-        new(new DateOnly(2026, 1, 1), "Things from this year without a day.\n", ["memories"], "A year.", DateTime.UtcNow, DateTime.UtcNow, DatePrecision.Year),
+        new(new DateOnly(2026, 1, 1), "Things from this year without a day.\n", ["memories"], "A year.", DateTime.UtcNow, DateTime.UtcNow, DatePrecision.Year, Starred: true),
         new(new DateOnly(2026, 11, 1), "Packing.\n", [], null, DateTime.UtcNow, DateTime.UtcNow, DatePrecision.Month, "Moving *house* & [stuff] — part_2"),
         new(new DateOnly(2026, 11, 1), "A second entry for the same month.\n", ["work"], null, DateTime.UtcNow, DateTime.UtcNow, DatePrecision.Month, "Work: notes"),
-        new(new DateOnly(2026, 11, 30), "A **bold** start with <u>underline</u> and *italics*.\n\n- milk\n- eggs\n\n1. one\n2. two\n", ["groceries", "Home Life"], "You shopped.", DateTime.UtcNow, DateTime.UtcNow),
+        new(new DateOnly(2026, 11, 30), "A **bold** start with <u>underline</u> and *italics*.\n\n- milk\n- eggs\n\n1. one\n2. two\n", ["groceries", "Home Life"], "You shopped.", DateTime.UtcNow, DateTime.UtcNow, Starred: true, Mood: 4),
         new(new DateOnly(2026, 12, 1), "> A quote\n\nAnd a [link](https://example.com).\n", [], null, DateTime.UtcNow, DateTime.UtcNow),
-        new(new DateOnly(2026, 12, 2), "Just one line.\n", ["work"], "Work day.", DateTime.UtcNow, DateTime.UtcNow),
+        new(new DateOnly(2026, 12, 2), "Just one line.\n", ["work"], "Work day.", DateTime.UtcNow, DateTime.UtcNow, Mood: 1),
     ];
 
     private static void AssertSameDays(ImportParseResult r, bool checkFormatting, bool tags = true, bool summaries = true)
@@ -167,6 +167,8 @@ public class ImportExportTests
             if (checkFormatting) Assert.Equal(Sample[i].Markdown.Trim(), r.Entries[i].Markdown.Trim().Replace("(<https://example.com>)", "(https://example.com)"));
             if (tags) Assert.Equal(Sample[i].Tags, r.Entries[i].Tags);
             if (summaries) Assert.Equal(Sample[i].Summary, r.Entries[i].Summary);
+            Assert.Equal(Sample[i].Starred, r.Entries[i].Starred);
+            Assert.Equal(Sample[i].Mood, r.Entries[i].Mood);
         }
     }
 
@@ -317,5 +319,37 @@ public class ImportExportTests
         var r = Parse("x.md", "---\ndate: 2019-06\ntitle: \"Moving\"\n---\n\nBoxes.\n");
         Assert.Equal("2019-06", r.Entries.Single().Period.Key);
         Assert.Equal("Moving", r.Entries[0].Title);
+    }
+
+    [Theory]
+    [InlineData("*Mood: 3/5*", 3)]
+    [InlineData("Mood: 5 out of 5", 5)]
+    [InlineData("Mood: 2", 2)]
+    [InlineData("Mood: 6/5", null)]
+    public void ReadsRatings(string line, int? mood)
+    {
+        var r = Parse("j.md", $"# 2026-12-01\n\n{line}\n\nText.\n");
+        Assert.Equal(mood, r.Entries[0].Mood);
+        Assert.Equal(mood is null, r.Entries[0].Markdown.Contains("Mood"));
+    }
+
+    [Fact]
+    public void ReadsStarsAndRatingsFromFrontMatterButNotForMonths()
+    {
+        var day = Parse("x.md", "---\ndate: 2024-05-06\nstarred: true\nmood: 2\n---\n\nText.\n").Entries[0];
+        Assert.True(day.Starred);
+        Assert.Equal(2, day.Mood);
+        var month = Parse("x.md", "---\ndate: 2024-05\nstarred: true\nmood: 2\n---\n\nText.\n").Entries[0];
+        Assert.True(month.Starred);
+        Assert.Null(month.Mood);
+    }
+
+    [Fact]
+    public void JoiningADayKeepsItsStarAndFirstRating()
+    {
+        var r = Parse("j.md", "# 2026-12-01\n\nMood: 2/5\n\nMorning\n\n# December 1, 2026\n\nStarred: yes\nMood: 5/5\n\nEvening\n");
+        var e = Assert.Single(r.Entries);
+        Assert.True(e.Starred);
+        Assert.Equal(2, e.Mood);
     }
 }

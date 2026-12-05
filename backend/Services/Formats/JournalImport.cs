@@ -13,7 +13,7 @@ namespace Journal.Services.Formats;
 /// (a heading with only part of a date, or a range of dates).
 /// </summary>
 public record ImportedEntry(DateOnly Date, string Markdown, List<string> Tags, string? Summary,
-    DatePrecision Precision = DatePrecision.Day, string? Title = null, string? Note = null)
+    DatePrecision Precision = DatePrecision.Day, string? Title = null, string? Note = null, bool Starred = false, int? Mood = null)
 {
     public Period Period => new(Date, Precision);
 }
@@ -133,7 +133,7 @@ public static partial class JournalImport
             if (!Period.TryParse(e.Date, out var p)) continue;
             var title = p.IsDay ? "" : EntryService.NormalizeTitle(e.Title);
             yield return new ImportedEntry(p.Start, e.Content ?? "", e.Tags?.Where(t => !string.IsNullOrWhiteSpace(t)).ToList() ?? [], e.Summary,
-                p.Precision, title.Length > 0 ? title : null);
+                p.Precision, title.Length > 0 ? title : null, Starred: e.Starred == true, Mood: p.IsDay ? ValidMood(e.Mood) : null);
         }
     }
 
@@ -144,7 +144,7 @@ public static partial class JournalImport
 
     public static List<ImportedEntry> ParseMarkdown(string text, DateOnly? fallbackDate, string fileName, List<string> warnings)
     {
-        var (frontDate, frontTitle, frontTags, frontSummary, body) = FrontMatter(text);
+        var (frontDate, frontTitle, frontTags, frontSummary, frontStarred, frontMood, body) = FrontMatter(text);
         var lines = body.Split('\n');
         var sections = new List<(HeadingDate when, List<string> lines)>();
         var preamble = new List<string>();
@@ -183,9 +183,10 @@ public static partial class JournalImport
         {
             var when = frontDate ?? (fallbackDate is { } fd ? new HeadingDate(Period.Day(fd), null, null) : null);
             if (when is null) throw new ImportFormatException($"No dates were found in {Path.GetFileName(fileName)}. Choose the day it belongs to and try again.");
-            var (tags, summary, content) = SectionMeta(preamble);
+            var m = SectionMeta(preamble);
             var title = when.Period.IsDay ? null : frontTitle ?? when.Title;
-            result.Add(new ImportedEntry(when.Period.Start, content, frontTags.Concat(tags).ToList(), frontSummary ?? summary, when.Period.Precision, title, when.Note));
+            result.Add(new ImportedEntry(when.Period.Start, m.Content, frontTags.Concat(m.Tags).ToList(), frontSummary ?? m.Summary, when.Period.Precision, title, when.Note,
+                frontStarred || m.Starred, when.Period.IsDay ? frontMood ?? m.Mood : null));
             return result;
         }
 
@@ -220,8 +221,8 @@ public static partial class JournalImport
         if (sections.Count == 0)
         {
             var date = fallbackDate ?? throw new ImportFormatException($"No dates were found in {Path.GetFileName(fileName)}. Choose the day it belongs to and try again.");
-            var (tags, summary, content) = SectionMeta(preamble, plain: true);
-            return [new ImportedEntry(date, content, tags, summary)];
+            var m = SectionMeta(preamble, plain: true);
+            return [new ImportedEntry(date, m.Content, m.Tags, m.Summary, Starred: m.Starred, Mood: m.Mood)];
         }
         var pre = string.Join("\n", preamble).Trim();
         if (pre.Length > 0 && !IsTitleOnly(pre))
@@ -231,14 +232,18 @@ public static partial class JournalImport
 
     // ── Helpers ──────────────────────────────────────────────────────────────
     [GeneratedRegex(@"^\s*[*_]?\s*Tags:\s*(.+?)\s*[*_]?\s*$", RegexOptions.IgnoreCase)] private static partial Regex TagsLine();
+    [GeneratedRegex(@"^\s*[*_]?\s*Starred:\s*(?:yes|true|★)\s*[*_]?\s*$", RegexOptions.IgnoreCase)] private static partial Regex StarredLine();
+    [GeneratedRegex(@"^\s*[*_]?\s*Mood:\s*([1-5])\s*(?:(?:\\?/|out of)\s*5)?\s*[*_]?\s*$", RegexOptions.IgnoreCase)] private static partial Regex MoodLine();
     [GeneratedRegex(@"^\s*(?:>\s*)?[*_]{0,2}\s*(?:AI\s+)?Summary:?\s*[*_]{0,2}:?\s*(.+?)\s*[*_]?\s*$", RegexOptions.IgnoreCase)] private static partial Regex SummaryLine();
 
-    /// <summary>One day from its Markdown lines (with any "Tags:" / "Summary:" lines at the top read as such).</summary>
+    /// <summary>One day from its Markdown lines (with any "Tags:" / "Summary:" / "Starred:" / "Mood:" lines at the top read as such).</summary>
     public static ImportedEntry Day(DateOnly date, List<string> lines)
     {
-        var (tags, summary, content) = SectionMeta(lines);
-        return new ImportedEntry(date, content, tags, summary);
+        var m = SectionMeta(lines);
+        return new ImportedEntry(date, m.Content, m.Tags, m.Summary, Starred: m.Starred, Mood: m.Mood);
     }
+
+    public static int? ValidMood(int? m) => m is >= EntryService.MinMood and <= EntryService.MaxMood ? m : null;
 
     /// <summary>
     /// The entry under a heading. A month or year heading with nothing under it
@@ -246,16 +251,21 @@ public static partial class JournalImport
     /// </summary>
     public static ImportedEntry? Section(HeadingDate when, List<string> lines, bool plain = false)
     {
-        var (tags, summary, content) = SectionMeta(lines, plain);
-        if (!when.Period.IsDay && content.Length == 0 && tags.Count == 0 && summary is null && when.Title is null) return null;
-        return new ImportedEntry(when.Period.Start, content, tags, summary, when.Period.Precision, when.Period.IsDay ? null : when.Title, when.Note);
+        var m = SectionMeta(lines, plain);
+        if (!when.Period.IsDay && m.Content.Length == 0 && m.Tags.Count == 0 && m.Summary is null && when.Title is null && !m.Starred) return null;
+        return new ImportedEntry(when.Period.Start, m.Content, m.Tags, m.Summary, when.Period.Precision, when.Period.IsDay ? null : when.Title, when.Note,
+            m.Starred, when.Period.IsDay ? m.Mood : null);
     }
 
-    /// <summary>Reads the labelled "Tags:" / "Summary:" lines at the top of a day, returning the rest as Markdown.</summary>
-    private static (List<string> tags, string? summary, string content) SectionMeta(List<string> lines, bool plain = false)
+    private record struct Meta(List<string> Tags, string? Summary, bool Starred, int? Mood, string Content);
+
+    /// <summary>Reads the labelled "Tags:" / "Summary:" / "Starred:" / "Mood:" lines at the top of a day, returning the rest as Markdown.</summary>
+    private static Meta SectionMeta(List<string> lines, bool plain = false)
     {
         var tags = new List<string>();
         string? summary = null;
+        var starred = false;
+        int? mood = null;
         var i = 0;
         while (i < lines.Count)
         {
@@ -269,6 +279,9 @@ public static partial class JournalImport
                 i++;
                 continue;
             }
+            if (!starred && StarredLine().IsMatch(line)) { starred = true; i++; continue; }
+            var md = MoodLine().Match(line);
+            if (md.Success && mood is null) { mood = int.Parse(md.Groups[1].Value, CultureInfo.InvariantCulture); i++; continue; }
             var s = SummaryLine().Match(line);
             if (s.Success && summary is null && line.Contains("ummary:", StringComparison.OrdinalIgnoreCase))
             {
@@ -280,17 +293,17 @@ public static partial class JournalImport
         }
         var rest = string.Join("\n", lines.Skip(i)).Trim();
         var content = plain ? MarkdownText.FromPlainText(rest) : (rest.Length == 0 ? "" : rest + "\n");
-        return (tags, summary, content);
+        return new Meta(tags, summary, starred, mood, content);
     }
 
     private static string Unescape(string s) => EscapedChar().Replace(s, "$1").Replace("&amp;", "&").Replace("&lt;", "<");
     [GeneratedRegex(@"\\([\\`*_{}\[\]()#+\-.!~<>|])")] private static partial Regex EscapedChar();
 
-    private static (HeadingDate? date, string? title, List<string> tags, string? summary, string body) FrontMatter(string text)
+    private static (HeadingDate? date, string? title, List<string> tags, string? summary, bool starred, int? mood, string body) FrontMatter(string text)
     {
-        if (!text.StartsWith("---\n")) return (null, null, [], null, text);
+        if (!text.StartsWith("---\n")) return (null, null, [], null, false, null, text);
         var end = text.IndexOf("\n---", 4, StringComparison.Ordinal);
-        if (end < 0) return (null, null, [], null, text);
+        if (end < 0) return (null, null, [], null, false, null, text);
         var yaml = text[4..end];
         var bodyStart = text.IndexOf('\n', end + 4);
         var body = bodyStart < 0 ? "" : text[(bodyStart + 1)..];
@@ -298,6 +311,8 @@ public static partial class JournalImport
         string? title = null;
         var tags = new List<string>();
         string? summary = null;
+        var starred = false;
+        int? mood = null;
         string? listKey = null;
         foreach (var raw in yaml.Split('\n'))
         {
@@ -327,9 +342,15 @@ public static partial class JournalImport
                 case "summary":
                     summary = YamlScalar(value);
                     break;
+                case "starred" or "favorite" or "favourite":
+                    starred = YamlScalar(value).ToLowerInvariant() is "true" or "yes";
+                    break;
+                case "mood" or "rating":
+                    mood = int.TryParse(YamlScalar(value), NumberStyles.Integer, CultureInfo.InvariantCulture, out var mv) ? ValidMood(mv) : null;
+                    break;
             }
         }
-        return (date, title, tags.Where(t => t.Length > 0).ToList(), string.IsNullOrWhiteSpace(summary) ? null : summary, body);
+        return (date, title, tags.Where(t => t.Length > 0).ToList(), string.IsNullOrWhiteSpace(summary) ? null : summary, starred, mood, body);
     }
 
     private static string YamlScalar(string v)
@@ -409,7 +430,8 @@ public static partial class JournalImport
             var tags = g.SelectMany(e => e.Tags).Select(t => t.Trim()).Where(t => t.Length > 0)
                 .DistinctBy(t => t.ToLowerInvariant()).ToList();
             var summary = g.Select(e => e.Summary).FirstOrDefault(s => !string.IsNullOrWhiteSpace(s));
-            return new ImportedEntry(g.Key, parts.Count == 0 ? "" : string.Join("\n\n", parts) + "\n", tags, summary);
+            return new ImportedEntry(g.Key, parts.Count == 0 ? "" : string.Join("\n\n", parts) + "\n", tags, summary,
+                Starred: g.Any(e => e.Starred), Mood: g.Select(e => e.Mood).FirstOrDefault(m => m is not null));
         });
         return days.Concat(entries.Where(e => e.Precision != DatePrecision.Day))
             .OrderBy(e => e.Date).ThenByDescending(e => e.Precision).ToList();   // stable: file order within a period

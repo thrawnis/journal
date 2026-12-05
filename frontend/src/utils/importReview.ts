@@ -15,6 +15,9 @@ export interface ReviewDay {
   /** Comma-separated, as typed. */
   tags: string;
   summary?: string | null;
+  starred?: boolean;
+  /** Days only. */
+  mood?: number | null;
   include: boolean;
   /** Why this entry should be checked (only part of a date, or a range, was given), until it's checked. */
   note: string | null;
@@ -26,7 +29,7 @@ let nextKey = 1;
 export function toReview(parsed: ParsedImport): ReviewDay[] {
   const rows: ReviewDay[] = parsed.days.map(d => ({
     key: nextKey++, date: d.date, precision: d.precision ?? 'day', title: d.title ?? '',
-    content: d.content, tags: d.tags.join(', '), summary: d.summary, include: true, note: d.note ?? null,
+    content: d.content, tags: d.tags.join(', '), summary: d.summary, starred: !!d.starred, mood: d.mood ?? null, include: true, note: d.note ?? null,
   }));
   if (parsed.undated?.trim()) {
     rows.unshift({ key: nextKey++, date: '', precision: 'day', title: '', content: parsed.undated, tags: '', include: false,
@@ -66,7 +69,7 @@ export function rowProblem(d: ReviewDay): string | undefined {
     if (!isValidDate(d.date)) return "That date isn't valid.";
   } else if (!validPeriod(d.precision, d.date)) return 'Enter a year between 1800 and 2299.';
   const hasTitle = d.precision !== 'day' && normalizeTitle(d.title).length > 0;
-  if (!d.content.trim() && tagList(d.tags).length === 0 && !hasTitle) return 'This entry is empty. Add text or tags, or leave it out.';
+  if (!d.content.trim() && tagList(d.tags).length === 0 && !hasTitle && !d.starred && !(d.precision === 'day' && d.mood)) return 'This entry is empty. Add text or tags, or leave it out.';
   return undefined;
 }
 
@@ -89,6 +92,8 @@ export function toImportFile(days: ReviewDay[]): File {
     return {
       date: periodKey(d.precision, d.date), content: d.content, tags: tagList(d.tags), summary: d.summary ?? null,
       ...(title ? { title } : {}),
+      ...(d.starred ? { starred: true } : {}),
+      ...(d.precision === 'day' && d.mood ? { mood: d.mood } : {}),
     };
   });
   const json = JSON.stringify({ format: 'journal-export', version: 1, exportedAt: new Date().toISOString(), entries });

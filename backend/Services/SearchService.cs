@@ -9,8 +9,19 @@ using Microsoft.EntityFrameworkCore;
 namespace Journal.Services;
 
 public record SearchHit(string Date, string Snippet, List<int[]> Highlights, int Score, int WordCount, List<TagDto> Tags, string? Summary,
-    Guid Id, string Precision, string Period, string? Title);
+    Guid Id, string Precision, string Period, string? Title, bool Starred = false, int? Mood = null);
 public record SearchResponse(List<SearchHit> Results, int Total, bool Truncated);
+
+/// <summary>
+/// Narrowing beyond words, dates and tags: starred entries only; days rated between
+/// <see cref="MoodMin"/> and <see cref="MoodMax"/> (decrypted in memory, like the text);
+/// only days or only month and year entries ("days" / "periods"); and written entries
+/// without a current AI summary.
+/// </summary>
+public record SearchFilters(bool Starred = false, int? MoodMin = null, int? MoodMax = null, string? Kind = null, bool NoSummary = false)
+{
+    public bool Any => Starred || MoodMin is not null || MoodMax is not null || Kind is "days" or "periods" || NoSummary;
+}
 
 /// <summary>
 /// Keyword search. Content is encrypted, so the database can't search it:
@@ -93,8 +104,9 @@ public partial class SearchService(AppDbContext db, EntryService entries, TagSer
         return hits;
     }
 
-    public async Task<SearchResponse> SearchAsync(string userId, string? q, DateOnly? from, DateOnly? to, List<int>? tagIds, string sort = "date")
+    public async Task<SearchResponse> SearchAsync(string userId, string? q, DateOnly? from, DateOnly? to, List<int>? tagIds, string sort = "date", SearchFilters? filters = null)
     {
+        filters ??= new SearchFilters();
         var key = await entries.KeyAsync(userId);
         var query = ParseQuery(q);
         var tagNames = await tags.NamesAsync(userId, key);
@@ -112,15 +124,23 @@ public partial class SearchService(AppDbContext db, EntryService entries, TagSer
         if (from is { } f) candidates = candidates.Where(e => e.PeriodEnd >= f);
         if (to is { } t) candidates = candidates.Where(e => e.EntryDate <= t);
         foreach (var id in wantedTagIds) candidates = candidates.Where(e => e.Tags.Any(x => x.TagId == id));
+        if (filters.Starred) candidates = candidates.Where(e => e.Starred);
+        if (filters.Kind == "days" || filters.MoodMin is not null || filters.MoodMax is not null) candidates = candidates.Where(e => e.Precision == DatePrecision.Day);
+        if (filters.Kind == "periods") candidates = candidates.Where(e => e.Precision != DatePrecision.Day);
+        if (filters.MoodMin is not null || filters.MoodMax is not null) candidates = candidates.Where(e => e.MoodEncrypted != null);
+        if (filters.NoSummary) candidates = candidates.Where(e => e.ContentEncrypted != "" && (e.Ai == null || e.Ai.SummaryEncrypted == null || e.Ai.ProcessedHash != e.ContentHash));
         var list = await candidates.OrderByDescending(e => e.EntryDate).ThenBy(e => e.Precision).ThenByDescending(e => e.CreatedAt).ToListAsync();
 
         var hits = new List<SearchHit>();
         foreach (var e in list)
         {
+            var mood = EntryService.DecryptMood(key, e);
+            if (filters.MoodMin is { } lo && (mood is null || mood < lo)) continue;
+            if (filters.MoodMax is { } hi && (mood is null || mood > hi)) continue;
             var markdown = entries.Decrypt(key, e);
             var summary = EntryService.CurrentSummary(key, e, e.Ai);
             var title = e.Precision == DatePrecision.Day ? null : EntryService.DecryptTitle(key, e);
-            if (markdown.Length == 0 && e.Tags.Count == 0 && string.IsNullOrEmpty(title)) continue;
+            if (markdown.Length == 0 && e.Tags.Count == 0 && string.IsNullOrEmpty(title) && !e.Starred && mood is null) continue;
             var plain = MarkdownText.ToPlainText(markdown);
             var entryTagNames = e.Tags.Select(x => tagNames.GetValueOrDefault(x.TagId)).OfType<string>().ToList();
             var folded = Fold(plain);
@@ -143,7 +163,7 @@ public partial class SearchService(AppDbContext db, EntryService entries, TagSer
             var (snippet, ranges) = Snippet(plain, highlights);
             hits.Add(new SearchHit(e.EntryDate.ToString("yyyy-MM-dd"), snippet, ranges, score, e.WordCount,
                 e.Tags.Where(x => tagNames.ContainsKey(x.TagId)).Select(x => new TagDto(x.TagId, tagNames[x.TagId], x.Source.ToString().ToLowerInvariant())).ToList(),
-                summary, e.Id, e.Precision.ToString().ToLowerInvariant(), Period.Of(e).Key, string.IsNullOrEmpty(title) ? null : title));
+                summary, e.Id, e.Precision.ToString().ToLowerInvariant(), Period.Of(e).Key, string.IsNullOrEmpty(title) ? null : title, e.Starred, mood));
         }
         if (sort == "relevance") hits = hits.OrderByDescending(h => h.Score).ThenByDescending(h => h.Date, StringComparer.Ordinal).ToList();
         var total = hits.Count;

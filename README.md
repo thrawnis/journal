@@ -23,7 +23,13 @@ Entries are stored as Markdown, so they stay portable.
   scroll, highlighting the days on screen and marking the days, months and
   years you wrote about.
 - **Search** by words, "exact phrases", `-excluded` words, `*`/`?` wildcards,
-  `#tags`, and date ranges. Or jump to any day from the calendar.
+  `#tags`, date ranges, stars and ratings, and save searches to run again. Or
+  jump to any day from the calendar.
+- **Favourites and filters.** Star entries, filter the journal to starred
+  entries, several tags, or just days or month and year entries.
+- **Optional day ratings** from 1 to 5, encrypted like the writing, colour the
+  calendars.
+- **Trash.** Deleted entries can be restored for 30 days.
 - **Optional AI** through any OpenAI-compatible server: a summary of each entry,
   suggested tags, and an **Ask** page for questions about your journal ("When did
   I start running?"), with answers that cite the days they came from. **Each

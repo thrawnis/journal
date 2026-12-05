@@ -38,11 +38,14 @@ const paths: Record<string, string> = {
   upload: 'M12 20V9M7 14l5-5l5 5M5 4h14',
   key: 'M14 10a4 4 0 1 0-3.9 4.9L9 16H7v2H5v2H3v-3l6.1-6.1A4 4 0 0 0 14 10zM15.5 8.5h.01',
   logout: 'M15 4h4v16h-4M10 8l-4 4l4 4M6 12h10',
+  star: 'M12 3.5l2.6 5.3l5.9.9l-4.3 4.1l1 5.8L12 16.8l-5.2 2.8l1-5.8l-4.3-4.1l5.9-.9z',
+  filter: 'M4 5h16l-6 7v6l-4 2v-8z',
+  focus: 'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5',
 };
 
-export default function Icon({ name, size = 20, label }: { name: keyof typeof paths | string; size?: number; label?: string }) {
+export default function Icon({ name, size = 20, label, filled }: { name: keyof typeof paths | string; size?: number; label?: string; filled?: boolean }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8}
+    <svg width={size} height={size} viewBox="0 0 24 24" fill={filled ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth={1.8}
       strokeLinecap="round" strokeLinejoin="round" aria-hidden={label ? undefined : true} role={label ? 'img' : undefined}
       aria-label={label} focusable="false" style={{ flex: 'none' }}>
       <path d={paths[name] ?? ''} />

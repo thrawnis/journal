@@ -22,3 +22,13 @@
 .date { font-weight: 700; }
 .snippet { font-family: var(--font-reading); line-height: 1.55; color: var(--text); }
 .rtags { display: flex; gap: 8px; flex-wrap: wrap; font-size: 0.8125rem; color: var(--muted); }
+.options { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; align-items: end; margin-bottom: 12px; }
+.options .select { width: auto; }
+.saved { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 12px; }
+.savedItem { display: inline-flex; align-items: center; border: 1px solid var(--border-strong); border-radius: 999px; background: var(--surface); }
+.savedOn { border-color: var(--accent); background: var(--accent-soft); }
+.savedOpen { border: none; background: none; padding: 4px 4px 4px 12px; font: inherit; font-size: 0.875rem; color: var(--text); cursor: pointer; }
+.savedRemove { border: none; background: none; padding: 4px 8px; color: var(--muted); cursor: pointer; display: inline-flex; }
+.savedRemove:hover { color: var(--danger); }
+.star { color: var(--star); margin-right: 6px; vertical-align: -2px; display: inline-flex; }
+.rating { margin-left: 8px; font-weight: 400; font-size: 0.75rem; padding: 1px 8px; border-radius: 999px; }

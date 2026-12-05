@@ -1,0 +1,17 @@
+.wrap { position: relative; }
+.active { background: var(--accent-soft); border-color: var(--accent); color: var(--text); }
+.panel {
+  position: absolute; right: 0; top: calc(100% + 6px); z-index: 30; width: min(360px, calc(100vw - 32px));
+  display: grid; gap: 12px; padding: 14px 16px; box-shadow: var(--shadow-lg);
+}
+.panel :global(.field) { margin: 0; }
+.tags { display: grid; gap: 6px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; max-height: 200px; overflow-y: auto; }
+.chip {
+  border: 1px solid var(--border); background: var(--surface); color: var(--text); border-radius: 999px;
+  padding: 3px 10px; font: inherit; font-size: 0.8125rem; cursor: pointer;
+}
+.chip:hover { border-color: var(--border-strong); }
+.on { background: var(--accent-soft); border-color: var(--accent); }
+.count { color: var(--muted); font-size: 0.75rem; }
+@media (max-width: 600px) { .panel { position: fixed; left: 16px; right: 16px; top: calc(var(--nav-height) + 64px); width: auto; max-height: 70vh; overflow-y: auto; } }

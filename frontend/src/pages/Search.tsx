@@ -2,7 +2,9 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'reac
 import { Link, useSearchParams } from 'react-router-dom';
 import { searchApi } from '../api/journal';
 import { errorMessage } from '../api/client';
-import type { SearchResponse } from '../api/types';
+import type { SavedSearch, SearchResponse } from '../api/types';
+import { alertDialog, confirmDialog, promptDialog } from '../utils/dialogs';
+import { MOODS, moodColor, moodLabel, moodWord } from '../utils/mood';
 import { useAuth } from '../contexts/auth';
 import { usePageTitle } from '../hooks/usePageTitle';
 import { tagStore } from '../utils/tagStore';
@@ -23,15 +25,30 @@ export default function Search() {
   const to = params.get('to') ?? '';
   const sort = (params.get('sort') as 'date' | 'relevance') ?? 'date';
   const tagIds = useMemo(() => (params.get('tags') ?? '').split(',').map(Number).filter(n => n > 0), [params]);
+  const starred = params.get('starred') === '1';
+  const kindParam = params.get('kind');
+  const kind = kindParam === 'days' || kindParam === 'periods' ? kindParam : 'all';
+  const noSummary = params.get('nosummary') === '1';
+  const rating = (k: string) => { const n = Number(params.get(k)); return n >= 1 && n <= 5 ? n : null; };
+  const moodMin = rating('moodMin');
+  const moodMax = rating('moodMax');
+  const moodOn = !!settings?.moodEnabled || moodMin !== null || moodMax !== null;
+  const aiOn = !!settings?.aiEnabled && !!settings?.aiServerConfigured;
+  const narrowed = !!(from || to || tagIds.length || starred || kind !== 'all' || noSummary || moodMin || moodMax);
+  const [saved, setSaved] = useState<SavedSearch[]>([]);
   const tags = useSyncExternalStore(tagStore.subscribe, tagStore.get);
   const [text, setText] = useState(q);
   // Each answer is kept with the query it's for; while they differ, a search is running.
   const [answer, setAnswer] = useState<{ key: string; result?: SearchResponse; error?: string }>({ key: '' });
-  const [showFilters, setShowFilters] = useState(!!(from || to || tagIds.length));
+  const [showFilters, setShowFilters] = useState(narrowed);
   const [tagFilter, setTagFilter] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
 
-  useEffect(() => { tagStore.ensure(); inputRef.current?.focus(); }, []);
+  useEffect(() => {
+    tagStore.ensure();
+    inputRef.current?.focus();
+    searchApi.saved().then(setSaved).catch(() => undefined);
+  }, []);
 
   const set = (patch: Record<string, string>) => {
     const next = new URLSearchParams(params);
@@ -46,12 +63,12 @@ export default function Search() {
     return () => clearTimeout(t);
   }, [text]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const active = !!(q.trim() || from || to || tagIds.length);
-  const key = JSON.stringify([q, from, to, tagIds, sort]);
+  const active = !!q.trim() || narrowed;
+  const key = JSON.stringify([q, from, to, tagIds, sort, starred, kind, noSummary, moodMin, moodMax]);
   useEffect(() => {
     if (!active) return;
     const ctl = new AbortController();
-    searchApi.search({ q, from, to, tags: tagIds, sort }, ctl.signal)
+    searchApi.search({ q, from, to, tags: tagIds, sort, starred, kind, noSummary, moodMin, moodMax }, ctl.signal)
       .then(r => setAnswer({ key, result: r }))
       .catch(err => { if (!ctl.signal.aborted) setAnswer({ key, error: errorMessage(err, "The search didn't work.") }); });
     return () => ctl.abort();
@@ -69,6 +86,28 @@ export default function Search() {
   const shownTags = tags.filter(t => tagIds.includes(t.id) || match(t.name));
   const aiAsk = settings?.aiEnabled && settings.aiServerConfigured && settings.aiSearch;
 
+  // Saved searches keep the whole search (words and filters) as its address.
+  const currentQuery = () => { const p = new URLSearchParams(params); p.delete('sort'); return p.toString(); };
+  const saveSearch = async () => {
+    const name = await promptDialog('Name this search', { defaultValue: q.trim().slice(0, 60) });
+    if (!name?.trim()) return;
+    const rest = saved.filter(s => s.name.toLowerCase() !== name.trim().toLowerCase());
+    try { setSaved(await searchApi.setSaved([...rest, { name: name.trim(), query: currentQuery() }])); }
+    catch (err) { await alertDialog(errorMessage(err, "The search couldn't be saved.")); }
+  };
+  const removeSaved = async (s: SavedSearch) => {
+    if (!(await confirmDialog(`Remove the saved search “${s.name}”?`))) return;
+    try { setSaved(await searchApi.setSaved(saved.filter(x => x !== s))); }
+    catch (err) { await alertDialog(errorMessage(err, "The search couldn't be removed.")); }
+  };
+  const openSaved = (s: SavedSearch) => {
+    const p = new URLSearchParams(s.query);
+    setText(p.get('q') ?? '');
+    setParams(p);
+    setShowFilters([...p.keys()].some(k => k !== 'q'));
+  };
+  const isSaved = saved.some(s => s.query === currentQuery());
+
   return (
     <div className={styles.page}>
       <form className={styles.searchBox} role="search" onSubmit={e => { e.preventDefault(); set({ q: text }); }}>
@@ -80,7 +119,7 @@ export default function Search() {
       </form>
       <div className={styles.tools}>
         <button type="button" className={`btn btn-small ${showFilters ? 'btn-primary' : ''}`} aria-expanded={showFilters} onClick={() => setShowFilters(s => !s)}>
-          Dates & tags{(from || to || tagIds.length) ? ' •' : ''}
+          Filters{narrowed ? ' •' : ''}
         </button>
         <label className={styles.sort}>
           <span className="sr-only">Sort</span>
@@ -89,11 +128,51 @@ export default function Search() {
             <option value="relevance">Best match first</option>
           </select>
         </label>
+        {active && !isSaved && <button type="button" className="btn btn-small btn-ghost" onClick={() => void saveSearch()}>Save this search</button>}
         {aiAsk && <Link to={q ? `/ask?q=${encodeURIComponent(q)}` : '/ask'} className="btn btn-small btn-ghost"><Icon name="ask" size={16} /> Ask AI instead</Link>}
       </div>
 
+      {saved.length > 0 && (
+        <div className={styles.saved} aria-label="Saved searches" role="group">
+          {saved.map(s => (
+            <span key={s.name} className={`${styles.savedItem} ${s.query === currentQuery() ? styles.savedOn : ''}`}>
+              <button type="button" className={styles.savedOpen} onClick={() => openSaved(s)}>{s.name}</button>
+              <button type="button" className={styles.savedRemove} aria-label={`Remove the saved search ${s.name}`} onClick={() => void removeSaved(s)}><Icon name="close" size={14} /></button>
+            </span>
+          ))}
+        </div>
+      )}
+
       {showFilters && (
         <div className={`card ${styles.filters}`}>
+          <div className={styles.options}>
+            <label className="check"><input type="checkbox" checked={starred} onChange={e => set({ starred: e.target.checked ? '1' : '' })} /><span>Starred only</span></label>
+            {aiOn && <label className="check"><input type="checkbox" checked={noSummary} onChange={e => set({ nosummary: e.target.checked ? '1' : '' })} /><span>Without an AI summary</span></label>}
+            <div>
+              <label className="label" htmlFor="kind">Show</label>
+              <select id="kind" className="select" value={kind} onChange={e => set({ kind: e.target.value === 'all' ? '' : e.target.value })}>
+                <option value="all">Days, months and years</option>
+                <option value="days">Only days</option>
+                <option value="periods">Only month and year entries</option>
+              </select>
+            </div>
+            {moodOn && (
+              <div>
+                <span className="label" id="rating-label">Days rated</span>
+                <div className="row" role="group" aria-labelledby="rating-label">
+                  <select className="select" aria-label="Lowest rating" value={moodMin ?? ''} onChange={e => set({ moodMin: e.target.value })}>
+                    <option value="">Any</option>
+                    {MOODS.map(m => <option key={m} value={m}>{moodLabel(m)}</option>)}
+                  </select>
+                  <span>to</span>
+                  <select className="select" aria-label="Highest rating" value={moodMax ?? ''} onChange={e => set({ moodMax: e.target.value })}>
+                    <option value="">Any</option>
+                    {MOODS.filter(m => !moodMin || m >= moodMin).map(m => <option key={m} value={m}>{moodLabel(m)}</option>)}
+                  </select>
+                </div>
+              </div>
+            )}
+          </div>
           <div className={styles.dates}>
             <div><label className="label" htmlFor="from">From</label><input id="from" type="date" className="input" value={from} max={to || undefined} onChange={e => set({ from: e.target.value })} /></div>
             <div><label className="label" htmlFor="to">To</label><input id="to" type="date" className="input" value={to} min={from || undefined} onChange={e => set({ to: e.target.value })} /></div>
@@ -113,7 +192,7 @@ export default function Search() {
               </div>
             </>
           )}
-          {(from || to || tagIds.length > 0) && <button type="button" className="btn btn-small btn-ghost" onClick={() => set({ from: '', to: '', tags: '' })}>Clear filters</button>}
+          {narrowed && <button type="button" className="btn btn-small btn-ghost" onClick={() => set({ from: '', to: '', tags: '', starred: '', kind: '', nosummary: '', moodMin: '', moodMax: '' })}>Clear filters</button>}
         </div>
       )}
 
@@ -141,7 +220,9 @@ export default function Search() {
               <li key={r.id}>
                 <Link to={r.precision === 'day' ? `/day/${r.date}` : `/entry/${r.id}`} className={`card ${styles.result}`}>
                   <span className={styles.date}>
+                    {r.starred && <span className={styles.star}><Icon name="star" size={15} filled label="Starred" /></span>}
                     {r.precision === 'day' ? longDate(r.date) : <>{periodLabel(r.precision, r.date)}{r.title ? ` · ${r.title}` : ''}</>}
+                    {r.mood && <span className={styles.rating} style={{ background: moodColor(r.mood) }} title={`Rated ${moodLabel(r.mood)}`}>{r.mood} · {moodWord(r.mood)}</span>}
                   </span>
                   <span className={styles.snippet}>
                     {highlightPieces(r.snippet, r.highlights).map((p, i) => p.hit ? <mark key={i}>{p.text}</mark> : <span key={i}>{p.text}</span>)}

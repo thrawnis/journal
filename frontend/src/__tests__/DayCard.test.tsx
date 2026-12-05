@@ -8,7 +8,7 @@ import { unsaved } from '../utils/unsaved';
 import type { Entry } from '../api/types';
 
 vi.mock('../api/journal', () => ({
-  entriesApi: { save: vi.fn(), remove: vi.fn(), setTags: vi.fn(), revisions: vi.fn(), revision: vi.fn(), restore: vi.fn(), get: vi.fn(), setPeriod: vi.fn() },
+  entriesApi: { save: vi.fn(), remove: vi.fn(), setTags: vi.fn(), revisions: vi.fn(), revision: vi.fn(), restore: vi.fn(), get: vi.fn(), setPeriod: vi.fn(), star: vi.fn(), mood: vi.fn() },
   aiApi: { process: vi.fn() },
   tagsApi: { list: vi.fn(async () => []) },
 }));
@@ -274,5 +274,44 @@ describe('DayCard', () => {
       renderApp(<DayCard date="2026-12-02" entry={stale} today="2026-12-02" onEntryChange={vi.fn()} />, { auth: aiAuth(false) });
       expect(screen.queryByText(/new AI summary/)).not.toBeInTheDocument();
     });
+  });
+
+  it('stars and unstars without touching the text', async () => {
+    const user = userEvent.setup();
+    const e = makeEntry('2026-12-01', 'Nice', 4);
+    vi.mocked(entriesApi.star).mockResolvedValue({ ...e, starred: true });
+    const { onChange } = setup(e, '2026-12-01');
+    await user.click(screen.getByRole('button', { name: /^Star / }));
+    expect(entriesApi.star).toHaveBeenCalledWith('2026-12-01', true);
+    expect(onChange).toHaveBeenCalledWith('2026-12-01', expect.objectContaining({ starred: true, version: 4 }));
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it('puts the star back if it could not be saved', async () => {
+    const user = userEvent.setup();
+    const e = makeEntry('2026-12-01', 'Nice', 4);
+    vi.mocked(entriesApi.star).mockRejectedValue(httpError(500));
+    const { onChange } = setup(e, '2026-12-01');
+    await user.click(screen.getByRole('button', { name: /^Star / }));
+    expect(await screen.findByRole('dialog')).toHaveTextContent(/couldn't be changed/);
+    expect(onChange).toHaveBeenLastCalledWith('2026-12-01', e);
+  });
+
+  it('shows the rating only when rating days is turned on', () => {
+    setup(makeEntry('2026-12-01', 'Nice'), '2026-12-01');
+    expect(screen.queryByRole('group', { name: /How was/ })).not.toBeInTheDocument();
+  });
+
+  it('rates a day', async () => {
+    const user = userEvent.setup();
+    const e = makeEntry('2026-12-01', 'Nice', 1, { mood: 4 });
+    vi.mocked(entriesApi.mood).mockImplementation(async (_d, m) => ({ ...e, mood: m }));
+    const onChange = vi.fn();
+    renderApp(<DayCard date="2026-12-01" entry={e} today="2026-12-02" onEntryChange={onChange} />, { auth: fakeAuth({}, { moodEnabled: true }) });
+    expect(screen.getByRole('button', { name: '4 · Good', pressed: true })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '2 · Bad' }));
+    expect(entriesApi.mood).toHaveBeenLastCalledWith('2026-12-01', 2);
+    await user.click(screen.getByRole('button', { name: '4 · Good' }));
+    expect(entriesApi.mood).toHaveBeenLastCalledWith('2026-12-01', null);
   });
 });

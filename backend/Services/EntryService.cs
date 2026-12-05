@@ -91,7 +91,49 @@ public class EntryService(AppDbContext db, EncryptionService encryption, TagServ
         CurrentSummary(key, e, ai),
         e.ContentEncrypted.Length > 0 && ai?.ProcessedHash != e.ContentHash,
         ai?.ProcessedAt, ai?.Error,
-        e.Precision.ToString().ToLowerInvariant(), Period.Of(e).Key, e.Precision == DatePrecision.Day ? null : DecryptTitle(key, e));
+        e.Precision.ToString().ToLowerInvariant(), Period.Of(e).Key, e.Precision == DatePrecision.Day ? null : DecryptTitle(key, e),
+        e.Starred, DecryptMood(key, e));
+
+    public const int MinMood = 1, MaxMood = 5;
+
+    /// <summary>The day's rating (1–5), or null.</summary>
+    public static int? DecryptMood(UserKey key, JournalEntry e) =>
+        key.DecryptOrNull(e.MoodEncrypted, Purpose.EntryMood) is { } s && int.TryParse(s, out var m) && m is >= MinMood and <= MaxMood ? m : null;
+
+    public static string? EncryptMood(UserKey key, int? mood) =>
+        mood is { } m ? key.Encrypt(m.ToString(System.Globalization.CultureInfo.InvariantCulture), Purpose.EntryMood) : null;
+
+    /// <summary>
+    /// Stars or unstars an entry. A day that doesn't exist yet is created (like tagging it).
+    /// Not an edit of the text: the version doesn't change, so it can't conflict with a save.
+    /// </summary>
+    public async Task<JournalEntry?> SetStarredAsync(string userId, EntryRef r, bool starred)
+    {
+        var entry = await FindOrCreateDayAsync(userId, r);
+        if (entry is null) return null;
+        entry.Starred = starred;
+        await db.SaveChangesAsync();
+        return entry;
+    }
+
+    /// <summary>Rates a day 1–5, or clears its rating (null). Days only; a day not yet written is created.</summary>
+    public async Task<JournalEntry?> SetMoodAsync(string userId, DateOnly date, int? mood)
+    {
+        if (mood is { } m && (m < MinMood || m > MaxMood)) throw new ArgumentException("Ratings go from 1 to 5.");
+        var entry = await FindOrCreateDayAsync(userId, EntryRef.Day(date));
+        entry!.MoodEncrypted = EncryptMood(await KeyAsync(userId), mood);
+        await db.SaveChangesAsync();
+        return entry;
+    }
+
+    private async Task<JournalEntry?> FindOrCreateDayAsync(string userId, EntryRef r)
+    {
+        var entry = await r.In(db.Entries.Include(e => e.Tags).Include(e => e.Ai), userId).FirstOrDefaultAsync();
+        if (entry is not null || r.Date is not { } date) return entry;
+        entry = new JournalEntry { UserId = userId, EntryDate = date, ContentHash = ContentHash(await KeyAsync(userId), "") };
+        db.Entries.Add(entry);
+        return entry;
+    }
 
     /// <summary>
     /// The AI summary, but only while it describes the entry as it is now. A

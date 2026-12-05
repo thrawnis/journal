@@ -28,6 +28,12 @@ public class ApplicationUser : IdentityUser
     public string FontSize { get; set; } = "medium";
     /// <summary>How wide pages may grow on large screens: normal, wide, wider or full.</summary>
     public string PageWidth { get; set; } = "normal";
+
+    /// <summary>Show the 1–5 rating on each day (off until the person turns it on).</summary>
+    public bool MoodEnabled { get; set; }
+
+    /// <summary>Saved searches (names and filters, as JSON), encrypted with the user's key (<see cref="Auth.Purpose.SavedSearches"/>).</summary>
+    public string? SavedSearchesEncrypted { get; set; }
     /// <summary>First day shown in date pickers: 0 = Sunday, 1 = Monday.</summary>
     public int WeekStartsOn { get; set; } = 0;
 

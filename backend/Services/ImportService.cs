@@ -54,10 +54,11 @@ public class ImportService(AppDbContext db, EntryService entries, TagService tag
             var currentText = current is null ? "" : entries.Decrypt(key, current);
             string action;
             string? newText;
-            var nothing = incoming.Length == 0 && item.Tags.Count == 0 && (period.IsDay || title.Length == 0 || current is not null);
+            var marks = item.Starred || item.Mood is not null;
+            var nothing = incoming.Length == 0 && item.Tags.Count == 0 && !marks && (period.IsDay || title.Length == 0 || current is not null);
             if (nothing) { action = "empty"; newText = null; skipped++; }
             else if (currentText.Length == 0) { action = "create"; newText = incoming; created++; }
-            else if (EntryService.Normalize(currentText) == incoming || (incoming.Length > 0 && currentText.Contains(incoming.Trim(), StringComparison.Ordinal)))
+            else if (incoming.Length == 0 || EntryService.Normalize(currentText) == incoming || (incoming.Length > 0 && currentText.Contains(incoming.Trim(), StringComparison.Ordinal)))
             { action = "unchanged"; newText = null; unchanged++; }
             else if (conflict == ImportConflict.Skip) { action = "skip"; newText = null; skipped++; }
             else if (conflict == ImportConflict.Replace) { action = "replace"; newText = incoming; replaced++; }
@@ -86,7 +87,7 @@ public class ImportService(AppDbContext db, EntryService entries, TagService tag
                     await entries.SaveAsync(userId, target, entries.Decrypt(key, latest).TrimEnd() + "\n\n" + incoming, latest.Version, "import");
                 }
             }
-            if (action is not "skip" && (item.Tags.Count > 0 || item.Summary is not null))
+            if (action is not "skip" && (item.Tags.Count > 0 || item.Summary is not null || marks))
                 await AddTagsAndSummaryAsync(userId, key, item, target);
             db.ChangeTracker.Clear();
         }
@@ -103,6 +104,10 @@ public class ImportService(AppDbContext db, EntryService entries, TagService tag
             db.Entries.Add(entry);
             await db.SaveChangesAsync();
         }
+        // A star is added (never removed); a rating fills in a day that has none.
+        if (item.Starred) entry.Starred = true;
+        if (entry.Precision == DatePrecision.Day && entry.MoodEncrypted is null && JournalImport.ValidMood(item.Mood) is { } mood)
+            entry.MoodEncrypted = EntryService.EncryptMood(key, mood);
         var found = await tags.GetOrCreateAsync(userId, key, item.Tags);
         foreach (var t in found)
             if (entry.Tags.All(x => x.TagId != t.Id) && entry.Tags.Count < TagService.MaxPerEntry)

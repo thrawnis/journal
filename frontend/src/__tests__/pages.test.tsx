@@ -17,7 +17,7 @@ import { confirmDialog } from '../utils/dialogs';
 
 vi.mock('../api/journal', () => ({
   aiApi: { ask: vi.fn(), status: vi.fn(async () => ({ serverConfigured: true, semanticSearch: true, enabled: false, entries: 10, processed: 4, failed: 0 })), deleteData: vi.fn() },
-  searchApi: { search: vi.fn() },
+  searchApi: { search: vi.fn(), saved: vi.fn(async () => []), setSaved: vi.fn() },
   settingsApi: { update: vi.fn() },
   tagsApi: { list: vi.fn(async () => [{ id: 7, name: 'travel', count: 3, aiCount: 0 }]) },
   transferApi: { export: vi.fn(), import: vi.fn(), template: vi.fn(), parse: vi.fn(), aiStart: vi.fn(), aiStatus: vi.fn(), aiCancel: vi.fn(async () => undefined) },
@@ -89,7 +89,7 @@ describe('Search', () => {
   it('searches as you type and highlights matches', async () => {
     const user = userEvent.setup();
     vi.mocked(searchApi.search).mockResolvedValue({ total: 1, truncated: false, results: [
-      { date: '2026-05-01', snippet: 'by the lake with Sam', highlights: [[7, 4]], score: 3, wordCount: 5, tags: [{ id: 7, name: 'travel', source: 'user' }], summary: null, id: 'e1', precision: 'day', period: '2026-05-01', title: null },
+      { date: '2026-05-01', snippet: 'by the lake with Sam', highlights: [[7, 4]], score: 3, wordCount: 5, tags: [{ id: 7, name: 'travel', source: 'user' }], summary: null, id: 'e1', precision: 'day', period: '2026-05-01', title: null, starred: false, mood: null },
     ] });
     renderApp(<Search />);
     expect(screen.getByText(/exact phrase/)).toBeInTheDocument();
@@ -106,6 +106,43 @@ describe('Search', () => {
     expect(await screen.findByText('No days match.')).toBeInTheDocument();
     expect(searchApi.search).toHaveBeenCalledWith(expect.objectContaining({ tags: [7], from: '2026-01-01' }), expect.anything());
     expect(await screen.findByRole('button', { name: /travel/, pressed: true })).toBeInTheDocument();
+  });
+
+  it('finds days by rating and star, and shows them on the results', async () => {
+    vi.mocked(searchApi.search).mockResolvedValue({ total: 1, truncated: false, results: [
+      { date: '2025-03-01', snippet: 'Rough.', highlights: [], score: 0, wordCount: 1, tags: [], summary: null, id: 'e1', precision: 'day', period: '2025-03-01', title: null, starred: true, mood: 2 },
+    ] });
+    renderApp(<Search />, { path: '/search?moodMin=1&moodMax=2&starred=1&from=2025-01-01&to=2025-12-31', auth: fakeAuth({}, { moodEnabled: true }) });
+    expect(await screen.findByTitle('Rated 2 · Bad')).toHaveTextContent('2 · Bad');
+    expect(screen.getByRole('img', { name: 'Starred' })).toBeInTheDocument();
+    expect(searchApi.search).toHaveBeenCalledWith(expect.objectContaining({ moodMin: 1, moodMax: 2, starred: true }), expect.anything());
+    expect(screen.getByLabelText('Lowest rating')).toHaveValue('1');
+    expect(screen.getByRole('checkbox', { name: 'Starred only' })).toBeChecked();
+  });
+
+  it('saves, opens and removes searches', async () => {
+    const user = userEvent.setup();
+    vi.mocked(searchApi.search).mockResolvedValue({ total: 0, truncated: false, results: [] });
+    vi.mocked(searchApi.saved).mockResolvedValue([{ name: 'Beach', query: 'q=beach&starred=1' }]);
+    vi.mocked(searchApi.setSaved).mockImplementation(async list => list);
+    renderApp(<Search />, { path: '/search?q=lake' });
+
+    await user.click(await screen.findByRole('button', { name: 'Save this search' }));
+    const input = within(screen.getByRole('dialog')).getByRole('textbox');
+    await user.clear(input);
+    await user.type(input, 'Lake days');
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'OK' }));
+    await waitFor(() => expect(searchApi.setSaved).toHaveBeenCalledWith([{ name: 'Beach', query: 'q=beach&starred=1' }, { name: 'Lake days', query: 'q=lake' }]));
+    expect(await screen.findByRole('button', { name: 'Lake days' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Save this search' })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Beach' }));
+    await waitFor(() => expect(searchApi.search).toHaveBeenLastCalledWith(expect.objectContaining({ q: 'beach', starred: true }), expect.anything()));
+    expect(screen.getByLabelText('Search your journal')).toHaveValue('beach');
+
+    await user.click(screen.getByRole('button', { name: 'Remove the saved search Beach' }));
+    await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Remove' }));
+    await waitFor(() => expect(searchApi.setSaved).toHaveBeenLastCalledWith([{ name: 'Lake days', query: 'q=lake' }]));
   });
 });
 

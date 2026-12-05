@@ -40,3 +40,12 @@
 .summaryToggle { display: inline-flex; align-items: center; gap: 6px; border: none; background: none; padding: 4px 0; color: var(--accent); font-weight: 600; cursor: pointer; font-size: 0.875rem; }
 .summaryPending { display: flex; align-items: center; gap: 6px; margin: 4px 0 0; color: var(--muted); font-size: 0.875rem; }
 .summaryText { margin: 2px 0 4px; padding: 10px 12px; background: var(--surface-2); border-radius: var(--radius-sm); line-height: 1.5; }
+.starred { color: var(--star); }
+.mood { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.moodLabel { font-size: 0.8125rem; color: var(--muted); margin-right: 4px; }
+.moodBtn {
+  width: 30px; height: 30px; border-radius: 50%; border: 1px solid var(--border); background: var(--surface);
+  color: var(--text); font: inherit; font-size: 0.8125rem; cursor: pointer;
+}
+.moodBtn:hover { border-color: var(--border-strong); }
+.moodOn { border-color: var(--text); font-weight: 700; }

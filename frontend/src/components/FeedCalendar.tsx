@@ -4,6 +4,7 @@ import { longDate, monthGrid, monthName, weekdayInitials } from '../utils/dates'
 import {
   type CalendarMarks, type CalendarView, type SeenCard, daysPerMonth, monthKey, sameView, stepView, viewFor,
 } from '../utils/feedCalendar';
+import { moodColor, moodLabel } from '../utils/mood';
 import Icon from './Icon';
 import styles from './FeedCalendar.module.css';
 
@@ -78,7 +79,8 @@ export default function FeedCalendar({ today, weekStartsOn, seen, marks, onPick 
                         {d && (
                           <button type="button" onClick={() => onPick('day', d)}
                             className={`${styles.day} ${marks.days.has(d) ? styles.has : ''} ${seenDays.has(d) ? styles.seen : ''} ${d === today ? styles.today : ''}`}
-                            aria-label={`${longDate(d)}${marks.days.has(d) ? ', written' : ''}${seenDays.has(d) ? ', on screen' : ''}${d === today ? ', today' : ''}`}>
+                            style={marks.moods?.has(d) ? { background: moodColor(marks.moods.get(d)) } : undefined}
+                            aria-label={`${longDate(d)}${marks.days.has(d) ? ', written' : ''}${marks.moods?.has(d) ? `, rated ${moodLabel(marks.moods.get(d)!)}` : ''}${seenDays.has(d) ? ', on screen' : ''}${d === today ? ', today' : ''}`}>
                             {Number(d.slice(8))}
                           </button>
                         )}
@@ -137,6 +139,9 @@ export default function FeedCalendar({ today, weekStartsOn, seen, marks, onPick 
         <span><span className={styles.legendDot} /> Written</span>
         <span><span className={styles.periodMark} /> Month or year entry</span>
         <span><span className={styles.legendSeen} /> On screen</span>
+        {!!marks.moods?.size && (
+          <span className={styles.moodScale}>Rating {[1, 2, 3, 4, 5].map(m => <span key={m} className={styles.moodSwatch} style={{ background: moodColor(m) }}>{m}</span>)}</span>
+        )}
       </div>
       {!atToday && (
         <button type="button" className={`btn btn-small btn-ghost ${styles.todayBtn}`} onClick={() => setView(viewFor(undefined, today))}>This month</button>

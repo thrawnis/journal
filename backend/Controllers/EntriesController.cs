@@ -39,16 +39,27 @@ public class EntriesController(AppDbContext db, EntryService entries, TagService
     /// <paramref name="before"/> pages towards older entries: a date (everything before it) or the previous page's <c>nextBefore</c>.
     /// <paramref name="after"/> pages towards newer ones, for a feed opened at a date: a date (everything after it) or the
     /// previous page's <c>nextAfter</c>; the page holds the entries just newer than that, still newest first.
+    /// Filters (all optional, combined): <paramref name="tagId"/> / <paramref name="tagList"/> (comma-separated ids; entries
+    /// with every one), <paramref name="starred"/>, <paramref name="kind"/> ("days" or "periods" for month and year
+    /// entries) and <paramref name="noSummary"/> (written entries without a current AI summary).
     /// </summary>
     [HttpGet]
-    public async Task<IActionResult> List([FromQuery] string? before, [FromQuery] string? after, [FromQuery] int limit = 20, [FromQuery] int? tagId = null)
+    public async Task<IActionResult> List([FromQuery] string? before, [FromQuery] string? after, [FromQuery] int limit = 20, [FromQuery] int? tagId = null,
+        [FromQuery(Name = "tags")] string? tagList = null, [FromQuery] bool starred = false, [FromQuery] string? kind = null, [FromQuery] bool noSummary = false)
     {
         limit = Math.Clamp(limit, 1, 100);
         if (before is not null && after is not null) return Problem400("Page one way at a time.");
+        if (kind is not (null or "" or "all" or "days" or "periods")) return Problem400("kind is days or periods.");
         var key = await entries.KeyAsync(UserId);
         var q = db.Entries.AsNoTracking().Include(e => e.Tags).Include(e => e.Ai)
-            .Where(e => e.UserId == UserId && (e.ContentEncrypted != "" || e.Tags.Any() || e.Precision != DatePrecision.Day));
-        if (tagId is { } tid) q = q.Where(e => e.Tags.Any(t => t.TagId == tid));
+            .Where(e => e.UserId == UserId && (e.ContentEncrypted != "" || e.Tags.Any() || e.Starred || e.MoodEncrypted != null || e.Precision != DatePrecision.Day));
+        var tagIds = (tagList ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries).Select(s => int.TryParse(s, out var i) ? i : -1).Where(i => i > 0).ToList();
+        if (tagId is { } tid) tagIds.Add(tid);
+        foreach (var id in tagIds.Distinct()) q = q.Where(e => e.Tags.Any(t => t.TagId == id));
+        if (starred) q = q.Where(e => e.Starred);
+        if (kind == "days") q = q.Where(e => e.Precision == DatePrecision.Day);
+        if (kind == "periods") q = q.Where(e => e.Precision != DatePrecision.Day);
+        if (noSummary) q = q.Where(e => e.ContentEncrypted != "" && (e.Ai == null || e.Ai.SummaryEncrypted == null || e.Ai.ProcessedHash != e.ContentHash));
         var names = await tags.NamesAsync(UserId, key);
 
         if (after is not null)
@@ -192,6 +203,36 @@ public class EntriesController(AppDbContext db, EntryService entries, TagService
         if (n == 0) return NotFound();
         await audit.LogAsync(UserId, "ENTRY_TRASHED");
         return NoContent();
+    }
+
+    [HttpPut("{key}/star")]
+    public async Task<IActionResult> Star(string key, StarRequest request)
+    {
+        if (!EntryRef.TryParse(key, out var r)) return BadRef();
+        var e = await entries.SetStarredAsync(UserId, r, request.Starred);
+        if (e is null) return NotFound();
+        return Ok(await DtoAsync(await entries.KeyAsync(UserId), e));
+    }
+
+    /// <summary>Rates a day 1–5 (or clears it with null).</summary>
+    [HttpPut("{date}/mood")]
+    public async Task<IActionResult> Mood(string date, MoodRequest request)
+    {
+        if (!TryDate(date, out var d)) return BadDate();
+        if (request.Mood is { } m && (m < EntryService.MinMood || m > EntryService.MaxMood)) return Problem400("Ratings go from 1 to 5.");
+        var e = await entries.SetMoodAsync(UserId, d, request.Mood);
+        return Ok(await DtoAsync(await entries.KeyAsync(UserId), e!));
+    }
+
+    /// <summary>Every rated day and its rating (for the calendars). Ratings are decrypted here; nothing else is.</summary>
+    [HttpGet("moods")]
+    public async Task<IActionResult> Moods()
+    {
+        var key = await entries.KeyAsync(UserId);
+        var list = await db.Entries.AsNoTracking().Where(e => e.UserId == UserId && e.Precision == DatePrecision.Day && e.MoodEncrypted != null)
+            .OrderBy(e => e.EntryDate).Select(e => new { e.EntryDate, e.MoodEncrypted }).ToListAsync();
+        return Ok(list.Select(x => new { date = x.EntryDate.ToString("yyyy-MM-dd"), mood = key.DecryptOrNull(x.MoodEncrypted, Purpose.EntryMood) is { } s && int.TryParse(s, out var m) ? m : 0 })
+            .Where(x => x.mood is >= EntryService.MinMood and <= EntryService.MaxMood));
     }
 
     [HttpPut("{key}/tags")]

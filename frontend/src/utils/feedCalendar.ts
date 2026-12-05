@@ -3,8 +3,8 @@ import type { Precision } from '../api/types';
 /** A card in the feed that's on screen. `date` is a day's date, or the first day of a month or year entry's period. */
 export interface SeenCard { key: string; date: string; precision: Precision }
 
-/** What the calendar marks: words per written day, and month and year entries per period ("2019-06" / "2019"). */
-export interface CalendarMarks { days: Map<string, number>; periods: Map<string, number> }
+/** What the calendar marks: words per written day, month and year entries per period ("2019-06" / "2019"), and day ratings (1–5) when those are on. */
+export interface CalendarMarks { days: Map<string, number>; periods: Map<string, number>; moods?: Map<string, number> }
 
 export type CalendarView = { mode: 'month'; y: number; m: number } | { mode: 'year'; y: number };
 

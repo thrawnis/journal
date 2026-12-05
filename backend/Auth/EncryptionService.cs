@@ -154,10 +154,12 @@ public static class Purpose
 {
     public const string EntryContent = "entry.content";
     public const string EntryTitle = "entry.title";
+    public const string EntryMood = "entry.mood";
     public const string RevisionContent = "entry.revision";
     public const string Summary = "entry.summary";
     public const string Embedding = "entry.embedding";
     public const string RejectedTags = "entry.rejected-tags";
     public const string TagName = "tag.name";
+    public const string SavedSearches = "user.saved-searches";
     public const string ReminderEmail = "user.reminder-email";
 }

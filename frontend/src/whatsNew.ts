@@ -16,6 +16,10 @@ export const WHATS_NEW: WhatsNewEntry[] = [
   {
     date: '2026-12-05',
     items: [
+      'Star your favourite entries with the star at the top of each one. Starred entries can be shown on their own from the new Filter button in your journal, or found with "Starred only" in Search.',
+      'You can now rate each day from 1 (awful) to 5 (great). Turn on "Rate each day" under Settings → Appearance & writing. Ratings are kept private like your writing, colour the calendars, and can be searched — for example, every day rated 1 or 2 in 2025.',
+      'The new Filter button in your journal can show only starred entries, only days or only month and year entries, entries with several tags at once, or (with AI on) entries still without a summary.',
+      'Searches can be saved: choose "Save this search" and it appears above your results, ready to run again with one tap.',
       'Deleted entries now go to the Trash instead of disappearing straight away. You can restore them from Settings → Trash for 30 days, after which they\'re deleted for good. If you restore a day you\'ve since written in again, the restored text is added below what\'s there now, so nothing is lost.',
       'Going to a day now takes you to it right in your journal, with the days before and after it around it: scroll down for older entries or up for newer ones. This works from "Go to a day", the calendar beside your journal, and for a month or a year too. "Back to today" returns to the top.',
       'On a large screen you can make your journal wider: choose Normal, Wide, Extra wide or Full width under Settings → Appearance & writing. It\'s saved to your account, so every computer you use matches.',
