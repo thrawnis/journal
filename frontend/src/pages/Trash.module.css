@@ -1,0 +1,14 @@
+.page { max-width: max(760px, var(--content-width)); margin: 0 auto; }
+.intro { margin-bottom: 18px; }
+.intro h1 { margin: 0 0 6px; font-size: 1.4rem; }
+.intro p { margin: 0 0 12px; }
+.list { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.item { display: flex; gap: 14px; align-items: flex-start; justify-content: space-between; }
+.text { min-width: 0; flex: 1; }
+.preview { margin: 6px 0 4px; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.meta { margin: 0; font-size: 0.85rem; }
+.actions { display: flex; flex-direction: column; gap: 6px; flex-shrink: 0; }
+@media (max-width: 560px) {
+  .item { flex-direction: column; }
+  .actions { flex-direction: row; }
+}

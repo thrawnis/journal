@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Journal.Models;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
@@ -40,6 +41,13 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
             }
     }
 
+    protected override void OnConfiguring(DbContextOptionsBuilder options)
+    {
+        // Revisions, AI data and entry tags of a trashed entry are only ever reached through the
+        // entry (or deliberately, e.g. "delete AI data"), so the entry's Trash filter is enough.
+        options.ConfigureWarnings(w => w.Ignore(CoreEventId.PossibleIncorrectRequiredNavigationWithQueryFilterInteractionWarning));
+    }
+
     protected override void OnModelCreating(ModelBuilder b)
     {
         base.OnModelCreating(b);
@@ -79,8 +87,11 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
 
         b.Entity<JournalEntry>(e =>
         {
-            // One entry per day; any number of month and year entries.
-            e.HasIndex(x => new { x.UserId, x.EntryDate }).IsUnique().HasFilter("\"Precision\" = 0").HasDatabaseName("IX_Entries_UserId_Day");
+            // One entry per day (trashed ones aside); any number of month and year entries.
+            e.HasIndex(x => new { x.UserId, x.EntryDate }).IsUnique().HasFilter("\"Precision\" = 0 AND \"DeletedAt\" IS NULL").HasDatabaseName("IX_Entries_UserId_Day");
+            e.HasIndex(x => new { x.UserId, x.DeletedAt }).HasFilter("\"DeletedAt\" IS NOT NULL");
+            // Entries in the Trash are invisible everywhere except the Trash itself (IgnoreQueryFilters).
+            e.HasQueryFilter(x => x.DeletedAt == null);
             e.HasIndex(x => new { x.UserId, x.EntryDate, x.Precision });
             e.HasIndex(x => new { x.UserId, x.PeriodEnd });
             e.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);

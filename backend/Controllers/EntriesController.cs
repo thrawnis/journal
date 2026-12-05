@@ -186,10 +186,11 @@ public class EntriesController(AppDbContext db, EntryService entries, TagService
     public async Task<IActionResult> Delete(string key)
     {
         if (!EntryRef.TryParse(key, out var r)) return BadRef();
-        var n = await r.In(db.Entries, UserId).ExecuteDeleteAsync();
+        // To the Trash, where it can be restored for a while (see TrashController).
+        var now = DateTime.UtcNow;
+        var n = await r.In(db.Entries, UserId).ExecuteUpdateAsync(s => s.SetProperty(e => e.DeletedAt, now));
         if (n == 0) return NotFound();
-        await tags.DeleteUnusedAsync(UserId);
-        await audit.LogAsync(UserId, "ENTRY_DELETED");
+        await audit.LogAsync(UserId, "ENTRY_TRASHED");
         return NoContent();
     }
 

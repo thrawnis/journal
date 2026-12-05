@@ -39,6 +39,13 @@ public class JournalEntry
     [MaxLength(64)]
     public string ContentHash { get; set; } = string.Empty;
 
+    /// <summary>
+    /// When it was moved to the Trash, or null. Trashed entries are hidden from every
+    /// query (a global filter in AppDbContext); the Trash reads them with IgnoreQueryFilters.
+    /// They're removed for good <see cref="Services.Trash.KeepDays"/> days later.
+    /// </summary>
+    public DateTime? DeletedAt { get; set; }
+
     /// <summary>Incremented on every save; a save must name the version it edited (optimistic concurrency between devices).</summary>
     public int Version { get; set; } = 1;
 

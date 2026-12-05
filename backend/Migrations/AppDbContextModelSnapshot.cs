@@ -328,6 +328,9 @@ namespace Journal.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<DateOnly>("EntryDate")
                         .HasColumnType("date");
 
@@ -357,10 +360,13 @@ namespace Journal.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("UserId", "DeletedAt")
+                        .HasFilter("\"DeletedAt\" IS NOT NULL");
+
                     b.HasIndex("UserId", "EntryDate")
                         .IsUnique()
                         .HasDatabaseName("IX_Entries_UserId_Day")
-                        .HasFilter("\"Precision\" = 0");
+                        .HasFilter("\"Precision\" = 0 AND \"DeletedAt\" IS NULL");
 
                     b.HasIndex("UserId", "PeriodEnd");
 

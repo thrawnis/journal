@@ -152,7 +152,7 @@ export default function DayCard({ date, entry, today, onEntryChange, startEditin
   const remove = async () => {
     setMenuOpen(false);
     const question = isPeriod ? `Delete “${name}”?` : `Delete everything written on ${label}?`;
-    if (!(await confirmDialog(`${question}\n\nIts earlier versions are deleted too. This can't be undone.`))) return;
+    if (!(await confirmDialog(`${question}\n\nIt goes to the Trash, where you can restore it for 30 days.`))) return;
     saverRef.current?.dispose();
     try {
       await entriesApi.remove(key);

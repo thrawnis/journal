@@ -25,6 +25,7 @@ export default function Settings() {
       <h1 className={styles.title}>Settings</h1>
       <nav className={styles.jump} aria-label="Settings sections">
         {sections.map(([id, label]) => <a key={id} href={`#${id}`}>{label}</a>)}
+        <Link to="/trash">Trash</Link>
         <Link to="/whats-new">What's new</Link>
       </nav>
       <AppearanceSection />

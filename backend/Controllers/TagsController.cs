@@ -21,7 +21,7 @@ public class TagsController(AppDbContext db, EntryService entries, TagService ta
     {
         var key = await entries.KeyAsync(UserId);
         var names = await tags.NamesAsync(UserId, key);
-        var counts = await db.EntryTags.AsNoTracking().Where(t => t.Entry.UserId == UserId)
+        var counts = await db.EntryTags.AsNoTracking().Where(t => t.Entry.UserId == UserId && t.Entry.DeletedAt == null)
             .GroupBy(t => t.TagId).Select(g => new { id = g.Key, count = g.Count(), ai = g.Count(x => x.Source == TagSource.Ai) })
             .ToDictionaryAsync(x => x.id);
         return Ok(names.Select(n => new

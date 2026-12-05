@@ -26,6 +26,12 @@ export interface Entry {
   aiError: string | null;
 }
 
+/** An entry in the Trash. `removedAt` is when it goes for good. */
+export interface TrashedEntry {
+  id: string; date: string; precision: Precision; period: string; title: string | null;
+  preview: string; wordCount: number; deletedAt: string; removedAt: string;
+}
+
 export interface FeedPage { entries: Entry[]; hasMore: boolean; nextBefore?: string | null; nextAfter?: string | null }
 
 export interface Settings {

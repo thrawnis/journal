@@ -125,7 +125,7 @@ describe('DayCard', () => {
     const { onChange } = setup(makeEntry('2026-12-01', 'Bye', 1), '2026-12-01');
     await user.click(screen.getByRole('button', { name: 'More for this day' }));
     await user.click(screen.getByRole('menuitem', { name: /Delete this day/ }));
-    expect(screen.getByRole('alertdialog')).toHaveTextContent(/Delete everything written on/);
+    expect(screen.getByRole('alertdialog')).toHaveTextContent(/Delete everything written on.*Trash/s);
     await user.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(entriesApi.remove).not.toHaveBeenCalled();
     await user.click(screen.getByRole('button', { name: 'More for this day' }));

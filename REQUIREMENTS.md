@@ -40,6 +40,7 @@ flexibility, ease of use.**
 - Content is stored as Markdown.
 - Everything saves automatically. Nothing is lost on tab close, going offline or editing on two devices: conflicts are shown, never overwritten.
 - Earlier versions can be viewed and restored.
+- Deleting an entry (after a confirmation) moves it to the Trash, still encrypted, with its earlier versions, tags and AI data. It's hidden everywhere else (feed, calendar, search, Ask, exports, reminders, tag counts). From the Trash page it can be restored or deleted for good, and the Trash can be emptied (each confirmed). Entries are deleted for good automatically 30 days after they were trashed. Restoring a day that has been written in again never overwrites it: the restored text is added below the current text (keeping an earlier version first) and its tags are added.
 - Tags: added by the user (to any day, even before writing in it) or the AI; can be renamed, merged and deleted.
 - Entries without an exact day: an entry can be dated to just a month or a year, for memories and notes that can't be placed on a day.
   - Any number per month or year, each with an optional title (encrypted like the text). Exact days stay one entry per day.

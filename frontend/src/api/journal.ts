@@ -1,6 +1,6 @@
 import api from './client';
 import type {
-  ActivityItem, AiImportStatus, AiStatus, AskResponse, AskTurn, Entry, FeedPage, ImportResult, ParsedImport, ReminderStatus, Revision, SearchResponse, Settings, TagSummary,
+  ActivityItem, AiImportStatus, AiStatus, AskResponse, AskTurn, Entry, FeedPage, ImportResult, ParsedImport, ReminderStatus, Revision, SearchResponse, Settings, TagSummary, TrashedEntry,
 } from './types';
 
 export type SaveResponse = { status: 'saved' | 'unchanged'; entry: Entry | null };
@@ -32,6 +32,15 @@ export const entriesApi = {
   dates: () => api.get<{ date: string; words: number }[]>('/entries/dates').then(r => r.data),
   onThisDay: (date: string) => api.get<Entry[]>('/entries/on-this-day', { params: { date } }).then(r => r.data),
   stats: (today: string) => api.get<{ entries: number; words: number; streak: number; first: string | null }>('/entries/stats', { params: { today } }).then(r => r.data),
+};
+
+/** Deleted entries, kept for 30 days. */
+export const trashApi = {
+  list: () => api.get<TrashedEntry[]>('/trash').then(r => r.data),
+  /** Puts an entry back; `merged` when its day had been written in again, so the text was added to it. */
+  restore: (id: string) => api.post<{ entry: Entry; merged: boolean }>(`/trash/${id}/restore`).then(r => r.data),
+  deleteForever: (id: string) => api.delete(`/trash/${id}`),
+  empty: () => api.delete<{ deleted: number }>('/trash').then(r => r.data),
 };
 
 export const tagsApi = {

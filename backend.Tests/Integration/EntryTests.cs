@@ -141,13 +141,15 @@ public class EntryTests(TestApp app)
     }
 
     [Fact]
-    public async Task DeletingADayRemovesItAndItsRevisions()
+    public async Task DeletingADayMovesItToTheTrashAndDeletingForeverRemovesItsRevisions()
     {
         var u = await app.NewUserAsync();
         await Save(u, "2026-03-03", "long text here to delete later", 0);
         await Save(u, "2026-03-03", "x", 1);
         Assert.Equal(HttpStatusCode.NoContent, (await u.Client.DeleteAsync("/api/entries/2026-03-03")).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await u.Client.GetAsync("/api/entries/2026-03-03")).StatusCode);
+        Assert.Equal(1, await app.WithDb(db => db.EntryRevisions.CountAsync(r => r.UserId == u.UserId)));
+        Assert.Equal(HttpStatusCode.OK, (await u.Client.DeleteAsync("/api/trash")).StatusCode);
         Assert.Equal(0, await app.WithDb(db => db.EntryRevisions.CountAsync(r => r.UserId == u.UserId)));
     }
 

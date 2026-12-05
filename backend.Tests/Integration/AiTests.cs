@@ -108,8 +108,10 @@ public class AiTests(TestApp app)
         var feed = await Json(await u.Client.GetAsync("/api/entries"));
         Assert.Contains(feed.GetProperty("entries").EnumerateArray(), d => d.GetProperty("summary").GetString() == "You wrote about your day.");
 
-        // Deleting the day removes its AI data too.
+        // Deleting the day for good removes its AI data too (it's kept while the day is in the Trash).
         Assert.Equal(HttpStatusCode.NoContent, (await u.Client.DeleteAsync("/api/entries/2026-10-06")).StatusCode);
+        Assert.True(await app.WithDb(db => db.EntryAiData.AnyAsync(a => a.EntryId == after.Id)));
+        Assert.Equal(HttpStatusCode.OK, (await u.Client.DeleteAsync("/api/trash")).StatusCode);
         Assert.False(await app.WithDb(db => db.EntryAiData.AnyAsync(a => a.EntryId == after.Id)));
     }
 

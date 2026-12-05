@@ -16,6 +16,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
   {
     date: '2026-12-05',
     items: [
+      'Deleted entries now go to the Trash instead of disappearing straight away. You can restore them from Settings → Trash for 30 days, after which they\'re deleted for good. If you restore a day you\'ve since written in again, the restored text is added below what\'s there now, so nothing is lost.',
       'Going to a day now takes you to it right in your journal, with the days before and after it around it: scroll down for older entries or up for newer ones. This works from "Go to a day", the calendar beside your journal, and for a month or a year too. "Back to today" returns to the top.',
       'On a large screen you can make your journal wider: choose Normal, Wide, Extra wide or Full width under Settings → Appearance & writing. It\'s saved to your account, so every computer you use matches.',
       'AI summaries always match what you wrote. When you change an entry, its old summary is removed straight away, and a new one is made a couple of minutes after you stop writing. Out-of-date summaries already in your journal have been cleared and will be redone.',

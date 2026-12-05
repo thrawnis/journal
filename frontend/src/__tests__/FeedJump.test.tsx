@@ -20,7 +20,8 @@ beforeEach(() => {
   vi.clearAllMocks();
   observers.length = 0;
   vi.stubGlobal('IntersectionObserver', class {
-    constructor(private cb: IntersectionObserverCallback) {}
+    cb: IntersectionObserverCallback;
+    constructor(cb: IntersectionObserverCallback) { this.cb = cb; }
     observe(el: Element) { observers.push({ cb: this.cb, el }); }
     disconnect() { for (let i = observers.length - 1; i >= 0; i--) if (observers[i].cb === this.cb) observers.splice(i, 1); }
   });
