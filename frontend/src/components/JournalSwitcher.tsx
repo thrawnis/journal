@@ -17,7 +17,7 @@ export default function JournalSwitcher({ value, onChange }: { value: number | n
       <select className={`select ${styles.select} ${current ? styles.withDot : ''}`} aria-label="Journal" value={value ?? ''}
         onChange={e => onChange(e.target.value ? Number(e.target.value) : null)}>
         <option value="">All journals</option>
-        {journals.map(j => <option key={j.id} value={j.id}>{j.name}</option>)}
+        {journals.map(j => <option key={j.id} value={j.id}>{j.name}{j.private ? ' (private)' : ''}</option>)}
         {value !== null && !current && <option value={value}>…</option>}
       </select>
     </span>

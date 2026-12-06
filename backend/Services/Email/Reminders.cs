@@ -11,8 +11,9 @@ namespace Journal.Services.Email;
 
 /// <summary>
 /// Writing reminders: an email at the hour a person chose (in their time zone)
-/// when they haven't written anything for yesterday. Off unless they add and
-/// verify an address and turn reminders on. Emails never contain journal text.
+/// when they haven't written anything for yesterday, and for journals they haven't
+/// written in for the days they chose. Off unless they add and verify an address and
+/// turn reminders on. Emails never contain journal text (journal names, but never a private journal's).
 /// </summary>
 public class Reminders(AppDbContext db, EncryptionService encryption, IEmailSender email, IConfiguration config, ILogger<Reminders> log)
 {
@@ -116,10 +117,58 @@ public class Reminders(AppDbContext db, EncryptionService encryption, IEmailSend
         </body></html>
         """;
 
+    /// <summary>A journal that's due a reminder: its name (null for a private journal, never named in email) and the days since it was last written in.</summary>
+    public record DueJournal(int Id, string? Name, int Days);
+
+    public EmailMessage JournalReminderEmail(ApplicationUser u, string address, IReadOnlyList<DueJournal> due)
+    {
+        static string Label(DueJournal j) => j.Name is null ? "a private journal" : $"your {j.Name} journal";
+        var off = UnsubscribePageUrl(u.Id, address);
+        var settings = $"{AppUrl}/settings/journals";
+        var lines = due.Select(j => (text: $"It's been {j.Days} days since you wrote in {Label(j)}.", link: $"{AppUrl}/?journal={j.Id}")).ToList();
+        var text = string.Join("\n\n", lines.Select(l => $"{l.text}\nWrite in it: {l.link}")) + $"""
+
+
+            You're getting this because you turned on reminders for {(due.Count == 1 ? "this journal" : "these journals")} in {AppName}.
+            Change them in Settings: {settings}
+            Turn reminders off: {off}
+            """;
+        var html = Layout(string.Concat(lines.Select(l => $"""
+            <p style="font-size:17px;margin:0 0 12px">{WebUtility.HtmlEncode(l.text)}</p>
+            <p style="margin:0 0 24px"><a href="{WebUtility.HtmlEncode(l.link)}" style="display:inline-block;background:#4f46e5;color:#fff;text-decoration:none;padding:10px 18px;border-radius:8px;font-weight:600">Write in it</a></p>
+            """)),
+            $"""You're getting this because you turned on journal reminders in {WebUtility.HtmlEncode(AppName)}. <a href="{WebUtility.HtmlEncode(settings)}" style="color:#6b7280">Change them</a> or <a href="{WebUtility.HtmlEncode(off)}" style="color:#6b7280">turn reminders off</a>.""");
+        var subject = due.Count == 1 ? $"A reminder to write in {Label(due[0])}" : $"A reminder to write in {due.Count} of your journals";
+        return new EmailMessage(address, subject, text, html, UnsubscribeApiUrl(u.Id, address));
+    }
+
     /// <summary>
-    /// One pass: emails everyone whose reminder hour has come and who hasn't
-    /// written about yesterday. Each person's yesterday is checked once; a
-    /// failed send is retried after 30 minutes (until their day moves on).
+    /// The person's journals with a reminder that are due one today: nothing written in them (an entry made or changed)
+    /// for at least their number of days since the reminder was set, and no reminder for them in that many days.
+    /// </summary>
+    public async Task<List<DueJournal>> DueJournalsAsync(ApplicationUser u, DateOnly today, CancellationToken ct = default)
+    {
+        var journals = await db.Tags.Where(t => t.UserId == u.Id && t.Kind == TagKind.Journal && t.ReminderDays != null).ToListAsync(ct);
+        var due = new List<DueJournal>();
+        if (journals.Count == 0) return due;
+        var key = encryption.Open(u.EncryptedDataKey);
+        foreach (var j in journals)
+        {
+            var every = j.ReminderDays!.Value;
+            if (j.ReminderSentOn is { } sent && today.DayNumber - sent.DayNumber < every) continue;
+            var lastUtc = await db.EntryTags.Where(et => et.TagId == j.Id && et.Entry.UserId == u.Id).MaxAsync(et => (DateTime?)et.Entry.UpdatedAt, ct);
+            var since = j.ReminderSince ?? today;
+            if (lastUtc is { } l && DateOnly.FromDateTime(LocalNow(l, u.TimeZoneId)) is var last && last > since) since = last;
+            var days = today.DayNumber - since.DayNumber;
+            if (days >= every) due.Add(new DueJournal(j.Id, j.Private ? null : key.Decrypt(j.NameEncrypted, Purpose.TagName), days));
+        }
+        return due;
+    }
+
+    /// <summary>
+    /// One pass: at the hour each person chose, emails those who haven't written about yesterday (if they want that),
+    /// and those with journals that haven't been written in for the days they chose. Each person's yesterday is checked
+    /// once; a failed send is retried after 30 minutes.
     /// </summary>
     public async Task<int> RunOnceAsync(DateTime utcNow, CancellationToken ct = default)
     {
@@ -132,35 +181,57 @@ public class Reminders(AppDbContext db, EncryptionService encryption, IEmailSend
         {
             ct.ThrowIfCancellationRequested();
             var local = LocalNow(utcNow, u.TimeZoneId);
-            var yesterday = DateOnly.FromDateTime(local).AddDays(-1);
-            if (u.ReminderCheckedFor is DateOnly done && done >= yesterday) continue;
+            var today = DateOnly.FromDateTime(local);
+            var yesterday = today.AddDays(-1);
             if (local.Hour < u.ReminderHour) continue;
             if (u.ReminderError is not null && u.ReminderAttemptAt is DateTime tried && utcNow - tried < RetryAfter) continue;
+            var attempted = false;
+            var failed = false;
 
-            // Not for days before the account existed.
-            var createdLocal = DateOnly.FromDateTime(LocalNow(u.CreatedAt, u.TimeZoneId));
-            var written = await db.Entries.AnyAsync(e => e.UserId == u.Id && e.Precision == DatePrecision.Day && e.EntryDate == yesterday && e.ContentEncrypted != "", ct);
-            if (written || createdLocal > yesterday)
+            async Task Send(EmailMessage message, Action done)
             {
-                u.ReminderCheckedFor = yesterday;
-                await db.SaveChangesAsync(ct);
-                continue;
+                attempted = true;
+                try
+                {
+                    await email.SendAsync(message, ct);
+                    done();
+                    u.ReminderLastSentAt = utcNow;
+                    sent++;
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    log.LogWarning(ex, "Reminder email failed for user {UserId}", u.Id);
+                    failed = true;
+                }
             }
-            try
+
+            // The daily reminder about yesterday.
+            if (u.ReminderDaily && !(u.ReminderCheckedFor is DateOnly done && done >= yesterday))
             {
-                var address = EmailOf(u)!;
-                await email.SendAsync(ReminderEmail(u, address, yesterday), ct);
-                u.ReminderCheckedFor = yesterday;
-                u.ReminderLastSentAt = utcNow;
-                u.ReminderError = null;
-                sent++;
+                // Not for days before the account existed.
+                var createdLocal = DateOnly.FromDateTime(LocalNow(u.CreatedAt, u.TimeZoneId));
+                var written = await db.Entries.AnyAsync(e => e.UserId == u.Id && e.Precision == DatePrecision.Day && e.EntryDate == yesterday && e.ContentEncrypted != "", ct);
+                if (written || createdLocal > yesterday) u.ReminderCheckedFor = yesterday;
+                else await Send(ReminderEmail(u, EmailOf(u)!, yesterday), () => u.ReminderCheckedFor = yesterday);
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+
+            // Journals not written in for a while.
+            if (!failed)
             {
-                log.LogWarning(ex, "Reminder email failed for user {UserId}", u.Id);
-                u.ReminderError = "The last reminder couldn't be sent. The server's email settings may need checking.";
+                var due = await DueJournalsAsync(u, today, ct);
+                if (due.Count > 0)
+                    await Send(JournalReminderEmail(u, EmailOf(u)!, due), () =>
+                    {
+                        var ids = due.Select(d => d.Id).ToHashSet();
+                        foreach (var t in db.Tags.Local.Where(t => ids.Contains(t.Id))) t.ReminderSentOn = today;
+                    });
             }
-            u.ReminderAttemptAt = utcNow;
+
+            if (attempted)
+            {
+                u.ReminderAttemptAt = utcNow;
+                u.ReminderError = failed ? "The last reminder couldn't be sent. The server's email settings may need checking." : null;
+            }
             await db.SaveChangesAsync(ct);
         }
         return sent;

@@ -157,8 +157,24 @@ public class EntryService(AppDbContext db, EncryptionService encryption, TagServ
         var entry = await r.In(db.Entries.Include(e => e.Tags).Include(e => e.Ai), userId).FirstOrDefaultAsync();
         if (entry is not null || r.Date is not { } date) return entry;
         entry = new JournalEntry { UserId = userId, EntryDate = date, ContentHash = ContentHash(await KeyAsync(userId), "") };
+        await PutInDefaultJournalAsync(entry);
         db.Entries.Add(entry);
         return entry;
+    }
+
+    /// <summary>The person's default journal, while it's still a journal that isn't private (new entries go in it).</summary>
+    public async Task<int?> DefaultJournalAsync(string userId)
+    {
+        var id = await db.Users.Where(u => u.Id == userId).Select(u => u.DefaultJournalId).FirstOrDefaultAsync();
+        if (id is null) return null;
+        return await db.Tags.AnyAsync(t => t.Id == id && t.UserId == userId && t.Kind == TagKind.Journal && !t.Private) ? id : null;
+    }
+
+    /// <summary>A new entry the person made goes in their default journal (not imported ones: they bring their own).</summary>
+    private async Task PutInDefaultJournalAsync(JournalEntry entry)
+    {
+        if (await DefaultJournalAsync(entry.UserId) is { } id && entry.Tags.All(t => t.TagId != id))
+            entry.Tags.Add(new EntryTag { EntryId = entry.Id, TagId = id, Source = TagSource.User });
     }
 
     /// <summary>
@@ -209,6 +225,7 @@ public class EntryService(AppDbContext db, EncryptionService encryption, TagServ
                 ContentEncrypted = key.Encrypt(text, Purpose.EntryContent),
                 ContentHash = hash, WordCount = MarkdownText.WordCount(text),
             };
+            await PutInDefaultJournalAsync(entry);
             db.Entries.Add(entry);
             await db.SaveChangesAsync();
             return new SaveResult(SaveStatus.Saved, entry);
@@ -275,6 +292,7 @@ public class EntryService(AppDbContext db, EncryptionService encryption, TagServ
             TitleEncrypted = t.Length == 0 ? "" : key.Encrypt(t, Purpose.EntryTitle),
         };
         period.ApplyTo(entry);
+        if (reason != "import") await PutInDefaultJournalAsync(entry);
         db.Entries.Add(entry);
         await db.SaveChangesAsync();
         return entry;
@@ -308,16 +326,21 @@ public class EntryService(AppDbContext db, EncryptionService encryption, TagServ
     {
         var key = await KeyAsync(userId);
         var entry = await r.In(db.Entries.Include(e => e.Tags).Include(e => e.Ai), userId).FirstOrDefaultAsync();
+        var made = false;
         if (entry is null)
         {
             if (r.Date is not { } date) return null;
             // Tagging a day before writing in it creates the (empty) day.
             entry = new JournalEntry { UserId = userId, EntryDate = date, ContentHash = ContentHash(key, "") };
+            await PutInDefaultJournalAsync(entry);
             db.Entries.Add(entry);
             await db.SaveChangesAsync();
+            made = true;
         }
         var wanted = await tags.GetOrCreateAsync(userId, key, names.Take(TagService.MaxPerEntry));
         var wantedIds = wanted.Select(t => t.Id).ToHashSet();
+        // A day made by tagging it keeps the default journal it was put in.
+        if (made) wantedIds.UnionWith(entry.Tags.Select(t => t.TagId));
         var names2 = await tags.NamesAsync(userId, key);
 
         var removedAi = entry.Tags.Where(t => t.Source == TagSource.Ai && !wantedIds.Contains(t.TagId)).Select(t => names2.GetValueOrDefault(t.TagId)).OfType<string>().ToList();

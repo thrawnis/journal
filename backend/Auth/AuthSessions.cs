@@ -35,13 +35,14 @@ public class AuthSessions(AppDbContext db, JwtService jwt, UserManager<Applicati
     public async Task<TokenResponse> IssueAsync(HttpContext http, ApplicationUser user, bool rememberMe, string method)
     {
         var role = await RoleOf(user);
-        var (access, expiry) = jwt.GenerateAccessToken(user, role);
+        var family = Guid.NewGuid().ToString();
+        var (access, expiry) = jwt.GenerateAccessToken(user, role, family);
         var token = Hashing.NewToken();
         var expires = DateTime.UtcNow.AddDays(rememberMe ? RememberMeDays : 1);
         db.RefreshTokens.Add(new RefreshToken
         {
             UserId = user.Id, TokenHash = Hashing.Sha256(token), ExpiresAt = expires,
-            FamilyId = Guid.NewGuid().ToString(), Persistent = rememberMe,
+            FamilyId = family, Persistent = rememberMe,
             Device = DeviceName.From(http.Request.Headers.UserAgent.ToString()),
         });
         await db.SaveChangesAsync();
@@ -82,7 +83,7 @@ public class AuthSessions(AppDbContext db, JwtService jwt, UserManager<Applicati
             return (RefreshOutcome.Invalid, null);   // disabled account
 
         var role = await RoleOf(user);
-        var (access, expiry) = jwt.GenerateAccessToken(user, role);
+        var (access, expiry) = jwt.GenerateAccessToken(user, role, stored.FamilyId);
         var next = Hashing.NewToken();
         var expires = DateTime.UtcNow.AddDays(stored.Persistent ? RememberMeDays : 1);
         db.RefreshTokens.Add(new RefreshToken
@@ -101,6 +102,7 @@ public class AuthSessions(AppDbContext db, JwtService jwt, UserManager<Applicati
     {
         await db.RefreshTokens.Where(r => r.UserId == userId).Where(StillUsable).ForEachAsync(RevokeOutright);
         await db.SaveChangesAsync();
+        await db.PrivateUnlocks.Where(u => u.UserId == userId).ExecuteDeleteAsync();   // private journals hide again
     }
 
     public async Task RevokeCurrentAsync(HttpContext http, string userId)
@@ -114,6 +116,7 @@ public class AuthSessions(AppDbContext db, JwtService jwt, UserManager<Applicati
             {
                 await db.RefreshTokens.Where(r => r.UserId == userId && r.FamilyId == current.FamilyId).Where(StillUsable).ForEachAsync(RevokeOutright);
                 await db.SaveChangesAsync();
+                await db.PrivateUnlocks.Where(u => u.UserId == userId && u.FamilyId == current.FamilyId).ExecuteDeleteAsync();
             }
         }
         http.Response.Cookies.Delete(Cookie);

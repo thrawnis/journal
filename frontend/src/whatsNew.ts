@@ -16,6 +16,9 @@ export const WHATS_NEW: WhatsNewEntry[] = [
   {
     date: '2026-12-06',
     items: [
+      'Each journal has settings of its own, under Settings → Journals. "New entries go here" puts everything new you write into that journal.',
+      'A journal can be private: its entries are hidden from your journal, search, On this day and Ask until you choose "Show private" and confirm it\'s you. They hide again when you choose "Hide private", sign out, or stop using the app for half an hour.',
+      'A journal can remind you by email when you haven\'t written in it for 3, 7, 14 or 30 days. The reminder about yesterday can now be turned off on its own, under Settings → Reminders. Private journals are never named in an email.',
       'You can add photos to your entries. Choose "Add photos" under an entry; they show below what you wrote, and tapping one shows it large, where you can move it or remove it. Photos are made smaller before they\'re uploaded (about 300 KB each) and the place they were taken is removed from them. They are kept private like everything else in your journal.',
       'Exports and imports keep your photos: Markdown files hold them, zip files keep them in a photos folder, Word documents show them, and JSON includes them. Plain text notes how many photos an entry had. The import review shows each entry\'s photos, and importing the same file again doesn\'t add them twice.',
       'Putting an entry in a journal is easier. Under each entry, "Add to a journal" (or "Journals") opens a list of all your journals: tick the ones it belongs in, untick to take it out, or type a name to make a new journal on the spot.',

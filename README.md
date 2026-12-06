@@ -33,7 +33,9 @@ Entries are stored as Markdown, so they stay portable.
   jump to any day from the calendar.
 - **Several journals.** Keep journals like Travel or Work side by side, each
   in its own color; an entry can be in any number of them, and the journal
-  shows all of them or one at a time.
+  shows all of them or one at a time. New entries can go into a default
+  journal, a journal can be private (hidden until you confirm it's you), and
+  a journal can email you when you haven't written in it for a while.
 - **Favorites and filters.** Star entries, filter the journal to starred
   entries, several tags, or just days or range, month and year entries.
 - **Optional day ratings** from 1 to 5, encrypted like the writing, color the

@@ -16,6 +16,7 @@ import { clearAskHistory } from '../utils/askStore';
 import { confirmDialog } from '../utils/dialogs';
 
 vi.mock('../api/journal', () => ({
+  journalsApi: { privateStatus: vi.fn(async () => ({ count: 0, shownUntil: null })), showPrivate: vi.fn(), hidePrivate: vi.fn(), setPrivate: vi.fn(), setReminder: vi.fn(), setDefault: vi.fn() },
   aiApi: { ask: vi.fn(), retry: vi.fn(), status: vi.fn(async () => ({ serverConfigured: true, semanticSearch: true, enabled: false, entries: 10, processed: 4, failed: 0 })), deleteData: vi.fn() },
   searchApi: { search: vi.fn(), saved: vi.fn(async () => []), setSaved: vi.fn() },
   settingsApi: { update: vi.fn() },

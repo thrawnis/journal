@@ -13,7 +13,10 @@ public class JwtService(IConfiguration config)
     private readonly byte[] _key = Encoding.UTF8.GetBytes(config["Jwt:Key"] ?? throw new InvalidOperationException("Jwt:Key not configured"));
     private readonly int _expiryMin = config.GetValue("Jwt:AccessTokenExpiryMinutes", 15);
 
-    public (string token, DateTime expiry) GenerateAccessToken(ApplicationUser user, string role)
+    public const string FamilyClaim = "sfm";
+
+    /// <param name="family">The sign-in (refresh-token family) the token belongs to: private journals are shown per sign-in.</param>
+    public (string token, DateTime expiry) GenerateAccessToken(ApplicationUser user, string role, string family)
     {
         var expiry = DateTime.UtcNow.AddMinutes(_expiryMin);
         var claims = new List<Claim>
@@ -24,6 +27,7 @@ public class JwtService(IConfiguration config)
             new(ClaimTypes.Role, role),
             // Changes when the password or factors change: older tokens stop working (see Program.cs).
             new("sst", user.SecurityStamp ?? ""),
+            new(FamilyClaim, family),
         };
         var creds = new SigningCredentials(new SymmetricSecurityKey(_key), SecurityAlgorithms.HmacSha256);
         var token = new JwtSecurityToken(Issuer, Audience, claims, expires: expiry, signingCredentials: creds);

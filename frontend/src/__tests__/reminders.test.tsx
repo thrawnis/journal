@@ -17,7 +17,7 @@ vi.mock('../api/journal', () => ({
 const api = vi.mocked(remindersApi);
 const status = (patch: Partial<ReminderStatus> = {}): ReminderStatus => ({
   serverConfigured: true, email: null, emailVerified: false, codePending: false, enabled: false, hour: 9,
-  timeZoneId: 'America/Los_Angeles', lastSentAt: null, lastError: null, ...patch,
+  timeZoneId: 'America/Los_Angeles', lastSentAt: null, lastError: null, daily: true, ...patch,
 });
 
 beforeEach(() => { vi.clearAllMocks(); });
@@ -50,7 +50,7 @@ describe('Reminders settings', () => {
     await user.type(screen.getByLabelText('Confirmation code'), '6');
     await user.click(screen.getByRole('button', { name: 'Confirm' }));
     expect(api.verify).toHaveBeenCalledWith('123456');
-    expect(await screen.findByRole('switch', { name: /haven't written about yesterday/ })).toBeChecked();
+    expect(await screen.findByRole('switch', { name: 'Email me reminders' })).toBeChecked();
     expect(screen.getByText('Confirmed')).toBeInTheDocument();
   });
 
@@ -77,10 +77,15 @@ describe('Reminders settings', () => {
     expect(api.update).toHaveBeenCalledWith({ hour: 20 });
     await waitFor(() => expect(screen.getByLabelText('Send it at')).toHaveDisplayValue('8 pm'));
 
+    // Only journal reminders: the one about yesterday can be turned off on its own.
     await user.click(screen.getByRole('switch', { name: /haven't written about yesterday/ }));
+    expect(api.update).toHaveBeenCalledWith({ daily: false });
+
+    await user.click(screen.getByRole('switch', { name: 'Email me reminders' }));
     expect(api.update).toHaveBeenCalledWith({ enabled: false });
-    await waitFor(() => expect(screen.getByRole('switch', { name: /haven't written about yesterday/ })).not.toBeChecked());
+    await waitFor(() => expect(screen.getByRole('switch', { name: 'Email me reminders' })).not.toBeChecked());
     expect(screen.getByLabelText('Send it at')).toBeDisabled();
+    expect(screen.getByRole('switch', { name: /haven't written about yesterday/ })).toBeDisabled();
   });
 
   it('confirms before removing the address', async () => {

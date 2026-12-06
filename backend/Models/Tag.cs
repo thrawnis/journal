@@ -19,6 +19,14 @@ public class Tag
     public bool KindByUser { get; set; }
     /// <summary>A journal's color (one of <see cref="Journals.Colors"/>); null for other tags.</summary>
     [MaxLength(16)] public string? Color { get; set; }
+    /// <summary>A private journal (journals only): its entries are hidden everywhere until the person confirms it's them (<see cref="PrivateUnlock"/>).</summary>
+    public bool Private { get; set; }
+    /// <summary>Journals only: email a reminder after this many days without writing in it (null: off). Needs confirmed email reminders.</summary>
+    public int? ReminderDays { get; set; }
+    /// <summary>The person's local day the journal's reminder was turned on: days before it don't count.</summary>
+    public DateOnly? ReminderSince { get; set; }
+    /// <summary>The person's local day the journal's last reminder was sent (the next comes no sooner than <see cref="ReminderDays"/> later).</summary>
+    public DateOnly? ReminderSentOn { get; set; }
     public ICollection<EntryTag> Entries { get; set; } = [];
 }
 

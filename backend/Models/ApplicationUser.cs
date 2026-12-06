@@ -49,6 +49,10 @@ public class ApplicationUser : IdentityUser
     public string? ReminderEmailEncrypted { get; set; }
     public bool ReminderEmailVerified { get; set; }
     public bool ReminderEnabled { get; set; }
+    /// <summary>The daily "you haven't written about yesterday" reminder (journals can have reminders of their own).</summary>
+    public bool ReminderDaily { get; set; } = true;
+    /// <summary>The journal new entries go in (an id only; a journal tag that isn't private), or null.</summary>
+    public int? DefaultJournalId { get; set; }
     /// <summary>Local hour (0–23, in TimeZoneId) to check yesterday and send the reminder.</summary>
     public int ReminderHour { get; set; } = Journal.Services.Email.Reminders.DefaultHour;
     /// <summary>The newest "yesterday" already handled (reminded, or nothing needed).</summary>

@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { searchApi } from '../api/journal';
+import PrivateToggle from '../components/PrivateToggle';
+import { privateJournals } from '../utils/privateJournals';
 import { errorMessage } from '../api/client';
 import type { SavedSearch, SearchResponse } from '../api/types';
 import { alertDialog, confirmDialog, promptDialog } from '../utils/dialogs';
@@ -64,7 +66,9 @@ export default function Search() {
   }, [text]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const active = !!q.trim() || narrowed;
-  const key = JSON.stringify([q, from, to, tagIds, sort, starred, kind, noSummary, moodMin, moodMax]);
+  // Showing or hiding private journals searches again.
+  const privacy = useSyncExternalStore(privateJournals.subscribe, privateJournals.version);
+  const key = JSON.stringify([q, from, to, tagIds, sort, starred, kind, noSummary, moodMin, moodMax, privacy]);
   useEffect(() => {
     if (!active) return;
     const ctl = new AbortController();
@@ -129,6 +133,7 @@ export default function Search() {
           </select>
         </label>
         {active && !isSaved && <button type="button" className="btn btn-small btn-ghost" onClick={() => void saveSearch()}>Save this search</button>}
+        <PrivateToggle />
         {aiAsk && <Link to={q ? `/ask?q=${encodeURIComponent(q)}` : '/ask'} className="btn btn-small btn-ghost"><Icon name="ask" size={16} /> Ask AI instead</Link>}
       </div>
 

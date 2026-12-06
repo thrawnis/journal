@@ -75,3 +75,7 @@
 .swatch:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 4px; }
 .newJournal { display: grid; gap: 12px; max-width: 28rem; }
 .newJournal :global(.field) { margin: 0; }
+/* A journal's settings: a second line under its name. */
+.journalOptions { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: center; font-size: 0.875rem; color: var(--muted); }
+.journalOption { display: inline-flex; align-items: center; gap: 6px; }
+.journalOption :global(.select) { min-height: 32px; padding-top: 2px; padding-bottom: 2px; font-size: 0.875rem; width: auto; }

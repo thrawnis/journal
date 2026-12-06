@@ -12,6 +12,8 @@ import { isJournal } from '../utils/journals';
 import { moodStore } from '../utils/moodStore';
 import { NO_FILTER, describeFilter, filterKey, isFiltered, parseFilter, withFilter } from '../utils/feedFilter';
 import JournalSwitcher from '../components/JournalSwitcher';
+import PrivateToggle from '../components/PrivateToggle';
+import { privateJournals } from '../utils/privateJournals';
 import FeedFilters from '../components/FeedFilters';
 import { addDays, shortDate } from '../utils/dates';
 import DayCard from '../components/DayCard';
@@ -33,7 +35,9 @@ const WIDE = '(min-width: 1100px)';
 /** The feed is keyed by its filter and the date it opens at, so changing either starts fresh. */
 export default function FeedPage() {
   const [params] = useSearchParams();
-  return <Feed key={`${filterKey(parseFilter(params))}|${params.get('date') ?? ''}`} />;
+  // Showing or hiding private journals starts fresh too.
+  const privacy = useSyncExternalStore(privateJournals.subscribe, privateJournals.version);
+  return <Feed key={`${filterKey(parseFilter(params))}|${params.get('date') ?? ''}|${privacy}`} />;
 }
 
 function Feed() {
@@ -293,6 +297,7 @@ function Feed() {
           <div className="row">
             <JournalSwitcher value={filter.journal} onChange={journal => { setParams(withFilter(params, { ...filter, journal })); window.scrollTo(0, 0); }} />
             <FeedFilters filter={filter} aiOn={aiOn} onChange={f => { setParams(withFilter(params, f)); window.scrollTo(0, 0); }} />
+            <PrivateToggle />
             <button type="button" className="btn" onClick={() => setCreating(true)}><Icon name="plus" size={18} /> New entry</button>
             <button type="button" className="btn" onClick={() => setCalendar(true)}><Icon name="calendar" size={18} /> Go to a day</button>
             <Link className="btn btn-ghost" to="/periods" title="Entries for a range of days, a month or a year">Ranges, months &amp; years</Link>

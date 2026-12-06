@@ -408,6 +408,7 @@ public partial class AuthController(
     {
         await db.RefreshTokens.Where(r => r.UserId == UserId && r.FamilyId == familyId).Where(AuthSessions.StillUsable).ForEachAsync(AuthSessions.RevokeOutright);
         await db.SaveChangesAsync();
+        await db.PrivateUnlocks.Where(u => u.UserId == UserId && u.FamilyId == familyId).ExecuteDeleteAsync();
         await audit.LogAsync(UserId, "SESSION_ENDED");
         return NoContent();
     }

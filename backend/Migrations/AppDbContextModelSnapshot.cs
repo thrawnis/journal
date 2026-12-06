@@ -49,6 +49,9 @@ namespace Journal.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<int?>("DefaultJournalId")
+                        .HasColumnType("integer");
+
                     b.Property<string>("Email")
                         .HasMaxLength(256)
                         .HasColumnType("character varying(256)");
@@ -116,6 +119,9 @@ namespace Journal.Migrations
 
                     b.Property<DateTime?>("ReminderCodeSentAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("ReminderDaily")
+                        .HasColumnType("boolean");
 
                     b.Property<string>("ReminderEmailEncrypted")
                         .HasColumnType("text");
@@ -461,6 +467,33 @@ namespace Journal.Migrations
                     b.ToTable("Entries");
                 });
 
+            modelBuilder.Entity("Journal.Models.PrivateUnlock", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("FamilyId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId", "FamilyId");
+
+                    b.ToTable("PrivateUnlocks");
+                });
+
             modelBuilder.Entity("Journal.Models.ReauthToken", b =>
                 {
                     b.Property<int>("Id")
@@ -574,6 +607,18 @@ namespace Journal.Migrations
                         .IsRequired()
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
+
+                    b.Property<bool>("Private")
+                        .HasColumnType("boolean");
+
+                    b.Property<int?>("ReminderDays")
+                        .HasColumnType("integer");
+
+                    b.Property<DateOnly?>("ReminderSentOn")
+                        .HasColumnType("date");
+
+                    b.Property<DateOnly?>("ReminderSince")
+                        .HasColumnType("date");
 
                     b.Property<string>("UserId")
                         .IsRequired()
@@ -847,6 +892,15 @@ namespace Journal.Migrations
                         .IsRequired();
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("Journal.Models.PrivateUnlock", b =>
+                {
+                    b.HasOne("Journal.Models.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Journal.Models.ReauthToken", b =>

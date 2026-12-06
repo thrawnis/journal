@@ -8,6 +8,7 @@ import { makeEntry, renderApp } from '../test/render';
 import type { CalendarMarks, SeenCard } from '../utils/feedCalendar';
 
 vi.mock('../api/journal', () => ({
+  journalsApi: { privateStatus: vi.fn(async () => ({ count: 0, shownUntil: null })), showPrivate: vi.fn(), hidePrivate: vi.fn(), setPrivate: vi.fn(), setReminder: vi.fn(), setDefault: vi.fn() },
   entriesApi: {
     feed: vi.fn(), stats: vi.fn(), onThisDay: vi.fn(), dates: vi.fn(), periodDates: vi.fn(),
     save: vi.fn(), remove: vi.fn(), setTags: vi.fn(), get: vi.fn(),

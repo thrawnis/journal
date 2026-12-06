@@ -87,7 +87,17 @@ export interface Settings {
 }
 
 export type TagKind = 'topic' | 'person' | 'place' | 'journal';
-export interface TagSummary { id: number; name: string; count: number; aiCount: number; kind?: TagKind; color?: JournalColor | null }
+export interface TagSummary {
+  id: number; name: string; count: number; aiCount: number; kind?: TagKind; color?: JournalColor | null;
+  /** Journals only: hidden until the person confirms it's them. */
+  private?: boolean | null;
+  /** Journals only: email a reminder after this many days without writing in it. */
+  reminderDays?: number | null;
+  /** The journal new entries go in. */
+  isDefault?: boolean | null;
+}
+/** Whether the person has private journals, and until when they're shown on this device (null: hidden). */
+export interface PrivateStatus { count: number; shownUntil: string | null }
 /** A tag marked as a person or a place, with how many entries have it and the first and last ("2019-06-10" / "2019-06" / "2019"). */
 export interface PersonOrPlace { id: number; name: string; kind: 'person' | 'place'; byUser: boolean; count: number; first: string; last: string }
 
@@ -153,4 +163,6 @@ export interface ReminderStatus {
   timeZoneId: string | null;
   lastSentAt: string | null;
   lastError: string | null;
+  /** The reminder about yesterday (journals can have their own). */
+  daily: boolean;
 }

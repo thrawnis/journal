@@ -5,6 +5,7 @@ import type { ReminderStatus } from '../../api/types';
 import { alertDialog, confirmDialog } from '../../utils/dialogs';
 import { useUnsavedChanges } from '../../hooks/useUnsavedChanges';
 import { detectTimeZone, hourLabel } from '../../utils/dates';
+import { Link } from 'react-router-dom';
 import Toggle from './Toggle';
 import styles from './Settings.module.css';
 
@@ -113,9 +114,13 @@ export default function RemindersSection() {
 
           {status.emailVerified && !changing && (
             <>
-              <Toggle id="reminders-on" label="Email me when I haven't written about yesterday" checked={status.enabled} disabled={busy}
+              <Toggle id="reminders-on" label="Email me reminders" checked={status.enabled} disabled={busy}
                 onChange={v => void run(() => remindersApi.update({ enabled: v }))}
+                help="Turns every reminder email on or off." />
+              <Toggle id="reminders-daily" label="When I haven't written about yesterday" checked={status.daily} disabled={busy || !status.enabled}
+                onChange={v => void run(() => remindersApi.update({ daily: v }))}
                 help="Sent once, at the time below, only if yesterday has no entry." />
+              <p className="hint">Journals can remind you too, when you haven't written in one for a while: choose that for each journal under <Link to="/settings/journals">Journals</Link>.</p>
               <div className={styles.grid} style={{ marginTop: 4 }}>
                 <div>
                   <label className="label" htmlFor="reminder-hour">Send it at</label>

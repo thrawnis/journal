@@ -9,6 +9,14 @@ namespace Journal.Data;
 public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbContext<ApplicationUser>(options)
 {
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
+    public DbSet<PrivateUnlock> PrivateUnlocks => Set<PrivateUnlock>();
+
+    /// <summary>
+    /// The private journals hidden in this request (set by <see cref="Services.PrivateJournalsFilter"/> for a person
+    /// who hasn't shown them): their entries are left out of every query, like trashed ones. Empty outside requests
+    /// (background work, which sees everything) and for controllers that need every entry (export, import).
+    /// </summary>
+    public int[] HiddenJournalIds { get; set; } = [];
     public DbSet<UserPasskeyCredential> PasskeyCredentials => Set<UserPasskeyCredential>();
     public DbSet<ReauthToken> ReauthTokens => Set<ReauthToken>();
     public DbSet<AuditEvent> AuditEvents => Set<AuditEvent>();
@@ -94,7 +102,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
             // Any number of entries per day, range, month or year.
             e.HasIndex(x => new { x.UserId, x.DeletedAt }).HasFilter("\"DeletedAt\" IS NOT NULL");
             // Entries in the Trash are invisible everywhere except the Trash itself (IgnoreQueryFilters).
-            e.HasQueryFilter(x => x.DeletedAt == null);
+            // Entries in private journals not shown yet are left out the same way (HiddenJournalIds).
+            e.HasQueryFilter(x => x.DeletedAt == null && (HiddenJournalIds.Length == 0 || !x.Tags.Any(t => HiddenJournalIds.Contains(t.TagId))));
             e.HasIndex(x => new { x.UserId, x.EntryDate, x.Precision });
             e.HasIndex(x => new { x.UserId, x.PeriodEnd });
             e.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
@@ -119,6 +128,11 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
             e.HasIndex(p => p.UserId);
         });
         b.Entity<EntryPhotoData>(e => e.ToTable("EntryPhotoData"));
+        b.Entity<PrivateUnlock>(e =>
+        {
+            e.HasOne<ApplicationUser>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(x => new { x.UserId, x.FamilyId });
+        });
 
         b.Entity<EntryRevision>(e =>
         {

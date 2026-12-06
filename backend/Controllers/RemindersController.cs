@@ -13,8 +13,9 @@ using Microsoft.EntityFrameworkCore;
 namespace Journal.Controllers;
 
 public record ReminderStatusDto(bool ServerConfigured, string? Email, bool EmailVerified, bool CodePending, bool Enabled, int Hour,
-    string? TimeZoneId, DateTime? LastSentAt, string? LastError);
-public record UpdateRemindersRequest(bool? Enabled, int? Hour);
+    string? TimeZoneId, DateTime? LastSentAt, string? LastError, bool Daily = true);
+/// <summary><c>Daily</c>: the reminder about yesterday (journals' own reminders are set on each journal).</summary>
+public record UpdateRemindersRequest(bool? Enabled, int? Hour, bool? Daily = null);
 public record ReminderEmailRequest(string? Email);
 public record ReminderCodeRequest(string? Code);
 
@@ -33,7 +34,7 @@ public class RemindersController(AppDbContext db, EncryptionService encryption, 
     private ReminderStatusDto Dto(ApplicationUser u) => new(
         email.IsConfigured, reminders.EmailOf(u), u.ReminderEmailVerified,
         !u.ReminderEmailVerified && u.ReminderCodeHash is not null && u.ReminderCodeSentAt > DateTime.UtcNow - CodeLifetime,
-        u.ReminderEnabled, u.ReminderHour, u.TimeZoneId, u.ReminderLastSentAt, u.ReminderEnabled ? u.ReminderError : null);
+        u.ReminderEnabled, u.ReminderHour, u.TimeZoneId, u.ReminderLastSentAt, u.ReminderEnabled ? u.ReminderError : null, u.ReminderDaily);
 
     private static string CodeHash(string userId, string address, string code) =>
         Hashing.Sha256($"reminder-code\n{userId}\n{address.ToLowerInvariant()}\n{code}");
@@ -58,6 +59,7 @@ public class RemindersController(AppDbContext db, EncryptionService encryption, 
             if (hour is < 0 or > 23) return Problem400("Choose an hour between 0 and 23.");
             u.ReminderHour = hour;
         }
+        if (r.Daily is bool daily) u.ReminderDaily = daily;
         if (r.Enabled is bool on && on != u.ReminderEnabled)
         {
             if (on && !email.IsConfigured) return Problem400("Email isn't set up on this server.");

@@ -14,8 +14,13 @@ public class Trash(AppDbContext db, TagService tags)
     public const int KeepDays = 30;
 
     /// <summary>The user's trashed entries (or one of them).</summary>
-    public IQueryable<JournalEntry> Of(string userId) =>
-        db.Entries.IgnoreQueryFilters().Where(e => e.UserId == userId && e.DeletedAt != null);
+    public IQueryable<JournalEntry> Of(string userId)
+    {
+        // Private journals not shown yet stay hidden here too.
+        var hidden = db.HiddenJournalIds;
+        return db.Entries.IgnoreQueryFilters().Where(e => e.UserId == userId && e.DeletedAt != null)
+            .Where(e => hidden.Length == 0 || !e.Tags.Any(t => hidden.Contains(t.TagId)));
+    }
 
     public record RestoreResult(JournalEntry Entry, bool Merged);
 

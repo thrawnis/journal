@@ -153,6 +153,8 @@ builder.Services.AddScoped<TagService>();
 builder.Services.AddScoped<EntryService>();
 builder.Services.AddScoped<Trash>();
 builder.Services.AddScoped<PhotoService>();
+builder.Services.AddScoped<PrivateJournals>();
+builder.Services.AddScoped<PrivateJournalsFilter>();
 builder.Services.AddScoped<SearchService>();
 builder.Services.AddScoped<ImportService>();
 
@@ -170,7 +172,7 @@ builder.Services.AddSingleton<Journal.Services.Email.IEmailSender, Journal.Servi
 builder.Services.AddScoped<Journal.Services.Email.Reminders>();
 builder.Services.AddHostedService<Journal.Services.Email.ReminderService>();
 
-builder.Services.AddControllers().AddJsonOptions(o =>
+builder.Services.AddControllers(o => o.Filters.AddService<PrivateJournalsFilter>()).AddJsonOptions(o =>
     o.JsonSerializerOptions.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter()));
 
 var app = builder.Build();

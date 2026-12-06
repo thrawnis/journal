@@ -185,6 +185,7 @@ public class TransferController(AppDbContext db, EntryService entries, TagServic
 
     /// <summary>Import a file. preview=true reports what would happen without changing anything.</summary>
     [HttpPost("import")]
+    [SeesPrivateJournals]   // matched against every entry, so nothing in a hidden private journal is imported twice
     [RequestSizeLimit(250_000_000)]
     [RequestFormLimits(MultipartBodyLengthLimit = 250_000_000)]
     public async Task<IActionResult> Import([FromForm] IFormFile file, [FromForm] string conflict = "append",

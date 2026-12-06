@@ -53,7 +53,7 @@ export default function TransferSection() {
         </div>
         <label className="check"><input type="checkbox" checked={tags} onChange={e => setTags(e.target.checked)} /><span>Include tags</span></label>
         <label className="check"><input type="checkbox" checked={summaries} onChange={e => setSummaries(e.target.checked)} /><span>Include AI summaries</span></label>
-        <p className="hint">Exported files are not encrypted. Keep them somewhere safe.</p>
+        <p className="hint">Exported files are not encrypted. Keep them somewhere safe. Entries in private journals are included only while you've chosen "Show private".</p>
         <button type="button" className="btn btn-primary" style={{ marginTop: 10 }} disabled={exporting} onClick={() => void doExport()}>{exporting ? 'Preparing…' : 'Download'}</button>
       </section>
 

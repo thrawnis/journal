@@ -3,7 +3,7 @@ import api from './client';
 /** What to do with an imported entry that matches one already in the journal but doesn't repeat its text. */
 export type ImportConflict = 'separate' | 'append' | 'replace' | 'skip';
 import type {
-  ActivityItem, AiImportStatus, AiStatus, AskResponse, AskTurn, Entry, FeedPage, ImportResult, ParsedImport, ReminderStatus, Revision, SavedSearch, SearchResponse, Settings, TagSummary, TrashedEntry, FeedFilter, Backlink, PersonOrPlace, TagKind, JournalColor,
+  ActivityItem, AiImportStatus, PrivateStatus, AiStatus, AskResponse, AskTurn, Entry, FeedPage, ImportResult, ParsedImport, ReminderStatus, Revision, SavedSearch, SearchResponse, Settings, TagSummary, TrashedEntry, FeedFilter, Backlink, PersonOrPlace, TagKind, JournalColor,
 } from './types';
 
 /** The feed's tags filter: its tags, plus the journal chosen in the switcher (a journal is a tag). */
@@ -106,6 +106,18 @@ export const tagsApi = {
   setColor: (id: number, color: JournalColor) => api.put<{ id: number; color: JournalColor }>(`/tags/${id}/color`, { color }).then(r => r.data),
 };
 
+/** Each journal's settings: the default journal, private journals and reminders. */
+export const journalsApi = {
+  privateStatus: () => api.get<PrivateStatus>('/journals/private').then(r => r.data),
+  /** Shows private journals on this device, with a token from "confirm it's you". */
+  showPrivate: (reauthToken: string) => api.post<{ shownUntil: string }>('/journals/private/show', { reauthToken }).then(r => r.data),
+  hidePrivate: () => api.post('/journals/private/hide'),
+  setPrivate: (id: number, isPrivate: boolean) => api.put<{ id: number; private: boolean }>(`/journals/${id}/private`, { private: isPrivate }).then(r => r.data),
+  /** Remind after this many days without writing in the journal (null: off). */
+  setReminder: (id: number, days: number | null) => api.put<{ id: number; reminderDays: number | null }>(`/journals/${id}/reminder`, { days }).then(r => r.data),
+  setDefault: (id: number | null) => api.put<{ id: number | null }>('/journals/default', { id }).then(r => r.data),
+};
+
 export interface SearchParams {
   q?: string; from?: string; to?: string; tags?: number[]; sort?: 'date' | 'relevance';
   starred?: boolean; moodMin?: number | null; moodMax?: number | null; kind?: 'all' | 'days' | 'periods'; noSummary?: boolean;
@@ -191,7 +203,7 @@ export const transferApi = {
 
 export const remindersApi = {
   get: () => api.get<ReminderStatus>('/reminders').then(r => r.data),
-  update: (patch: { enabled?: boolean; hour?: number }) => api.put<ReminderStatus>('/reminders', patch).then(r => r.data),
+  update: (patch: { enabled?: boolean; hour?: number; daily?: boolean }) => api.put<ReminderStatus>('/reminders', patch).then(r => r.data),
   setEmail: (email: string) => api.post<ReminderStatus>('/reminders/email', { email }).then(r => r.data),
   verify: (code: string) => api.post<ReminderStatus>('/reminders/email/verify', { code }).then(r => r.data),
   removeEmail: () => api.delete<ReminderStatus>('/reminders/email').then(r => r.data),
