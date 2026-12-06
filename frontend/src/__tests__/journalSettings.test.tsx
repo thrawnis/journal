@@ -18,7 +18,7 @@ vi.mock('../api/journal', () => ({
 }));
 
 const reminders = (patch: Partial<ReminderStatus> = {}): ReminderStatus => ({
-  serverConfigured: true, email: 'me@example.com', emailVerified: true, codePending: false, enabled: true, hour: 9,
+  serverConfigured: true, email: 'me@example.com', emailVerified: true, codePending: false, enabled: true, hour: 9, minute: 0,
   timeZoneId: null, lastSentAt: null, lastError: null, daily: true, ...patch,
 });
 const travel: TagSummary = { id: 9, name: 'Travel', count: 3, aiCount: 0, kind: 'journal', color: 'teal' };

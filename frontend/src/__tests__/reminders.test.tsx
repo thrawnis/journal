@@ -1,12 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import RemindersSection from '../pages/settings/RemindersSection';
 import RemindersOff from '../pages/RemindersOff';
 import { remindersApi } from '../api/journal';
 import type { ReminderStatus } from '../api/types';
 import { httpError, renderApp } from '../test/render';
-import { hourLabel } from '../utils/dates';
+import { parseTime } from '../utils/dates';
 
 vi.mock('../api/journal', () => ({
   remindersApi: {
@@ -16,7 +16,7 @@ vi.mock('../api/journal', () => ({
 
 const api = vi.mocked(remindersApi);
 const status = (patch: Partial<ReminderStatus> = {}): ReminderStatus => ({
-  serverConfigured: true, email: null, emailVerified: false, codePending: false, enabled: false, hour: 9,
+  serverConfigured: true, email: null, emailVerified: false, codePending: false, enabled: false, hour: 9, minute: 0,
   timeZoneId: 'America/Los_Angeles', lastSentAt: null, lastError: null, daily: true, ...patch,
 });
 
@@ -67,15 +67,24 @@ describe('Reminders settings', () => {
   it('changes the time and turns reminders off', async () => {
     const user = userEvent.setup();
     api.get.mockResolvedValue(status({ email: 'me@example.com', emailVerified: true, enabled: true }));
-    api.update.mockImplementation(async p => status({ email: 'me@example.com', emailVerified: true, enabled: p.enabled ?? true, hour: p.hour ?? 9 }));
+    api.update.mockImplementation(async p => status({ email: 'me@example.com', emailVerified: true, enabled: p.enabled ?? true, hour: p.hour ?? 9, minute: p.minute ?? 0 }));
     renderApp(<RemindersSection />);
 
-    const hour = await screen.findByLabelText('Send it at');
-    expect(hour).toHaveDisplayValue('9 am');
+    const time = await screen.findByLabelText('Send it at');
+    expect(time).toHaveValue('09:00');
     expect(screen.getByText(/America\/Los Angeles/)).toBeInTheDocument();
-    await user.selectOptions(hour, '20');
-    expect(api.update).toHaveBeenCalledWith({ hour: 20 });
-    await waitFor(() => expect(screen.getByLabelText('Send it at')).toHaveDisplayValue('8 pm'));
+    // Nothing is saved while the time is being changed, only when the field is left.
+    fireEvent.change(time, { target: { value: '20:45' } });
+    expect(api.update).not.toHaveBeenCalled();
+    fireEvent.blur(time);
+    expect(api.update).toHaveBeenCalledWith({ hour: 20, minute: 45 });
+    await waitFor(() => expect(screen.getByLabelText('Send it at')).toHaveValue('20:45'));
+    // Leaving it unchanged, or half-typed, saves nothing and puts the saved time back.
+    fireEvent.blur(time);
+    fireEvent.change(time, { target: { value: '' } });
+    fireEvent.blur(time);
+    expect(api.update).toHaveBeenCalledTimes(1);
+    expect(time).toHaveValue('20:45');
 
     // Only journal reminders: the one about yesterday can be turned off on its own.
     await user.click(screen.getByRole('switch', { name: /haven't written about yesterday/ }));
@@ -142,8 +151,12 @@ describe('Turning reminders off from an email', () => {
   });
 });
 
-describe('hourLabel', () => {
-  it('formats hours like the reminder emails do', () => {
-    expect([0, 9, 12, 20].map(hourLabel)).toEqual(['12 am', '9 am', '12 pm', '8 pm']);
+describe('parseTime', () => {
+  it('reads whole times from a time field', () => {
+    expect(parseTime('09:30')).toEqual({ hour: 9, minute: 30 });
+    expect(parseTime('23:59:00')).toEqual({ hour: 23, minute: 59 });
+    expect(parseTime('')).toBeNull();
+    expect(parseTime('9:3')).toBeNull();
+    expect(parseTime('24:00')).toBeNull();
   });
 });

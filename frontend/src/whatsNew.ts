@@ -16,6 +16,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
   {
     date: '2026-12-06',
     items: [
+      'Reminder emails can be sent at the exact time you choose, to the minute (for example 9:30 pm), under Settings → Reminders.',
       'Each journal has settings of its own, under Settings → Journals. "New entries go here" puts everything new you write into that journal.',
       'A journal can be private: its entries are hidden from your journal, search, On this day and Ask until you choose "Show private" and confirm it\'s you. They hide again when you choose "Hide private", sign out, or stop using the app for half an hour.',
       'A journal can remind you by email when you haven\'t written in it for 3, 7, 14 or 30 days. The reminder about yesterday can now be turned off on its own, under Settings → Reminders. Private journals are never named in an email.',

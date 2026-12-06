@@ -100,6 +100,31 @@ public class ReminderTests(TestApp app)
     }
 
     [Fact]
+    public async Task RemindsAtTheMinuteChosen()
+    {
+        var (u, address) = await WithConfirmedEmailAsync();
+        var r = await u.Client.PutAsJsonAsync("/api/reminders", new { hour = 21, minute = 30 });
+        Assert.Equal(HttpStatusCode.OK, r.StatusCode);
+        var status = await Json(await u.Client.GetAsync("/api/reminders"));
+        Assert.Equal(21, status.GetProperty("hour").GetInt32());
+        Assert.Equal(30, status.GetProperty("minute").GetInt32());
+
+        await RunAsync(LaTime(2027, 1, 20, 21, 25));   // not yet
+        Assert.DoesNotContain(app.Email.To(address), m => m.Subject.Contains("reminder"));
+        await RunAsync(LaTime(2027, 1, 20, 21, 30));   // on the minute
+        Assert.Single(app.Email.To(address), m => m.Subject.Contains("reminder"));
+
+        // The test email says the time to the minute.
+        await u.Client.PostAsync("/api/reminders/test", null);
+        Assert.Contains(app.Email.To(address), m => m.Text.Contains("9:30 pm"));
+
+        // Changing only the hour keeps the minute.
+        await u.Client.PutAsJsonAsync("/api/reminders", new { hour = 7 });
+        status = await Json(await u.Client.GetAsync("/api/reminders"));
+        Assert.Equal(30, status.GetProperty("minute").GetInt32());
+    }
+
+    [Fact]
     public async Task AnEmptiedDayCountsAsNotWritten()
     {
         var (u, address) = await WithConfirmedEmailAsync();
@@ -136,6 +161,8 @@ public class ReminderTests(TestApp app)
         Assert.Equal(HttpStatusCode.BadRequest, (await u.Client.PutAsJsonAsync("/api/reminders", new { enabled = true })).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await u.Client.PostAsync("/api/reminders/test", null)).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await u.Client.PutAsJsonAsync("/api/reminders", new { hour = 24 })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await u.Client.PutAsJsonAsync("/api/reminders", new { minute = 60 })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await u.Client.PutAsJsonAsync("/api/reminders", new { minute = -1 })).StatusCode);
     }
 
     [Theory]

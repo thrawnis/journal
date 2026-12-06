@@ -14,7 +14,7 @@ import { httpError, makeEntry, renderApp } from '../test/render';
 
 vi.mock('../api/journal', () => ({
   journalsApi: { privateStatus: vi.fn(async () => ({ count: 0, shownUntil: null })), showPrivate: vi.fn(), hidePrivate: vi.fn(), setPrivate: vi.fn(), setReminder: vi.fn(), setDefault: vi.fn() },
-  remindersApi: { get: vi.fn(async () => ({ serverConfigured: true, email: 'me@example.com', emailVerified: true, codePending: false, enabled: true, hour: 9, timeZoneId: null, lastSentAt: null, lastError: null, daily: true })) },
+  remindersApi: { get: vi.fn(async () => ({ serverConfigured: true, email: 'me@example.com', emailVerified: true, codePending: false, enabled: true, hour: 9, minute: 0, timeZoneId: null, lastSentAt: null, lastError: null, daily: true })) },
   entriesApi: { setTags: vi.fn(), create: vi.fn() },
   tagsApi: { list: vi.fn(), newJournal: vi.fn(), setColor: vi.fn(), rename: vi.fn(), remove: vi.fn(), setKind: vi.fn(), merge: vi.fn() },
 }));

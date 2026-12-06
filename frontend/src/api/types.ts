@@ -158,8 +158,9 @@ export interface ReminderStatus {
   /** A confirmation code was sent and hasn't expired. */
   codePending: boolean;
   enabled: boolean;
-  /** Local hour, 0–23, in timeZoneId. */
+  /** Local time in timeZoneId: hour 0–23 and minute 0–59. */
   hour: number;
+  minute: number;
   timeZoneId: string | null;
   lastSentAt: string | null;
   lastError: string | null;

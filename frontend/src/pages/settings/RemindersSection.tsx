@@ -4,12 +4,12 @@ import { errorMessage } from '../../api/client';
 import type { ReminderStatus } from '../../api/types';
 import { alertDialog, confirmDialog } from '../../utils/dialogs';
 import { useUnsavedChanges } from '../../hooks/useUnsavedChanges';
-import { detectTimeZone, hourLabel } from '../../utils/dates';
+import { detectTimeZone, parseTime } from '../../utils/dates';
 import { Link } from 'react-router-dom';
 import Toggle from './Toggle';
 import styles from './Settings.module.css';
 
-const hours = Array.from({ length: 24 }, (_, h) => h);
+const pad = (n: number) => String(n).padStart(2, '0');
 
 /** Email reminders when yesterday has no entry. Needs email (SMTP) set up on the server. */
 export default function RemindersSection() {
@@ -20,13 +20,17 @@ export default function RemindersSection() {
   const [address, setAddress] = useState('');
   const [code, setCode] = useState('');
   const [changing, setChanging] = useState(false);
+  // The time being typed or picked, saved when the field is left (or Enter is pressed).
+  const [time, setTime] = useState<string | null>(null);
 
   useEffect(() => {
     remindersApi.get().then(setStatus).catch(err => setLoadError(errorMessage(err, "Reminder settings couldn't be loaded.")));
   }, []);
 
   const typedAddress = address.trim();
-  useUnsavedChanges(!busy && ((typedAddress !== '' && typedAddress.toLowerCase() !== (status?.email ?? '').toLowerCase()) || code.trim() !== ''));
+  const savedTime = status ? `${pad(status.hour)}:${pad(status.minute ?? 0)}` : '';
+  const timeChanged = time !== null && parseTime(time) !== null && time.slice(0, 5) !== savedTime;
+  useUnsavedChanges(!busy && ((typedAddress !== '' && typedAddress.toLowerCase() !== (status?.email ?? '').toLowerCase()) || code.trim() !== '' || timeChanged));
 
   const run = async (action: () => Promise<ReminderStatus | void>, after?: (s: ReminderStatus) => void) => {
     setBusy(true); setError(undefined);
@@ -60,6 +64,12 @@ export default function RemindersSection() {
     const r = await remindersApi.test();
     await alertDialog(`A test email was sent to ${r.sentTo}. If it doesn't arrive in a few minutes, check your spam folder.`, { title: 'Test email sent' });
   });
+
+  const saveTime = () => {
+    const t = time === null ? null : parseTime(time);
+    if (!t || !timeChanged) { setTime(null); return; }   // unfinished or unchanged: back to the saved time
+    void run(() => remindersApi.update(t), () => setTime(null));
+  };
 
   const tz = status.timeZoneId ?? detectTimeZone();
   const showAddressForm = !status.email || changing;
@@ -123,12 +133,11 @@ export default function RemindersSection() {
               <p className="hint">Journals can remind you too, when you haven't written in one for a while: choose that for each journal under <Link to="/settings/journals">Journals</Link>.</p>
               <div className={styles.grid} style={{ marginTop: 4 }}>
                 <div>
-                  <label className="label" htmlFor="reminder-hour">Send it at</label>
-                  <select id="reminder-hour" className="select" value={status.hour} disabled={busy || !status.enabled}
-                    onChange={e => void run(() => remindersApi.update({ hour: Number(e.target.value) }))}>
-                    {hours.map(h => <option key={h} value={h}>{hourLabel(h)}</option>)}
-                  </select>
-                  <p className="hint">Your time ({tz.replace(/_/g, ' ')}). Change the time zone under Appearance.</p>
+                  <label className="label" htmlFor="reminder-time">Send it at</label>
+                  <input id="reminder-time" className="input" type="time" required value={time ?? savedTime} disabled={!status.enabled}
+                    onChange={e => setTime(e.target.value)} onBlur={saveTime}
+                    onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); saveTime(); } }} />
+                  <p className="hint">Your time ({tz.replace(/_/g, ' ')}), give or take 5 minutes. Change the time zone under Appearance.</p>
                 </div>
               </div>
               {status.lastError && <p className="notice notice-warn" style={{ marginTop: 12 }}>{status.lastError}</p>}

@@ -142,6 +142,9 @@ namespace Journal.Migrations
                     b.Property<DateTime?>("ReminderLastSentAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<int>("ReminderMinute")
+                        .HasColumnType("integer");
+
                     b.Property<string>("SavedSearchesEncrypted")
                         .HasColumnType("text");
 

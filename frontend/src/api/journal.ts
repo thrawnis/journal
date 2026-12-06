@@ -203,7 +203,7 @@ export const transferApi = {
 
 export const remindersApi = {
   get: () => api.get<ReminderStatus>('/reminders').then(r => r.data),
-  update: (patch: { enabled?: boolean; hour?: number; daily?: boolean }) => api.put<ReminderStatus>('/reminders', patch).then(r => r.data),
+  update: (patch: { enabled?: boolean; hour?: number; minute?: number; daily?: boolean }) => api.put<ReminderStatus>('/reminders', patch).then(r => r.data),
   setEmail: (email: string) => api.post<ReminderStatus>('/reminders/email', { email }).then(r => r.data),
   verify: (code: string) => api.post<ReminderStatus>('/reminders/email/verify', { code }).then(r => r.data),
   removeEmail: () => api.delete<ReminderStatus>('/reminders/email').then(r => r.data),

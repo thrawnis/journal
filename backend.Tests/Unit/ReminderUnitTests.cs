@@ -18,11 +18,14 @@ public class ReminderUnitTests
         Assert.Equal(expected, RemindersController.NormalizeEmail(input));
 
     [Theory]
-    [InlineData(0, "12 am")]
-    [InlineData(9, "9 am")]
-    [InlineData(12, "12 pm")]
-    [InlineData(20, "8 pm")]
-    public void HourText(int hour, string expected) => Assert.Equal(expected, Reminders.HourText(hour));
+    [InlineData(0, 0, "12 am")]
+    [InlineData(9, 0, "9 am")]
+    [InlineData(12, 0, "12 pm")]
+    [InlineData(20, 0, "8 pm")]
+    [InlineData(9, 30, "9:30 am")]
+    [InlineData(0, 5, "12:05 am")]
+    [InlineData(21, 45, "9:45 pm")]
+    public void TimeText(int hour, int minute, string expected) => Assert.Equal(expected, Reminders.TimeText(hour, minute));
 
     [Fact]
     public void LocalTimeFollowsTheTimeZoneAndDaylightSaving()

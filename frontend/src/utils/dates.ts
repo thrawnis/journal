@@ -115,4 +115,10 @@ export function timeZones(): string[] {
 }
 
 /** 0–23 → "12 am", "9 am", "12 pm", "8 pm". */
-export const hourLabel = (h: number) => (h === 0 ? '12 am' : h < 12 ? `${h} am` : h === 12 ? '12 pm' : `${h - 12} pm`);
+/** A time input's "HH:mm" (seconds ignored) as hour and minute; null if it isn't a whole time. */
+export function parseTime(value: string): { hour: number; minute: number } | null {
+  const m = /^(\d{2}):(\d{2})(?::\d{2}(?:\.\d+)?)?$/.exec(value);
+  if (!m) return null;
+  const hour = Number(m[1]), minute = Number(m[2]);
+  return hour < 24 && minute < 60 ? { hour, minute } : null;
+}

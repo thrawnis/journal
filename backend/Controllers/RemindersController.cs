@@ -13,9 +13,9 @@ using Microsoft.EntityFrameworkCore;
 namespace Journal.Controllers;
 
 public record ReminderStatusDto(bool ServerConfigured, string? Email, bool EmailVerified, bool CodePending, bool Enabled, int Hour,
-    string? TimeZoneId, DateTime? LastSentAt, string? LastError, bool Daily = true);
+    string? TimeZoneId, DateTime? LastSentAt, string? LastError, bool Daily = true, int Minute = 0);
 /// <summary><c>Daily</c>: the reminder about yesterday (journals' own reminders are set on each journal).</summary>
-public record UpdateRemindersRequest(bool? Enabled, int? Hour, bool? Daily = null);
+public record UpdateRemindersRequest(bool? Enabled, int? Hour, bool? Daily = null, int? Minute = null);
 public record ReminderEmailRequest(string? Email);
 public record ReminderCodeRequest(string? Code);
 
@@ -34,7 +34,7 @@ public class RemindersController(AppDbContext db, EncryptionService encryption, 
     private ReminderStatusDto Dto(ApplicationUser u) => new(
         email.IsConfigured, reminders.EmailOf(u), u.ReminderEmailVerified,
         !u.ReminderEmailVerified && u.ReminderCodeHash is not null && u.ReminderCodeSentAt > DateTime.UtcNow - CodeLifetime,
-        u.ReminderEnabled, u.ReminderHour, u.TimeZoneId, u.ReminderLastSentAt, u.ReminderEnabled ? u.ReminderError : null, u.ReminderDaily);
+        u.ReminderEnabled, u.ReminderHour, u.TimeZoneId, u.ReminderLastSentAt, u.ReminderEnabled ? u.ReminderError : null, u.ReminderDaily, u.ReminderMinute);
 
     private static string CodeHash(string userId, string address, string code) =>
         Hashing.Sha256($"reminder-code\n{userId}\n{address.ToLowerInvariant()}\n{code}");
@@ -58,6 +58,11 @@ public class RemindersController(AppDbContext db, EncryptionService encryption, 
         {
             if (hour is < 0 or > 23) return Problem400("Choose an hour between 0 and 23.");
             u.ReminderHour = hour;
+        }
+        if (r.Minute is int minute)
+        {
+            if (minute is < 0 or > 59) return Problem400("Choose a minute between 0 and 59.");
+            u.ReminderMinute = minute;
         }
         if (r.Daily is bool daily) u.ReminderDaily = daily;
         if (r.Enabled is bool on && on != u.ReminderEnabled)

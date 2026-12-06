@@ -10,7 +10,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Journal.Services.Email;
 
 /// <summary>
-/// Writing reminders: an email at the hour a person chose (in their time zone)
+/// Writing reminders: an email at the time a person chose (in their time zone)
 /// when they haven't written anything for yesterday, and for journals they haven't
 /// written in for the days they chose. Off unless they add and verify an address and
 /// turn reminders on. Emails never contain journal text (journal names, but never a private journal's).
@@ -99,13 +99,14 @@ public class Reminders(AppDbContext db, EncryptionService encryption, IEmailSend
 
     public EmailMessage TestEmail(ApplicationUser u, string address) => new(address,
         $"Test email from {AppName}",
-        $"Email reminders from {AppName} reach you. You'll get one at {HourText(u.ReminderHour)} when you haven't written about the day before.\n\nSettings: {AppUrl}/settings/reminders",
-        Layout($"<p style=\"margin:0\">Email reminders from {WebUtility.HtmlEncode(AppName)} reach you. You'll get one at {HourText(u.ReminderHour)} when you haven't written about the day before.</p>",
+        $"Email reminders from {AppName} reach you. You'll get one at {TimeText(u.ReminderHour, u.ReminderMinute)} when you haven't written about the day before.\n\nSettings: {AppUrl}/settings/reminders",
+        Layout($"<p style=\"margin:0\">Email reminders from {WebUtility.HtmlEncode(AppName)} reach you. You'll get one at {TimeText(u.ReminderHour, u.ReminderMinute)} when you haven't written about the day before.</p>",
             $"<a href=\"{WebUtility.HtmlEncode(AppUrl)}/settings/reminders\" style=\"color:#6b7280\">Reminder settings</a>"),
         UnsubscribeApiUrl(u.Id, address));
 
-    public static string HourText(int hour) =>
-        new DateTime(2000, 1, 1, hour, 0, 0).ToString("h tt", CultureInfo.GetCultureInfo("en-US")).ToLowerInvariant();
+    /// <summary>"9 am", "9:30 pm".</summary>
+    public static string TimeText(int hour, int minute = 0) =>
+        new DateTime(2000, 1, 1, hour, minute, 0).ToString(minute == 0 ? "h tt" : "h:mm tt", CultureInfo.GetCultureInfo("en-US")).ToLowerInvariant();
 
     private string Layout(string body, string footer) => $"""
         <!doctype html><html><body style="margin:0;padding:24px;background:#f5f5f4;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#1c1917">
@@ -166,7 +167,7 @@ public class Reminders(AppDbContext db, EncryptionService encryption, IEmailSend
     }
 
     /// <summary>
-    /// One pass: at the hour each person chose, emails those who haven't written about yesterday (if they want that),
+    /// One pass: at the time each person chose (to the minute), emails those who haven't written about yesterday (if they want that),
     /// and those with journals that haven't been written in for the days they chose. Each person's yesterday is checked
     /// once; a failed send is retried after 30 minutes.
     /// </summary>
@@ -183,7 +184,7 @@ public class Reminders(AppDbContext db, EncryptionService encryption, IEmailSend
             var local = LocalNow(utcNow, u.TimeZoneId);
             var today = DateOnly.FromDateTime(local);
             var yesterday = today.AddDays(-1);
-            if (local.Hour < u.ReminderHour) continue;
+            if (local.TimeOfDay < new TimeSpan(u.ReminderHour, u.ReminderMinute, 0)) continue;
             if (u.ReminderError is not null && u.ReminderAttemptAt is DateTime tried && utcNow - tried < RetryAfter) continue;
             var attempted = false;
             var failed = false;

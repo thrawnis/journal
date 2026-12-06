@@ -53,8 +53,10 @@ public class ApplicationUser : IdentityUser
     public bool ReminderDaily { get; set; } = true;
     /// <summary>The journal new entries go in (an id only; a journal tag that isn't private), or null.</summary>
     public int? DefaultJournalId { get; set; }
-    /// <summary>Local hour (0–23, in TimeZoneId) to check yesterday and send the reminder.</summary>
+    /// <summary>Local time (in TimeZoneId) to check yesterday and send reminders: the hour (0–23)…</summary>
     public int ReminderHour { get; set; } = Journal.Services.Email.Reminders.DefaultHour;
+    /// <summary>…and the minute (0–59). Reminders go out within a few minutes of it (the check runs every 5 minutes).</summary>
+    public int ReminderMinute { get; set; }
     /// <summary>The newest "yesterday" already handled (reminded, or nothing needed).</summary>
     public DateOnly? ReminderCheckedFor { get; set; }
     public DateTime? ReminderAttemptAt { get; set; }
