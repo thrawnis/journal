@@ -3,6 +3,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import TagEditor from '../components/TagEditor';
 import JournalSwitcher from '../components/JournalSwitcher';
+import PeriodDialog from '../components/PeriodDialog';
 import JournalsSection from '../pages/settings/JournalsSection';
 import TagsSection from '../pages/settings/TagsSection';
 import { entriesApi, tagsApi } from '../api/journal';
@@ -12,7 +13,7 @@ import { journalsFirst, nextColor } from '../utils/journals';
 import { httpError, makeEntry, renderApp } from '../test/render';
 
 vi.mock('../api/journal', () => ({
-  entriesApi: { setTags: vi.fn() },
+  entriesApi: { setTags: vi.fn(), create: vi.fn() },
   tagsApi: { list: vi.fn(), newJournal: vi.fn(), setColor: vi.fn(), rename: vi.fn(), remove: vi.fn(), setKind: vi.fn(), merge: vi.fn() },
 }));
 
@@ -43,22 +44,69 @@ describe('journals', () => {
     expect(screen.getByRole('button', { name: 'Take out of the Travel journal' })).toBeInTheDocument();
   });
 
-  it('adds an entry to a journal from the list, or to a new one', async () => {
+  it('ticks journals on and off from the journal menu, or makes a new one there', async () => {
+    const user = userEvent.setup();
     const onChange = vi.fn();
     vi.mocked(entriesApi.setTags).mockResolvedValue(makeEntry('2026-06-01', 'x'));
     vi.mocked(tagsApi.newJournal).mockResolvedValue({ id: 10, name: 'Dreams', kind: 'journal', color: 'green' });
-    renderApp(<TagEditor date="2026-06-01" tags={[{ id: 9, name: 'Travel', source: 'user', journal: true, color: 'teal' }]} onChange={onChange} />);
-    const pick = screen.getByRole('combobox', { name: 'Add to a journal' });
-    // Journals it's already in aren't offered again; tags aren't journals.
-    expect(within(pick).getAllByRole('option').map(o => o.textContent)).toEqual(['+ Journal', 'Work', 'New journal…']);
-    await userEvent.selectOptions(pick, 'Work');
-    expect(entriesApi.setTags).toHaveBeenCalledWith('2026-06-01', ['Travel', 'Work']);
+    renderApp(<TagEditor date="2026-06-01" tags={[{ id: 1, name: 'family', source: 'user' }, { id: 9, name: 'Travel', source: 'user', journal: true, color: 'teal' }]} onChange={onChange} />);
+    await user.click(screen.getByRole('button', { name: 'Journals' }));
+    const menu = screen.getByRole('menu', { name: 'Journals' });
+    // Every journal, ticked where the entry is in it; tags aren't journals.
+    const items = within(menu).getAllByRole('menuitemcheckbox');
+    expect(items.map(i => [i.textContent, i.getAttribute('aria-checked')])).toEqual([['Travel', 'true'], ['Work', 'false']]);
+    await user.click(items[1]);
+    expect(entriesApi.setTags).toHaveBeenLastCalledWith('2026-06-01', ['family', 'Travel', 'Work']);
+    await user.click(within(menu).getByRole('menuitemcheckbox', { name: 'Travel' }));
+    expect(entriesApi.setTags).toHaveBeenLastCalledWith('2026-06-01', ['family']);
 
-    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Add to a journal' }), 'New journal…');
-    await userEvent.type(await screen.findByRole('textbox'), 'Dreams');
-    await userEvent.click(screen.getByRole('button', { name: 'Create' }));
+    await user.type(within(menu).getByLabelText('New journal name'), 'Dreams');
+    await user.click(within(menu).getByRole('button', { name: 'Add' }));
     await waitFor(() => expect(tagsApi.newJournal).toHaveBeenCalledWith('Dreams', 'green'));
-    await waitFor(() => expect(entriesApi.setTags).toHaveBeenLastCalledWith('2026-06-01', ['Travel', 'Dreams']));
+    await waitFor(() => expect(entriesApi.setTags).toHaveBeenLastCalledWith('2026-06-01', ['family', 'Travel', 'Dreams']));
+    expect(within(menu).getByLabelText('New journal name')).toHaveValue('');
+
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+  });
+
+  it('offers to make the first journal from an entry', async () => {
+    const user = userEvent.setup();
+    vi.mocked(tagsApi.list).mockResolvedValue([family]);
+    await tagStore.refresh();
+    vi.mocked(entriesApi.setTags).mockResolvedValue(makeEntry('2026-06-01', 'x'));
+    vi.mocked(tagsApi.newJournal).mockResolvedValue({ id: 10, name: 'Travel', kind: 'journal', color: 'blue' });
+    renderApp(<TagEditor date="2026-06-01" tags={[]} onChange={() => {}} />);
+    await user.click(screen.getByRole('button', { name: 'Add to a journal' }));
+    expect(screen.getByRole('menu')).toHaveTextContent('Name your first one');
+    await user.type(screen.getByLabelText('New journal name'), 'Travel{Enter}');
+    await waitFor(() => expect(entriesApi.setTags).toHaveBeenCalledWith('2026-06-01', ['Travel']));
+  });
+
+  it('puts a new entry in the journal being viewed, unless that is unticked', async () => {
+    const user = userEvent.setup();
+    const made = makeEntry('2026-06-01', '', 0, { id: 'n1' });
+    const tagged = { ...made, tags: [{ id: 9, name: 'Travel', source: 'user' as const, journal: true, color: 'teal' as const }] };
+    vi.mocked(entriesApi.create).mockResolvedValue(made);
+    vi.mocked(entriesApi.setTags).mockResolvedValue(tagged);
+    const onSaved = vi.fn();
+    renderApp(<PeriodDialog defaultDate="2026-06-01" journal={travel} onClose={() => {}} onSaved={onSaved} />);
+    expect(screen.getByRole('checkbox', { name: /Put it in the Travel journal/ })).toBeChecked();
+    await user.click(screen.getByRole('button', { name: 'Create' }));
+    await waitFor(() => expect(onSaved).toHaveBeenCalledWith(tagged));
+    expect(entriesApi.setTags).toHaveBeenCalledWith('n1', ['Travel']);
+  });
+
+  it('leaves a new entry out of the journal being viewed when that is unticked', async () => {
+    const user = userEvent.setup();
+    const made = makeEntry('2026-06-01', '', 0, { id: 'n1' });
+    vi.mocked(entriesApi.create).mockResolvedValue(made);
+    const onSaved = vi.fn();
+    renderApp(<PeriodDialog defaultDate="2026-06-01" journal={travel} onClose={() => {}} onSaved={onSaved} />);
+    await user.click(screen.getByRole('checkbox', { name: /Put it in the Travel journal/ }));
+    await user.click(screen.getByRole('button', { name: 'Create' }));
+    await waitFor(() => expect(onSaved).toHaveBeenCalledWith(made));
+    expect(entriesApi.setTags).not.toHaveBeenCalled();
   });
 
   it('switches the feed between all journals and one', async () => {

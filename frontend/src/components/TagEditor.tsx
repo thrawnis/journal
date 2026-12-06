@@ -1,13 +1,14 @@
-import { useId, useRef, useState, useSyncExternalStore, type KeyboardEvent } from 'react';
+import { useEffect, useId, useRef, useState, useSyncExternalStore, type KeyboardEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { entriesApi, tagsApi } from '../api/journal';
 import { errorMessage } from '../api/client';
 import type { Entry, Tag } from '../api/types';
 import { tagStore } from '../utils/tagStore';
 import { fold } from '../utils/wildcard';
-import { alertDialog, promptDialog } from '../utils/dialogs';
+import { alertDialog } from '../utils/dialogs';
 import { isJournal, journalColor, journalsFirst, nextColor } from '../utils/journals';
 import Icon from './Icon';
+import JournalPicker from './JournalPicker';
 import { MAX_TAG_LENGTH, MAX_TAGS, mergeTagNames, normalizeTag } from '../utils/tags';
 import styles from './TagEditor.module.css';
 
@@ -19,14 +20,18 @@ export default function TagEditor({ date, tags, onChange }: { date: string; tags
   const all = useSyncExternalStore(tagStore.subscribe, tagStore.get);
   const listId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
+  // The journal list is needed to show the journal menu.
+  useEffect(() => { tagStore.ensure(); }, []);
 
   const save = async (names: string[]) => {
     setBusy(true);
     try {
       onChange(await entriesApi.setTags(date, names));
       void tagStore.refresh().catch(() => undefined);
+      return true;
     } catch (err) {
       await alertDialog(errorMessage(err, "Tags couldn't be saved."));
+      return false;
     } finally { setBusy(false); }
   };
 
@@ -48,27 +53,26 @@ export default function TagEditor({ date, tags, onChange }: { date: string; tags
   const present = new Set(tags.map(t => fold(t.name)));
   const suggestions = all.filter(t => !isJournal(t) && !present.has(fold(t.name)));
   const journals = all.filter(isJournal);
-  const otherJournals = journals.filter(j => !present.has(fold(j.name)));
   const sorted = journalsFirst(tags);
 
-  /** Puts the entry in a journal: one chosen from the list, or a new one (named here). */
-  const addJournal = async (choice: string) => {
-    if (choice === 'new') {
-      const name = normalizeTag((await promptDialog('Name the new journal', { placeholder: 'Journal name', confirmLabel: 'Create' })) ?? '');
-      if (!name) return;
-      setBusy(true);
-      try {
-        await tagsApi.newJournal(name, nextColor(journals));
-      } catch (err) {
-        setBusy(false);
-        await alertDialog(errorMessage(err, "The journal couldn't be made."));
-        return;
-      }
-      await save(mergeTagNames(tags.map(t => t.name), [name]));
-      return;
+  /** Puts the entry in a journal, or takes it out. */
+  const toggleJournal = async (j: { name: string }, on: boolean) => {
+    await save(on ? mergeTagNames(tags.map(t => t.name), [j.name]) : tags.filter(t => fold(t.name) !== fold(j.name)).map(t => t.name));
+  };
+
+  /** Makes a journal (or uses the one with that name) and puts the entry in it. */
+  const newJournal = async (name: string) => {
+    const existing = journals.find(j => fold(j.name) === fold(name));
+    if (existing) return present.has(fold(name)) || await save(mergeTagNames(tags.map(t => t.name), [existing.name]));
+    setBusy(true);
+    try {
+      await tagsApi.newJournal(name, nextColor(journals));
+    } catch (err) {
+      setBusy(false);
+      await alertDialog(errorMessage(err, "The journal couldn't be made."));
+      return false;
     }
-    const j = journals.find(x => String(x.id) === choice);
-    if (j) await save(mergeTagNames(tags.map(t => t.name), [j.name]));
+    return save(mergeTagNames(tags.map(t => t.name), [name]));
   };
 
   return (
@@ -102,18 +106,12 @@ export default function TagEditor({ date, tags, onChange }: { date: string; tags
       ) : (
         tags.length < MAX_TAGS && (
           <button type="button" className={styles.addBtn} onClick={() => { setAdding(true); tagStore.ensure(); }}>
-            <Icon name="tag" size={14} /> {tags.length ? 'Add' : 'Add tags'}
+            <Icon name="tag" size={14} /> {tags.length ? 'Add tag' : 'Add tags'}
           </button>
         )
       )}
-      {journals.length > 0 && tags.length < MAX_TAGS && (
-        <select className={styles.journalPick} aria-label="Add to a journal" value="" disabled={busy}
-          onFocus={() => tagStore.ensure()} onChange={e => void addJournal(e.target.value)}>
-          <option value="">+ Journal</option>
-          {otherJournals.map(j => <option key={j.id} value={j.id}>{j.name}</option>)}
-          <option value="new">New journal…</option>
-        </select>
-      )}
+      <JournalPicker journals={journals} inJournals={tags.filter(t => t.journal).map(t => t.name)} busy={busy}
+        canAdd={tags.length < MAX_TAGS} onToggle={toggleJournal} onCreate={newJournal} />
     </div>
   );
 }

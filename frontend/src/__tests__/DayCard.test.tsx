@@ -141,7 +141,7 @@ describe('DayCard', () => {
     const e = makeEntry('2026-12-02', 'Text', 1, { tags: [{ id: 1, name: 'work', source: 'user' }] });
     vi.mocked(entriesApi.setTags).mockImplementation(async (_date, names) => ({ ...e, tags: names.map((n, i) => ({ id: i + 1, name: n, source: 'user' as const })) }));
     const { onChange } = setup(e);
-    await user.click(screen.getByRole('button', { name: /Add/ }));
+    await user.click(screen.getByRole('button', { name: 'Add tag' }));
     await user.type(screen.getByRole('combobox', { name: 'New tag' }), '#Family, WORK{Enter}');
     expect(entriesApi.setTags).toHaveBeenCalledWith('id-2026-12-02', ['work', 'Family']);
     await user.click(screen.getByRole('button', { name: 'Remove tag work' }));

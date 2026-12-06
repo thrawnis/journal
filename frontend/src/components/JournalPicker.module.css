@@ -1,0 +1,29 @@
+.wrap { position: relative; display: inline-flex; }
+.button {
+  display: inline-flex; align-items: center; gap: 4px; min-height: 30px; padding: 2px 10px; border-radius: 999px;
+  border: 1px dashed var(--border-strong); background: transparent; color: var(--muted); cursor: pointer; font: inherit; font-size: 0.8125rem;
+}
+.button:hover, .button[aria-expanded='true'] { color: var(--accent); border-color: var(--accent); }
+.menu {
+  position: absolute; left: 0; top: calc(100% + 6px); z-index: 60; width: min(280px, calc(100vw - 32px)); padding: 6px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow-lg);
+}
+.hint { margin: 0; padding: 6px 8px 8px; font-size: 0.8125rem; color: var(--muted); }
+.item {
+  display: flex; align-items: center; gap: 10px; width: 100%; min-height: 40px; padding: 6px 8px; border: none; background: none;
+  border-radius: 8px; cursor: pointer; text-align: left; font: inherit; font-size: 0.9375rem; color: var(--text);
+}
+.item:hover:not(:disabled), .item:focus-visible { background: var(--surface-2); outline: none; }
+.item:disabled { opacity: 0.55; cursor: default; }
+.box {
+  flex: none; width: 20px; height: 20px; border-radius: 6px; border: 2px solid; display: inline-flex; align-items: center; justify-content: center;
+  color: var(--journal-text);
+}
+.name { min-width: 0; overflow-wrap: anywhere; }
+.new { display: flex; gap: 6px; padding: 8px 4px 4px; margin-top: 4px; border-top: 1px solid var(--border); }
+.input {
+  flex: 1; min-width: 0; min-height: 32px; padding: 4px 10px; border-radius: 8px; border: 1px solid var(--border);
+  background: var(--surface); color: var(--text); font-size: 16px;
+}
+.input:focus { border-color: var(--accent); outline: none; }
+@media (min-width: 721px) { .input { font-size: 0.875rem; } }

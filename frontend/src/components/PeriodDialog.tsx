@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { entriesApi } from '../api/journal';
 import { errorMessage } from '../api/client';
-import type { Entry, Precision } from '../api/types';
+import type { Entry, Precision, TagSummary } from '../api/types';
 import { isValidDate } from '../utils/dates';
 import { MAX_YEAR, MIN_YEAR, monthNames, rangeEnd, validPeriod, validYear } from '../utils/period';
 import Modal from './Modal';
@@ -15,7 +15,7 @@ const MIN_DATE = `${MIN_YEAR}-01-01`, MAX_DATE = `${MAX_YEAR}-12-31`;
  * When an entry is for, and its title: a day, a range of days, a month or a year.
  * Creates a new entry, or moves and retitles an existing one. Days have no title.
  */
-export default function PeriodDialog({ entry, defaultDate, kinds = ['day', 'range', 'month', 'year'], initialKind, onClose, onSaved }: {
+export default function PeriodDialog({ entry, defaultDate, kinds = ['day', 'range', 'month', 'year'], initialKind, journal, onClose, onSaved }: {
   /** The entry to change; a new one is made when absent. */
   entry?: Entry;
   /** yyyy-MM-dd: where a new entry starts (usually today). */
@@ -23,6 +23,8 @@ export default function PeriodDialog({ entry, defaultDate, kinds = ['day', 'rang
   /** What a new entry can be (an existing one can become any of them). */
   kinds?: Precision[];
   initialKind?: Precision;
+  /** The journal being viewed: a new entry goes in it unless that's unticked. */
+  journal?: TagSummary;
   onClose: () => void;
   onSaved: (e: Entry) => void;
 }) {
@@ -36,6 +38,7 @@ export default function PeriodDialog({ entry, defaultDate, kinds = ['day', 'rang
   const [title, setTitle] = useState(entry?.title ?? '');
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
+  const [inJournal, setInJournal] = useState(true);
   const months = monthNames();
   const shown = entry ? KINDS : KINDS.filter(k => kinds.includes(k.kind));
 
@@ -56,7 +59,10 @@ export default function PeriodDialog({ entry, defaultDate, kinds = ['day', 'rang
     const t = kind === 'day' ? '' : title;
     setBusy(true); setError(undefined);
     try {
-      onSaved(entry ? await entriesApi.setPeriod(entry.id, period, t) : await entriesApi.create(period, t));
+      if (entry) { onSaved(await entriesApi.setPeriod(entry.id, period, t)); return; }
+      const made = await entriesApi.create(period, t);
+      // Put in the journal being viewed; the entry is kept even if that fails.
+      onSaved(journal && inJournal ? await entriesApi.setTags(made.id, [journal.name]).catch(() => made) : made);
     } catch (err) {
       setError(errorMessage(err, entry ? "The entry couldn't be changed." : "The entry couldn't be made."));
       setBusy(false);
@@ -122,6 +128,12 @@ export default function PeriodDialog({ entry, defaultDate, kinds = ['day', 'rang
             <input id="pd-title" className="input" maxLength={200} value={title} onChange={e => setTitle(e.target.value)}
               placeholder={kind === 'range' ? 'A week by the sea' : 'Moving house'} />
           </div>
+        )}
+        {!entry && journal && (
+          <label className="check">
+            <input type="checkbox" checked={inJournal} onChange={e => setInJournal(e.target.checked)} />
+            <span>Put it in the <strong>{journal.name}</strong> journal</span>
+          </label>
         )}
         {entry && entry.precision !== 'day' && kind === 'day' && entry.title && <p className="hint">Days have no title, so “{entry.title}” is dropped.</p>}
         {error && <p className="error-text" role="alert">{error}</p>}

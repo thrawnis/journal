@@ -8,6 +8,7 @@ import { useToday } from '../hooks/useToday';
 import { usePageTitle } from '../hooks/usePageTitle';
 import { buildFeed, gapText, mergeEntries } from '../utils/feed';
 import { tagStore } from '../utils/tagStore';
+import { isJournal } from '../utils/journals';
 import { moodStore } from '../utils/moodStore';
 import { NO_FILTER, describeFilter, filterKey, isFiltered, parseFilter, withFilter } from '../utils/feedFilter';
 import JournalSwitcher from '../components/JournalSwitcher';
@@ -345,7 +346,7 @@ function Feed() {
         </div>
 
         {creating && (
-          <PeriodDialog defaultDate={today} onClose={() => setCreating(false)}
+          <PeriodDialog defaultDate={today} journal={tags.find(t => t.id === filter.journal && isJournal(t))} onClose={() => setCreating(false)}
             onSaved={e => { setCreating(false); navigate(e.precision === 'day' ? `/day/${e.date}?edit=${e.id}` : `${entryPath(e)}?edit=1`); }} />
         )}
         {calendar && (

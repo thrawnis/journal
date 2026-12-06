@@ -14,6 +14,13 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    date: '2026-12-06',
+    items: [
+      'Putting an entry in a journal is easier. Under each entry, "Add to a journal" (or "Journals") opens a list of all your journals: tick the ones it belongs in, untick to take it out, or type a name to make a new journal on the spot.',
+      'While you are looking at one journal, "New entry" puts the new entry in that journal for you. Untick "Put it in the … journal" if you don\'t want that.',
+    ],
+  },
+  {
     date: '2026-12-05',
     items: [
       'Importing is simpler. Empty entries, entries repeated in the file, and entries already in your journal are now found and left out for you, each marked with the reason. Show all entries, only those being imported, only those left out, or only those that need a look. When your journal already has an entry for the same date, the choices are now clearer, and the new default keeps both as separate entries. Each entry shows what importing will do with it, kept up to date as you make changes.',
