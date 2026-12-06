@@ -4,6 +4,7 @@ import { addDays, isValidDate } from './dates';
 import { mergeTagNames } from './tags';
 import { normalizeTitle, periodKey, validPeriod } from './period';
 import { normalizeMarkdown } from './markdown';
+import { blobToDataUrl, dataUrlToBlob, preparePhoto } from './photoResize';
 
 /** One entry on the import review screen. Lives in memory only; nothing is stored in the browser. */
 export interface ReviewDay {
@@ -31,7 +32,11 @@ export interface ReviewDay {
   inJournal?: boolean;
   /** Why this entry should be checked (only part of a date, or a range, was given), until it's checked. */
   note: string | null;
+  /** The entry's photos, as data URLs (in memory only), with a small preview once made. */
+  photos?: ReviewPhoto[];
 }
+
+export interface ReviewPhoto { image: string; thumb?: string }
 
 let nextKey = 1;
 
@@ -52,6 +57,7 @@ function readRows(parsed: ParsedImport): ReviewDay[] {
     journals: (d.journals ?? []).map(j => j.name).join(', '),
     journalColors: Object.fromEntries((d.journals ?? []).map(j => [fold(j.name), j.color])),
     summary: d.summary, starred: !!d.starred, mood: d.mood ?? null, include: true, note: d.note ?? null,
+    ...(d.photos?.length ? { photos: d.photos.map(image => ({ image })) } : {}),
   }));
   if (parsed.undated?.trim()) {
     rows.unshift({ key: nextKey++, date: '', end: '', precision: 'day', title: '', content: parsed.undated, tags: '', journals: '', include: false,
@@ -103,7 +109,7 @@ export function rowProblem(d: ReviewDay): string | undefined {
     if (!validPeriod('range', d.date, d.end)) return 'Choose the first and the last day; the last must come after the first.';
   } else if (!validPeriod(d.precision, d.date)) return 'Enter a year between 1800 and 2299.';
   const hasTitle = d.precision !== 'day' && normalizeTitle(d.title).length > 0;
-  if (!d.content.trim() && tagList(d.tags).length === 0 && tagList(d.journals).length === 0 && !hasTitle && !d.starred && !(d.precision === 'day' && d.mood)) return 'This entry is empty. Add text or tags, or leave it out.';
+  if (!d.content.trim() && tagList(d.tags).length === 0 && tagList(d.journals).length === 0 && !hasTitle && !d.starred && !(d.precision === 'day' && d.mood) && !d.photos?.length) return 'This entry is empty. Add text or tags, or leave it out.';
   return undefined;
 }
 
@@ -126,7 +132,7 @@ export function repeats(days: ReviewDay[]): Map<number, number> {
     // Spacing and line breaks don't make an entry different.
     const text = normalizeMarkdown(d.content).replace(/\s+/g, ' ').trim();
     if (!text || !d.date) continue;
-    const k = `${reviewKey(d)}\n${text}`;
+    const k = `${reviewKey(d)}\n${(d.photos ?? []).map(p => p.image.length).join(',')}\n${text}`;
     const first = seen.get(k);
     if (first === undefined) seen.set(k, d.key); else out.set(d.key, first);
   }
@@ -168,6 +174,7 @@ export function toImportFile(days: ReviewDay[], which: (d: ReviewDay) => boolean
       ...(tagList(d.journals).length ? { journals: tagList(d.journals).map(name => ({ name, color: d.journalColors?.[fold(name)] ?? null })) } : {}),
       ...(d.starred ? { starred: true } : {}),
       ...(d.precision === 'day' && d.mood ? { mood: d.mood } : {}),
+      ...(d.photos?.length ? { photos: d.photos.map(p => ({ image: p.image, ...(p.thumb ? { thumb: p.thumb } : {}) })) } : {}),
       ref: String(d.key),
     };
   });
@@ -184,9 +191,10 @@ export const markAllChecked = (days: ReviewDay[]) => days.map(d => (d.note ? { .
 export const flaggedToMonths = (days: ReviewDay[]) =>
   days.map(d => (d.note && d.precision !== 'month' ? { ...d, ...precisionPatch(d, 'month') } : d));
 
-/** Whether an entry has nothing to import: no text, tags, journals, title, star or rating. */
+/** Whether an entry has nothing to import: no text, tags, journals, title, star, rating or photos. */
 export const isEmptyRow = (d: ReviewDay) =>
-  !d.content.trim() && tagList(d.tags).length === 0 && tagList(d.journals).length === 0 && !(d.precision !== 'day' && normalizeTitle(d.title)) && !d.starred && !(d.precision === 'day' && d.mood);
+  !d.content.trim() && tagList(d.tags).length === 0 && tagList(d.journals).length === 0 && !(d.precision !== 'day' && normalizeTitle(d.title)) && !d.starred && !(d.precision === 'day' && d.mood)
+  && !d.photos?.length;
 
 /** Empty entries left out. */
 export const leaveOutEmpty = (days: ReviewDay[]) => days.map(d => (d.include && isEmptyRow(d) ? { ...d, include: false } : d));
@@ -197,3 +205,31 @@ export const tagIncluded = (days: ReviewDay[], tag: string) => {
   if (!t) return days;
   return days.map(d => (d.include ? { ...d, tags: mergeTagNames(tagList(d.tags), [t]).join(', ') } : d));
 };
+
+/**
+ * Gets the rows' photos ready to import: each gets a small preview, and a picture that's too big or carries
+ * hidden details (such as where it was taken) is made small like a photo added by hand. Plain pictures that
+ * are small enough (like those in the app's own exports) stay as they are, so importing them again doesn't add them twice.
+ * A picture the browser can't read is sent as it is (the server checks it).
+ */
+export async function preparePhotos(days: ReviewDay[], onProgress?: (done: number, total: number) => void): Promise<ReviewDay[]> {
+  const total = days.reduce((n, d) => n + (d.photos?.length ?? 0), 0);
+  let done = 0;
+  const out: ReviewDay[] = [];
+  for (const d of days) {
+    if (!d.photos?.length) { out.push(d); continue; }
+    const photos: ReviewPhoto[] = [];
+    for (const p of d.photos) {
+      try {
+        const blob = dataUrlToBlob(p.image);
+        const made = await preparePhoto(blob, { keepPlain: true });
+        photos.push({ image: made.image === blob ? p.image : await blobToDataUrl(made.image), thumb: await blobToDataUrl(made.thumb) });
+      } catch {
+        photos.push(p);
+      }
+      onProgress?.(++done, total);
+    }
+    out.push({ ...d, photos });
+  }
+  return out;
+}

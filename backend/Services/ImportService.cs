@@ -17,8 +17,8 @@ public enum ImportConflict { Separate, Append, Replace, Skip }
 /// What the import does with one entry. <c>Date</c> is the day, or "2019-06-01/2019-06-05", "2019-06" or "2019" for a range,
 /// month or year entry (with its title). <c>Ref</c> is the review screen's name for it, when it gave one.
 /// </summary>
-public record ImportDay(string Date, int Words, string Action, int Tags, string Preview, string Precision = "day", string? Title = null, string? Ref = null);
-public record ImportResult(int Created, int Appended, int Replaced, int Skipped, int Unchanged, List<ImportDay> Days, List<string> Warnings, bool DryRun);
+public record ImportDay(string Date, int Words, string Action, int Tags, string Preview, string Precision = "day", string? Title = null, string? Ref = null, int Photos = 0);
+public record ImportResult(int Created, int Appended, int Replaced, int Skipped, int Unchanged, List<ImportDay> Days, List<string> Warnings, bool DryRun, int Photos = 0);
 
 /// <summary>
 /// Applies parsed import entries to the journal. Each is matched to an entry
@@ -31,7 +31,7 @@ public record ImportResult(int Created, int Appended, int Replaced, int Skipped,
 /// belong to days and only fill in a day that has none. A dry run reports
 /// exactly what a real run would do.
 /// </summary>
-public class ImportService(AppDbContext db, EntryService entries, TagService tags)
+public class ImportService(AppDbContext db, EntryService entries, TagService tags, PhotoService photoService)
 {
     public async Task<ImportResult> ApplyAsync(string userId, ImportParseResult parsed, ImportConflict conflict, bool dryRun)
     {
@@ -42,8 +42,28 @@ public class ImportService(AppDbContext db, EntryService entries, TagService tag
                 .Where(e => e.UserId == userId && starts.Contains(e.EntryDate))
                 .OrderBy(e => e.CreatedAt).ThenBy(e => e.Id).ToListAsync())
             .Select(e => (entry: e, title: EntryService.DecryptTitle(key, e).ToLowerInvariant(), text: entries.Decrypt(key, e))).ToList();
+        // Photos: the ones each existing entry already has (by fingerprint), and each imported entry's usable ones.
+        var poolIds = pool.Select(p => p.entry.Id).ToList();
+        var had = (await db.EntryPhotos.AsNoTracking().Where(p => poolIds.Contains(p.EntryId)).Select(p => new { p.EntryId, p.Hash }).ToListAsync())
+            .GroupBy(p => p.EntryId).ToDictionary(g => g.Key, g => g.Select(p => p.Hash).ToHashSet());
+        var warnings = parsed.Warnings.ToList();
+        var incomingPhotos = parsed.Entries.Select(item =>
+        {
+            var usable = new List<(PhotoUpload upload, string hash)>();
+            foreach (var p in item.Photos ?? [])
+            {
+                var upload = new PhotoUpload(p.Image, p.Thumb, 0, 0);
+                if (PhotoService.Problem(upload) is { } why) { warnings.Add($"{item.Period.Label}: a photo was skipped ({why.TrimEnd('.').ToLowerInvariant()})."); continue; }
+                var hash = PhotoService.Fingerprint(key, p.Image);
+                if (usable.All(u => u.hash != hash)) usable.Add((upload, hash));
+            }
+            return usable;
+        }).ToList();
+        bool HasPhotos(int i, Guid entryId) =>
+            incomingPhotos[i].Count > 0 && had.TryGetValue(entryId, out var hs) && incomingPhotos[i].All(p => hs.Contains(p.hash));
+
         var rated = (await entries.MoodsAsync(userId, parsed.Entries.Where(e => e.Mood is not null).Select(e => e.Date))).Keys.ToHashSet();
-        int created = 0, appended = 0, replaced = 0, skipped = 0, unchanged = 0;
+        int created = 0, appended = 0, replaced = 0, skipped = 0, unchanged = 0, photosAdded = 0;
         var days = new List<ImportDay>();
 
         bool Fits(ImportedEntry item, JournalEntry e, string titleKey)
@@ -59,7 +79,8 @@ public class ImportService(AppDbContext db, EntryService entries, TagService tag
         for (var i = 0; i < parsed.Entries.Count; i++)
         {
             var incoming = EntryService.Normalize(parsed.Entries[i].Markdown);
-            var at = pool.FindIndex(p => Fits(parsed.Entries[i], p.entry, p.title) && Holds(p.text, incoming));
+            var at = pool.FindIndex(p => Fits(parsed.Entries[i], p.entry, p.title)
+                && (Holds(p.text, incoming) || (incoming.Length == 0 && HasPhotos(i, p.entry.Id))));
             if (at < 0) continue;
             match[i] = (pool[at].entry, pool[at].text, true);
             pool.RemoveAt(at);
@@ -88,18 +109,23 @@ public class ImportService(AppDbContext db, EntryService entries, TagService tag
 
             string action;
             string? newText;
-            var marks = item.Starred || item.Journals is { Count: > 0 };
+            // Photos the entry doesn't have yet (all of them, for a new entry).
+            var newPhotos = incomingPhotos[n].Where(p => current is null || !had.TryGetValue(current.Id, out var hs) || !hs.Contains(p.hash)).ToList();
+            var marks = item.Starred || item.Journals is { Count: > 0 } || incomingPhotos[n].Count > 0;
             var nothing = incoming.Length == 0 && item.Tags.Count == 0 && !marks && (period.IsDay || title.Length == 0 || current is not null);
             if (nothing && newRating) { action = "rated"; newText = null; appended++; }
             else if (nothing) { action = "empty"; newText = null; skipped++; }
-            else if (current is null || currentText.Length == 0) { action = "create"; newText = incoming; created++; }
+            else if (current is null || (currentText.Length == 0 && incoming.Length > 0)) { action = "create"; newText = incoming; created++; }
+            else if ((incoming.Length == 0 || holds) && newPhotos.Count > 0 && conflict != ImportConflict.Skip) { action = "photos"; newText = null; appended++; }
             else if (incoming.Length == 0 || holds) { action = "unchanged"; newText = null; unchanged++; }
             else if (conflict == ImportConflict.Skip) { action = "skip"; newText = null; skipped++; }
             else if (conflict == ImportConflict.Replace) { action = "replace"; newText = incoming; replaced++; }
             else { action = "append"; newText = currentText.TrimEnd() + "\n\n" + incoming; appended++; }
+            if (action is "skip" or "unchanged" or "empty" or "rated") newPhotos.Clear();
+            photosAdded += newPhotos.Count;
 
             days.Add(new ImportDay(period.Key, MarkdownText.WordCount(incoming), action, item.Tags.Count, Preview(incoming),
-                item.Precision.ToString().ToLowerInvariant(), title.Length > 0 ? title : null, item.Ref));
+                item.Precision.ToString().ToLowerInvariant(), title.Length > 0 ? title : null, item.Ref, newPhotos.Count));
             if (dryRun) continue;
             if (newRating) await entries.SetMoodAsync(userId, period.Start, mood, onlyIfUnrated: true);
             if (action is "empty" or "rated") continue;
@@ -124,9 +150,15 @@ public class ImportService(AppDbContext db, EntryService entries, TagService tag
             }
             if (action is not "skip" && (item.Tags.Count > 0 || item.Summary is not null || marks))
                 await AddTagsAndSummaryAsync(userId, key, item, target);
+            if (newPhotos.Count > 0 && await target.In(db.Entries, userId).FirstOrDefaultAsync() is { } holder)
+            {
+                var last = await db.EntryPhotos.Where(p => p.EntryId == holder.Id).Select(p => (int?)p.Position).MaxAsync() ?? -1;
+                photoService.Attach(key, userId, holder, newPhotos.Select(p => p.upload), last + 1);
+                await db.SaveChangesAsync();
+            }
             db.ChangeTracker.Clear();
         }
-        return new ImportResult(created, appended, replaced, skipped, unchanged, days, parsed.Warnings, dryRun);
+        return new ImportResult(created, appended, replaced, skipped, unchanged, days, warnings, dryRun, photosAdded);
     }
 
     private async Task AddTagsAndSummaryAsync(string userId, UserKey key, ImportedEntry item, EntryRef target)

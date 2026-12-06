@@ -8,7 +8,7 @@ using Markdig.Syntax.Inlines;
 namespace Journal.Services.Formats;
 
 /// <summary>A section of a Word export: a heading (the day), optional italic meta lines, and Markdown content.</summary>
-public record DocxSection(string Heading, IReadOnlyList<string> MetaLines, string Markdown);
+public record DocxSection(string Heading, IReadOnlyList<string> MetaLines, string Markdown, IReadOnlyList<ExportPhoto>? Photos = null);
 
 /// <summary>
 /// Writes Markdown (the app's dialect) as a real Word document: headings,
@@ -40,6 +40,7 @@ public static class DocxWriter
                 foreach (var meta in s.MetaLines)
                     body.Append(Para("Meta", new Run(new RunProperties(new Italic()), new Text(meta) { Space = SpaceProcessingModeValues.Preserve })));
                 WriteBlocks(MarkdownText.Parse(s.Markdown), body, ctx, 0, null);
+                foreach (var photo in s.Photos ?? []) body.Append(Picture(main, photo, ++ctx.Pictures));
             }
             body.Append(new SectionProperties(new PageMargin { Top = 1200, Bottom = 1200, Left = 1300, Right = 1300 }));
             main.Document.Save();
@@ -51,6 +52,7 @@ public static class DocxWriter
     {
         public MainDocumentPart Main { get; } = main;
         public Numbering Numbering { get; } = numbering;
+        public uint Pictures { get; set; }
         private int _nextNum = 10;
         public int NewList(bool ordered, int start)
         {
@@ -62,6 +64,43 @@ public static class DocxWriter
             Numbering.Append(inst);
             return id;
         }
+    }
+
+    /// <summary>A photo on a paragraph of its own, at most the width of the text (6 inches).</summary>
+    private static Paragraph Picture(MainDocumentPart main, ExportPhoto photo, uint n)
+    {
+        var part = main.AddImagePart(photo.ContentType == "image/png" ? ImagePartType.Png : ImagePartType.Jpeg);
+        using (var s = new MemoryStream(photo.Bytes)) part.FeedData(s);
+        const long emuPerPixel = 9525, maxWidth = 5_486_400;   // 6 inches
+        long w = Math.Max(1, photo.Width) * emuPerPixel, h = Math.Max(1, photo.Height) * emuPerPixel;
+        if (photo.Width <= 0 || photo.Height <= 0) { w = maxWidth; h = maxWidth * 3 / 4; }
+        if (w > maxWidth) { h = h * maxWidth / w; w = maxWidth; }
+        var rid = main.GetIdOfPart(part);
+        var name = $"Photo {n}";
+        var graphic = new DocumentFormat.OpenXml.Drawing.Graphic(new DocumentFormat.OpenXml.Drawing.GraphicData(
+            new DocumentFormat.OpenXml.Drawing.Pictures.Picture(
+                new DocumentFormat.OpenXml.Drawing.Pictures.NonVisualPictureProperties(
+                    new DocumentFormat.OpenXml.Drawing.Pictures.NonVisualDrawingProperties { Id = n, Name = name },
+                    new DocumentFormat.OpenXml.Drawing.Pictures.NonVisualPictureDrawingProperties()),
+                new DocumentFormat.OpenXml.Drawing.Pictures.BlipFill(
+                    new DocumentFormat.OpenXml.Drawing.Blip { Embed = rid },
+                    new DocumentFormat.OpenXml.Drawing.Stretch(new DocumentFormat.OpenXml.Drawing.FillRectangle())),
+                new DocumentFormat.OpenXml.Drawing.Pictures.ShapeProperties(
+                    new DocumentFormat.OpenXml.Drawing.Transform2D(
+                        new DocumentFormat.OpenXml.Drawing.Offset { X = 0, Y = 0 },
+                        new DocumentFormat.OpenXml.Drawing.Extents { Cx = w, Cy = h }),
+                    new DocumentFormat.OpenXml.Drawing.PresetGeometry(new DocumentFormat.OpenXml.Drawing.AdjustValueList())
+                        { Preset = DocumentFormat.OpenXml.Drawing.ShapeTypeValues.Rectangle })))
+            { Uri = "http://schemas.openxmlformats.org/drawingml/2006/picture" });
+        var inline = new DocumentFormat.OpenXml.Drawing.Wordprocessing.Inline(
+            new DocumentFormat.OpenXml.Drawing.Wordprocessing.Extent { Cx = w, Cy = h },
+            new DocumentFormat.OpenXml.Drawing.Wordprocessing.EffectExtent { LeftEdge = 0, TopEdge = 0, RightEdge = 0, BottomEdge = 0 },
+            new DocumentFormat.OpenXml.Drawing.Wordprocessing.DocProperties { Id = n, Name = name },
+            new DocumentFormat.OpenXml.Drawing.Wordprocessing.NonVisualGraphicFrameDrawingProperties(
+                new DocumentFormat.OpenXml.Drawing.GraphicFrameLocks { NoChangeAspect = true }),
+            graphic)
+            { DistanceFromTop = 0, DistanceFromBottom = 0, DistanceFromLeft = 0, DistanceFromRight = 0 };
+        return Para("Normal", new Run(new Drawing(inline)));
     }
 
     private static Paragraph Para(string style, params OpenXmlElement[] content)

@@ -7,7 +7,10 @@ public record EntryDto(
     Guid Id, string Date, string Content, int Version, int WordCount,
     DateTime CreatedAt, DateTime UpdatedAt,
     List<TagDto> Tags, string? Summary, bool AiStale, DateTime? AiProcessedAt, string? AiError,
-    string Precision, string Period, string? Title, bool Starred = false);
+    string Precision, string Period, string? Title, bool Starred = false, List<PhotoDto>? Photos = null);
+
+/// <summary>A photo in an entry's gallery (the picture itself is fetched by id).</summary>
+public record PhotoDto(Guid Id, int Width, int Height);
 
 public record CreateEntryRequest(string Period, string? Title, string? Content);
 public record SetPeriodRequest(string Period, string? Title);

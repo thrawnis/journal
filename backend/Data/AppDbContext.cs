@@ -18,6 +18,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
     public DbSet<EntryTag> EntryTags => Set<EntryTag>();
     public DbSet<EntryAiData> EntryAiData => Set<EntryAiData>();
     public DbSet<DayRating> DayRatings => Set<DayRating>();
+    public DbSet<EntryPhoto> EntryPhotos => Set<EntryPhoto>();
+    public DbSet<EntryPhotoData> EntryPhotoData => Set<EntryPhotoData>();
 
     /// <summary>Keeps each entry's PeriodEnd in step with its date and precision, wherever it's written.</summary>
     public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken ct = default)
@@ -106,6 +108,17 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
             e.HasOne(a => a.Entry).WithOne(x => x.Ai).HasForeignKey<EntryAiData>(a => a.EntryId).OnDelete(DeleteBehavior.Cascade);
             e.HasIndex(a => a.UserId);
         });
+
+        // Photos go with their entry; the pictures live in a table of their own, so listing them stays light.
+        b.Entity<EntryPhoto>(e =>
+        {
+            e.HasOne(p => p.Entry).WithMany(x => x.Photos).HasForeignKey(p => p.EntryId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<ApplicationUser>().WithMany().HasForeignKey(p => p.UserId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(p => p.Data).WithOne().HasForeignKey<EntryPhotoData>(d => d.PhotoId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(p => new { p.EntryId, p.Position });
+            e.HasIndex(p => p.UserId);
+        });
+        b.Entity<EntryPhotoData>(e => e.ToTable("EntryPhotoData"));
 
         b.Entity<EntryRevision>(e =>
         {

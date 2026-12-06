@@ -9,7 +9,7 @@ namespace Journal.Services.Formats;
 
 public record ExportEntry(DateOnly Date, string Markdown, IReadOnlyList<string> Tags, string? Summary, DateTime CreatedAt, DateTime UpdatedAt,
     DatePrecision Precision = DatePrecision.Day, string? Title = null, bool Starred = false, int? Mood = null, IReadOnlyList<JournalRef>? Journals = null,
-    DateOnly? End = null)
+    DateOnly? End = null, IReadOnlyList<ExportPhoto>? Photos = null)
 {
     public Period Period => new(Date, Precision, Precision == DatePrecision.Range ? End : null);
 }
@@ -58,6 +58,8 @@ public static class JournalExport
             sb.Append("\n# ").Append(Heading(e, markdown: true)).Append("\n\n");
             foreach (var m in MetaLines(e, o)) sb.Append('*').Append(MarkdownText.EscapeInline(m)).Append("*\n\n");
             sb.Append(e.Markdown.Trim()).Append('\n');
+            // Photos go in the file itself, each on a line of its own, so it imports back with them.
+            foreach (var p in e.Photos ?? []) sb.Append('\n').Append(PhotoLines.Line(p.DataUrl)).Append('\n');
         }
         return sb.ToString();
     }
@@ -72,13 +74,16 @@ public static class JournalExport
             sb.Append("\n\n").Append(heading).Append('\n').Append(new string('=', heading.Length)).Append("\n\n");
             foreach (var m in MetaLines(e, o)) sb.Append(m).Append("\n\n");
             sb.Append(MarkdownText.ToPlainText(e.Markdown)).Append('\n');
+            // Plain text can't hold pictures: say so (the importer skips this line).
+            if (e.Photos is { Count: > 0 } ps)
+                sb.Append('\n').Append($"Photos: {ps.Count} (not in plain-text exports; export as zip, Word or JSON to keep them)").Append('\n');
         }
         return sb.ToString();
     }
 
     public static byte[] Docx(IReadOnlyList<ExportEntry> entries, ExportOptions o) =>
         DocxWriter.Write("Journal", Subtitle(entries),
-            entries.Select(e => new DocxSection(Heading(e, markdown: false), MetaLines(e, o), e.Markdown)));
+            entries.Select(e => new DocxSection(Heading(e, markdown: false), MetaLines(e, o), e.Markdown, e.Photos)));
 
     /// <summary>
     /// One Markdown file per entry with YAML front matter — works with Obsidian
@@ -104,18 +109,29 @@ public static class JournalExport
                 for (var n = 2; used.Contains(name + ".md"); n++) name = $"{stem} ({n})";
                 used.Add(name + ".md");
                 var file = zip.CreateEntry(name + ".md", CompressionLevel.Optimal);
-                using var w = new StreamWriter(file.Open(), new UTF8Encoding(false));
-                w.Write("---\n");
-                w.Write($"date: {e.Period.Key}\n");
-                if (!e.Period.IsDay && !string.IsNullOrWhiteSpace(e.Title)) w.Write("title: " + YamlString(e.Title.Trim()) + "\n");
-                if (e.Starred) w.Write("starred: true\n");
-                if (e.Mood is { } mood) w.Write($"mood: {mood}\n");
-                if (e.Journals is { Count: > 0 } js) w.Write("journals: [" + string.Join(", ", js.Select(j => YamlString(j.Name))) + "]\n");
-                if (o.IncludeTags && e.Tags.Count > 0) w.Write("tags: [" + string.Join(", ", e.Tags.Select(YamlString)) + "]\n");
-                if (o.IncludeSummaries && !string.IsNullOrWhiteSpace(e.Summary)) w.Write("summary: " + YamlString(e.Summary.Trim().Replace("\n", " ")) + "\n");
-                w.Write("---\n\n");
-                w.Write(e.Markdown.Trim());
-                w.Write('\n');
+                // Photos: files in a photos folder beside the entry, linked from it (so other apps show them too).
+                var photos = (e.Photos ?? []).Select((p, i) => (p, file: $"{Path.GetFileName(name)}-{i + 1}{p.Extension}")).ToList();
+                using (var w = new StreamWriter(file.Open(), new UTF8Encoding(false)))
+                {
+                    w.Write("---\n");
+                    w.Write($"date: {e.Period.Key}\n");
+                    if (!e.Period.IsDay && !string.IsNullOrWhiteSpace(e.Title)) w.Write("title: " + YamlString(e.Title.Trim()) + "\n");
+                    if (e.Starred) w.Write("starred: true\n");
+                    if (e.Mood is { } mood) w.Write($"mood: {mood}\n");
+                    if (e.Journals is { Count: > 0 } js) w.Write("journals: [" + string.Join(", ", js.Select(j => YamlString(j.Name))) + "]\n");
+                    if (o.IncludeTags && e.Tags.Count > 0) w.Write("tags: [" + string.Join(", ", e.Tags.Select(YamlString)) + "]\n");
+                    if (o.IncludeSummaries && !string.IsNullOrWhiteSpace(e.Summary)) w.Write("summary: " + YamlString(e.Summary.Trim().Replace("\n", " ")) + "\n");
+                    w.Write("---\n\n");
+                    w.Write(e.Markdown.Trim());
+                    w.Write('\n');
+                    foreach (var (_, f) in photos) w.Write("\n" + PhotoLines.Line("photos/" + f) + "\n");
+                }
+                foreach (var (p, f) in photos)
+                {
+                    // Pictures are already compressed.
+                    using var ps = zip.CreateEntry($"{e.Date:yyyy}/photos/{f}", CompressionLevel.NoCompression).Open();
+                    ps.Write(p.Bytes);
+                }
             }
         }
         return ms.ToArray();
@@ -140,7 +156,8 @@ public static class JournalExport
                 o.IncludeSummaries ? e.Summary : null,
                 e.CreatedAt, e.UpdatedAt,
                 e.Period.IsDay || string.IsNullOrWhiteSpace(e.Title) ? null : e.Title.Trim(),
-                e.Starred ? true : null, e.Mood, e.Journals is { Count: > 0 } js ? js.ToList() : null)).ToList()),
+                e.Starred ? true : null, e.Mood, e.Journals is { Count: > 0 } js ? js.ToList() : null,
+                Photos: e.Photos is { Count: > 0 } ps ? ps.Select(p => new JsonPhoto(p.DataUrl)).ToList() : null)).ToList()),
             new JsonSerializerOptions { WriteIndented = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
                 DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull });
 }
@@ -152,7 +169,10 @@ public record JsonExport(string Format, int Version, DateTime ExportedAt, List<J
 /// <summary>One entry in the JSON export. <c>Date</c> is "2026-06-01" for a day, or "2026-06-01/2026-06-05", "2026-06" or "2026" for a range, month or year entry (which can have a title).
 /// <c>Ref</c> is only sent by the import review screen, to match what the import does to its rows (never exported).</summary>
 public record JsonExportEntry(string Date, string Content, List<string>? Tags, string? Summary, DateTime? CreatedAt, DateTime? UpdatedAt, string? Title = null,
-    bool? Starred = null, int? Mood = null, List<JournalRef>? Journals = null, string? Ref = null);
+    bool? Starred = null, int? Mood = null, List<JournalRef>? Journals = null, string? Ref = null, List<JsonPhoto>? Photos = null);
+
+/// <summary>A photo in the JSON export: the picture as a data URL ("data:image/jpeg;base64,…"). The import review screen also sends a preview.</summary>
+public record JsonPhoto(string Image, string? Thumb = null);
 
 /// <summary>A journal an entry is in: its name, and (in JSON) its color.</summary>
 public record JournalRef(string Name, string? Color = null);

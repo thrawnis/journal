@@ -7,6 +7,7 @@ import type { Settings, Tokens } from '../api/types';
 
 import { unsaved } from '../utils/unsaved';
 import { clearAskHistory } from '../utils/askStore';
+import { photoCache } from '../utils/photoCache';
 import { dialogStore } from '../utils/dialogs';
 import { reauthStore } from '../utils/reauth';
 
@@ -21,6 +22,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(null);
     setSettings(null);
     clearAskHistory();
+    photoCache.clear();
     dialogStore.clearAll();
     reauthStore.finish(null);
     setStatus('signedOut');

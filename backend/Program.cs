@@ -152,6 +152,7 @@ builder.Services.AddScoped<PasskeyService>();
 builder.Services.AddScoped<TagService>();
 builder.Services.AddScoped<EntryService>();
 builder.Services.AddScoped<Trash>();
+builder.Services.AddScoped<PhotoService>();
 builder.Services.AddScoped<SearchService>();
 builder.Services.AddScoped<ImportService>();
 

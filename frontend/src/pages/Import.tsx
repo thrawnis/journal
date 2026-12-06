@@ -10,7 +10,7 @@ import { alertDialog, confirmDialog, promptDialog } from '../utils/dialogs';
 import { downloadBlob } from '../utils/download';
 import { isValidDate, longDate } from '../utils/dates';
 import {
-  actionsByRow, importable, leftOutReason, markInJournal, monthOf, precisionPatch, repeats, rowProblem, tagList, toImportFile, toReview, wordCount, yearOf,
+  actionsByRow, importable, leftOutReason, markInJournal, monthOf, precisionPatch, repeats, rowProblem, tagList, toImportFile, toReview, wordCount, yearOf, preparePhotos,
   flaggedToMonths, isEmptyRow, leaveOutEmpty, markAllChecked, tagIncluded, type LeftOutReason, type ReviewDay,
 } from '../utils/importReview';
 import { monthNames, periodLabel, validPeriod } from '../utils/period';
@@ -25,13 +25,14 @@ type Show = 'all' | 'in' | 'out' | 'check';
 type Step =
   | { kind: 'choose' }
   | { kind: 'reading'; done: number; total: number }
+  | { kind: 'photos'; done: number; total: number }
   | { kind: 'review' }
   | { kind: 'finished'; result: ImportResult };
 
 /** What the import will do with an included row, from the server's dry run. */
 const actionText: Record<string, string> = {
   create: 'New entry', append: 'Added to the end of an existing entry', replace: 'Replaces an existing entry', skip: 'Skipped: an entry is already there',
-  unchanged: 'Already in your journal', rated: "Adds the day's rating", empty: 'Nothing to import',
+  unchanged: 'Already in your journal', rated: "Adds the day's rating", empty: 'Nothing to import', photos: 'Adds photos to an existing entry',
 };
 const reasonText: Record<LeftOutReason, string> = {
   empty: 'Empty', repeat: 'Repeats an entry above', inJournal: 'Already in your journal',
@@ -78,7 +79,7 @@ export default function Import() {
   const job = useRef<{ id: string; stop: boolean } | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
-  useUnsavedChanges((step.kind === 'review' && days.length > 0 && !busy) || step.kind === 'reading');
+  useUnsavedChanges((step.kind === 'review' && days.length > 0 && !busy) || step.kind === 'reading' || step.kind === 'photos');
 
   // Stop an AI reading still in progress when leaving the page.
   useEffect(() => () => {
@@ -87,7 +88,11 @@ export default function Import() {
 
   /** Starts the review: empty and repeated entries left out, then (once the server has looked) those already in the journal. */
   const startReview = async (parsed: ParsedImport) => {
-    const rows = toReview(parsed);
+    let rows = toReview(parsed);
+    if (rows.some(d => d.photos?.length)) {
+      setStep({ kind: 'photos', done: 0, total: 0 });
+      rows = await preparePhotos(rows, (done, total) => setStep({ kind: 'photos', done, total }));
+    }
     setDays(rows);
     tagStore.ensure();
     setWarnings(parsed.warnings);
@@ -221,11 +226,23 @@ export default function Import() {
       <div className={styles.page}>
         <section className={`card ${styles.card}`}>
           <h1>Import finished</h1>
-          <p>{plural(r.created, 'new entry', 'new entries')}, {r.appended} added to, {r.replaced} replaced, {r.skipped + r.unchanged} left as they were.</p>
+          <p>{plural(r.created, 'new entry', 'new entries')}, {r.appended} added to, {r.replaced} replaced, {r.skipped + r.unchanged} left as they were.{r.photos ? ` ${plural(r.photos, 'photo', 'photos')} added.` : ''}</p>
           <div className="row">
             <Link className="btn btn-primary" to="/">Open my journal</Link>
             <button type="button" className="btn" onClick={() => setStep({ kind: 'choose' })}>Import another file</button>
           </div>
+        </section>
+      </div>
+    );
+  }
+
+  if (step.kind === 'photos') {
+    return (
+      <div className={styles.page}>
+        <section className={`card ${styles.card}`} aria-live="polite">
+          <h1>Getting photos ready…</h1>
+          <p><span className="spinner" /> {step.total > 0 ? `Photo ${Math.min(step.done + 1, step.total)} of ${step.total}` : 'Starting'}. Large photos are made smaller.</p>
+          {step.total > 0 && <progress className={styles.progress} max={step.total} value={step.done} />}
         </section>
       </div>
     );
@@ -479,6 +496,19 @@ export default function Import() {
               ) : (
                 <>
                   <div className={styles.preview}>{d.content.trim() ? <MarkdownView markdown={d.content} /> : <p className="muted">No text.</p>}</div>
+                  {!!d.photos?.length && (
+                    <ul className={styles.photos} aria-label="Photos">
+                      {d.photos.map((p, i) => (
+                        <li key={i}>
+                          <img src={p.thumb ?? p.image} alt={`Photo ${i + 1}`} />
+                          <button type="button" className={styles.photoRemove} aria-label={`Leave out photo ${i + 1}`}
+                            onClick={() => change(d.key, { photos: d.photos!.filter((_, j) => j !== i) })}>
+                            <Icon name="close" size={12} />
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                   <button type="button" className="btn btn-small btn-ghost" onClick={() => setEditing(d.key)}>Edit text</button>
                 </>
               )}

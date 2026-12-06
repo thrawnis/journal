@@ -26,11 +26,21 @@ public static class DocxReader
             {
                 case Paragraph p:
                     var (kind, line) = ReadParagraph(p, ctx);
-                    if (line is null) { lastKind = null; continue; }
-                    // Consecutive list items stay one list; everything else is its own block.
-                    if (lastKind is not null && !(kind == "list" && lastKind == "list")) sb.Append('\n');
-                    sb.Append(line).Append('\n');
-                    lastKind = kind;
+                    if (line is not null)
+                    {
+                        // Consecutive list items stay one list; everything else is its own block.
+                        if (lastKind is not null && !(kind == "list" && lastKind == "list")) sb.Append('\n');
+                        sb.Append(line).Append('\n');
+                        lastKind = kind;
+                    }
+                    else lastKind = null;
+                    // Pictures in the paragraph: each on a line of its own, read as the entry's photos.
+                    foreach (var url in Pictures(p, ctx))
+                    {
+                        if (lastKind is not null) sb.Append('\n');
+                        sb.Append(PhotoLines.Line(url)).Append('\n');
+                        lastKind = "photo";
+                    }
                     break;
                 case Table t:
                     if (lastKind is not null) sb.Append('\n');
@@ -50,6 +60,23 @@ public static class DocxReader
             }
         }
         return sb.ToString().Trim() + "\n";
+    }
+
+    /// <summary>The pictures in a paragraph (JPEG or PNG; others are skipped), as data URLs.</summary>
+    private static IEnumerable<string> Pictures(OpenXmlElement p, Ctx ctx)
+    {
+        foreach (var blip in p.Descendants<DocumentFormat.OpenXml.Drawing.Blip>())
+        {
+            if (blip.Embed?.Value is not { } id) continue;
+            OpenXmlPart? part;
+            try { part = ctx.Main.GetPartById(id); } catch (ArgumentOutOfRangeException) { continue; }
+            if (part is not ImagePart image) continue;
+            using var s = image.GetStream();
+            using var ms = new MemoryStream();
+            s.CopyTo(ms);
+            var bytes = ms.ToArray();
+            if (PhotoService.Sniff(bytes) is { } type) yield return $"data:{type};base64,{Convert.ToBase64String(bytes)}";
+        }
     }
 
     private sealed class Ctx(MainDocumentPart main)

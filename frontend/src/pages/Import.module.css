@@ -54,3 +54,11 @@
 .showOn .count { color: inherit; }
 .reason { background: var(--surface-2); color: var(--muted); }
 .none { margin: 8px 4px 16px; }
+/* A row's photos: small previews; any can be left out. */
+.photos { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; padding: 0; }
+.photos li { position: relative; }
+.photos img { display: block; width: 72px; height: 72px; object-fit: cover; border-radius: var(--radius-sm); border: 1px solid var(--border); }
+.photoRemove {
+  position: absolute; top: 2px; right: 2px; width: 22px; height: 22px; border-radius: 50%; border: none; cursor: pointer;
+  background: rgba(0, 0, 0, 0.55); color: #fff; display: flex; align-items: center; justify-content: center;
+}

@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, useSyncExternalStore, type KeyboardEvent } from 'react';
+import { useEffect, useId, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { entriesApi, tagsApi } from '../api/journal';
 import { errorMessage } from '../api/client';
@@ -12,8 +12,8 @@ import JournalPicker from './JournalPicker';
 import { MAX_TAG_LENGTH, MAX_TAGS, mergeTagNames, normalizeTag } from '../utils/tags';
 import styles from './TagEditor.module.css';
 
-/** `date` is the entry's key: a day's date (the day is made if needed), or an entry id. */
-export default function TagEditor({ date, tags, onChange }: { date: string; tags: Tag[]; onChange: (e: Entry) => void }) {
+/** `date` is the entry's key: a day's date (the day is made if needed), or an entry id. `children` go at the end of the row (e.g. "Add photos"). */
+export default function TagEditor({ date, tags, onChange, children }: { date: string; tags: Tag[]; onChange: (e: Entry) => void; children?: ReactNode }) {
   const [adding, setAdding] = useState(false);
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
@@ -112,6 +112,7 @@ export default function TagEditor({ date, tags, onChange }: { date: string; tags
       )}
       <JournalPicker journals={journals} inJournals={tags.filter(t => t.journal).map(t => t.name)} busy={busy}
         canAdd={tags.length < MAX_TAGS} onToggle={toggleJournal} onCreate={newJournal} />
+      {children}
     </div>
   );
 }

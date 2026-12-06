@@ -64,5 +64,7 @@ public class JournalEntry
     public EntryAiData? Ai { get; set; }
 
     public ICollection<EntryTag> Tags { get; set; } = [];
+    /// <summary>The entry's photos (their listing only; the pictures are loaded one at a time).</summary>
+    public ICollection<EntryPhoto> Photos { get; set; } = [];
     public ICollection<EntryRevision> Revisions { get; set; } = [];
 }

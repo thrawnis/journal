@@ -26,7 +26,7 @@ public class Trash(AppDbContext db, TagService tags)
     /// </summary>
     public async Task<RestoreResult?> RestoreAsync(string userId, Guid id)
     {
-        var e = await Of(userId).Include(x => x.Tags).FirstOrDefaultAsync(x => x.Id == id);
+        var e = await Of(userId).Include(x => x.Tags).Include(x => x.Photos).FirstOrDefaultAsync(x => x.Id == id);
         if (e is null) return null;
         e.DeletedAt = null;
         await db.SaveChangesAsync();

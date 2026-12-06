@@ -33,7 +33,12 @@ export interface Entry {
   aiError: string | null;
   /** A favorite. */
   starred: boolean;
+  /** The entry's photo gallery, in order (the pictures themselves are fetched one by one). */
+  photos?: Photo[];
 }
+
+/** A photo in an entry's gallery: its picture is at /api/photos/{id} (?thumb=true for a small preview). */
+export interface Photo { id: string; width: number; height: number }
 
 /** An entry in the Trash. `removedAt` is when it goes for good. */
 export interface TrashedEntry {
@@ -110,6 +115,8 @@ export interface ParsedDay {
   /** A range's last day (yyyy-MM-dd). */
   end?: string | null;
   journals?: { name: string; color?: JournalColor | null }[] | null;
+  /** The entry's photos, as data URLs ("data:image/jpeg;base64,…"). */
+  photos?: string[] | null;
 }
 export interface ParsedImport { days: ParsedDay[]; warnings: string[]; undated: string | null }
 export type AiImportStatus =
@@ -118,9 +125,11 @@ export type AiImportStatus =
   | ({ status: 'done' } & ParsedImport);
 
 /** <c>date</c> is the day, or "2019-06-01/2019-06-05", "2019-06" or "2019" for a range, month or year entry (with its title). */
-export interface ImportDay { date: string; words: number; action: string; tags: number; preview: string; precision?: Precision; title?: string | null; ref?: string | null }
+export interface ImportDay { date: string; words: number; action: string; tags: number; preview: string; photos?: number; precision?: Precision; title?: string | null; ref?: string | null }
 export interface ImportResult {
   created: number; appended: number; replaced: number; skipped: number; unchanged: number;
+  /** Photos added. */
+  photos?: number;
   days: ImportDay[]; warnings: string[]; dryRun: boolean;
 }
 

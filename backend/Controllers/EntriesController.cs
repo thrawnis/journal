@@ -26,6 +26,7 @@ public class EntriesController(AppDbContext db, EntryService entries, TagService
     private async Task<EntryDto> DtoAsync(UserKey key, JournalEntry e, Dictionary<int, string>? names = null)
     {
         var t = await db.EntryTags.AsNoTracking().Where(x => x.EntryId == e.Id).ToListAsync();
+        await PhotoService.LoadAsync(db, e);
         return entries.ToDto(key, e, t, names ?? await tags.NamesAsync(UserId, key), await entries.AiDataAsync(e.Id));
     }
 
@@ -51,8 +52,8 @@ public class EntriesController(AppDbContext db, EntryService entries, TagService
         if (before is not null && after is not null) return Problem400("Page one way at a time.");
         if (kind is not (null or "" or "all" or "days" or "periods")) return Problem400("kind is days or periods.");
         var key = await entries.KeyAsync(UserId);
-        var q = db.Entries.AsNoTracking().Include(e => e.Tags).Include(e => e.Ai)
-            .Where(e => e.UserId == UserId && (e.ContentEncrypted != "" || e.Tags.Any() || e.Starred || e.Precision != DatePrecision.Day));
+        var q = db.Entries.AsNoTracking().Include(e => e.Tags).Include(e => e.Ai).Include(e => e.Photos)
+            .Where(e => e.UserId == UserId && (e.ContentEncrypted != "" || e.Tags.Any() || e.Starred || e.Photos.Any() || e.Precision != DatePrecision.Day));
         var tagIds = (tagList ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries).Select(s => int.TryParse(s, out var i) ? i : -1).Where(i => i > 0).ToList();
         if (tagId is { } tid) tagIds.Add(tid);
         foreach (var id in tagIds.Distinct()) q = q.Where(e => e.Tags.Any(t => t.TagId == id));
@@ -137,7 +138,7 @@ public class EntriesController(AppDbContext db, EntryService entries, TagService
     public async Task<IActionResult> Periods([FromQuery] int? year)
     {
         var key = await entries.KeyAsync(UserId);
-        var q = db.Entries.AsNoTracking().Include(e => e.Tags).Include(e => e.Ai).Where(e => e.UserId == UserId && e.Precision != DatePrecision.Day);
+        var q = db.Entries.AsNoTracking().Include(e => e.Tags).Include(e => e.Ai).Include(e => e.Photos).Where(e => e.UserId == UserId && e.Precision != DatePrecision.Day);
         if (year is { } y) q = q.Where(e => e.EntryDate.Year == y);
         var list = await q.OrderByDescending(e => e.EntryDate).ThenBy(Period.RankOf).ThenByDescending(e => e.CreatedAt).Take(5000).ToListAsync();
         var names = await tags.NamesAsync(UserId, key);
@@ -165,7 +166,7 @@ public class EntriesController(AppDbContext db, EntryService entries, TagService
         var wanted = EntryLinks.TitleKey(title);
         if (wanted.Length == 0) return Problem400("Give a title.");
         var key = await entries.KeyAsync(UserId);
-        var list = await db.Entries.AsNoTracking().Include(e => e.Tags).Include(e => e.Ai)
+        var list = await db.Entries.AsNoTracking().Include(e => e.Tags).Include(e => e.Ai).Include(e => e.Photos)
             .Where(e => e.UserId == UserId && e.Precision != DatePrecision.Day && e.TitleEncrypted != "")
             .OrderByDescending(e => e.EntryDate).ThenByDescending(e => e.CreatedAt).ToListAsync();
         var e = list.FirstOrDefault(x => EntryLinks.TitleKey(EntryService.DecryptTitle(key, x)) == wanted);
@@ -212,7 +213,7 @@ public class EntriesController(AppDbContext db, EntryService entries, TagService
     public async Task<IActionResult> Get(string key)
     {
         if (!EntryRef.TryParse(key, out var r)) return BadRef();
-        var e = await r.In(db.Entries.AsNoTracking().Include(x => x.Tags).Include(x => x.Ai), UserId).FirstOrDefaultAsync();
+        var e = await r.In(db.Entries.AsNoTracking().Include(x => x.Tags).Include(x => x.Ai).Include(x => x.Photos), UserId).FirstOrDefaultAsync();
         if (e is null) return NotFound(new { message = r.Date is null ? "That entry doesn't exist (it may have been deleted)." : "Nothing written for this day yet." });
         var k = await entries.KeyAsync(UserId);
         return Ok(entries.ToDto(k, e, e.Tags, await tags.NamesAsync(UserId, k), e.Ai));
@@ -359,7 +360,7 @@ public class EntriesController(AppDbContext db, EntryService entries, TagService
     {
         if (!TryDate(date, out var d)) return BadDate();
         var key = await entries.KeyAsync(UserId);
-        var list = await db.Entries.AsNoTracking().Include(e => e.Tags).Include(e => e.Ai)
+        var list = await db.Entries.AsNoTracking().Include(e => e.Tags).Include(e => e.Ai).Include(e => e.Photos)
             .Where(e => e.UserId == UserId && e.Precision == DatePrecision.Day && e.EntryDate == d)
             .OrderBy(e => e.CreatedAt).ThenBy(e => e.Id).ToListAsync();
         var names = await tags.NamesAsync(UserId, key);
@@ -389,7 +390,7 @@ public class EntriesController(AppDbContext db, EntryService entries, TagService
     {
         if (!TryDate(date, out var d)) return BadDate();
         var key = await entries.KeyAsync(UserId);
-        var list = await db.Entries.AsNoTracking().Include(e => e.Tags).Include(e => e.Ai)
+        var list = await db.Entries.AsNoTracking().Include(e => e.Tags).Include(e => e.Ai).Include(e => e.Photos)
             .Where(e => e.UserId == UserId && e.Precision == DatePrecision.Day && e.ContentEncrypted != "" && e.EntryDate.Month == d.Month && e.EntryDate.Day == d.Day && e.EntryDate.Year < d.Year)
             .OrderByDescending(e => e.EntryDate).Take(20).ToListAsync();
         var names = await tags.NamesAsync(UserId, key);

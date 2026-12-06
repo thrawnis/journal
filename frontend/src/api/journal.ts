@@ -64,6 +64,24 @@ export const entriesApi = {
 };
 
 /** Deleted entries, kept for 30 days. */
+/** Photos in entries' galleries. Pictures come back as blobs (the sign-in token is only in memory, so an <img> can't fetch them itself). */
+export const photosApi = {
+  /** Adds a photo (already made small, with its preview) to the end of an entry's gallery; `key` is an entry id or a day's date. */
+  add: (key: string, photo: { image: Blob; thumb: Blob; width: number; height: number }) => {
+    const form = new FormData();
+    form.append('image', photo.image, 'photo.jpg');
+    form.append('thumb', photo.thumb, 'thumb.jpg');
+    form.append('width', String(photo.width));
+    form.append('height', String(photo.height));
+    return api.post<Entry>(`/entries/${key}/photos`, form).then(r => r.data);
+  },
+  picture: (id: string, thumb = false) =>
+    api.get<Blob>(`/photos/${id}`, { params: { thumb: thumb || undefined }, responseType: 'blob' }).then(r => r.data),
+  remove: (id: string) => api.delete<Entry>(`/photos/${id}`).then(r => r.data),
+  /** Puts an entry's photos in this order (every one of them, once). */
+  order: (entryId: string, ids: string[]) => api.put<Entry>(`/entries/${entryId}/photos/order`, { ids }).then(r => r.data),
+};
+
 export const trashApi = {
   list: () => api.get<TrashedEntry[]>('/trash').then(r => r.data),
   /** Puts an entry back; `merged` when its day had been written in again, so the text was added to it. */

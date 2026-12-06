@@ -21,6 +21,10 @@ Entries are stored as Markdown, so they stay portable.
   reviewed and edited before it's saved (empty entries, repeats and entries
   already in the journal are left out for you), and (with AI on) the AI can find the
   days in a loosely structured document without changing its text.
+- **Photos.** Add photos to any entry; they show as a gallery below the text.
+  They're made small in the browser first (at most 1600 px, about 300 KB),
+  which also removes where they were taken, and stored encrypted like
+  everything else. Exports and imports keep them.
 - **A calendar beside the journal** on large screens follows along as you
   scroll, highlighting the days on screen and marking the days, months and
   years you wrote about.

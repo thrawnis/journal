@@ -15,7 +15,7 @@ namespace Journal.Services.Formats;
 /// </summary>
 public record ImportedEntry(DateOnly Date, string Markdown, List<string> Tags, string? Summary,
     DatePrecision Precision = DatePrecision.Day, string? Title = null, string? Note = null, bool Starred = false, int? Mood = null,
-    List<JournalRef>? Journals = null, DateOnly? End = null, string? Ref = null)
+    List<JournalRef>? Journals = null, DateOnly? End = null, string? Ref = null, List<ImportedPhoto>? Photos = null)
 {
     public Period Period => Precision == DatePrecision.Range && End is { } end ? new(Date, Precision, end) : new(Date, Precision == DatePrecision.Range ? DatePrecision.Day : Precision);
 }
@@ -48,7 +48,28 @@ public static partial class JournalImport
         return new ImportParseResult(Merge(entries), warnings);
     }
 
-    private static void ParseFile(string fileName, Stream content, DateOnly? defaultDate, List<ImportedEntry> entries, List<string> warnings, bool insideZip)
+    private static void ParseFile(string fileName, Stream content, DateOnly? defaultDate, List<ImportedEntry> entries, List<string> warnings, bool insideZip,
+        Func<string, string, byte[]?>? resolve = null)
+    {
+        var before = entries.Count;
+        ParseOne(fileName, content, defaultDate, entries, warnings, insideZip, resolve);
+        var ext = Path.GetExtension(fileName).ToLowerInvariant();
+        if (ext is ".json" or ".zip") return;
+        for (var i = before; i < entries.Count; i++)
+        {
+            var e = entries[i];
+            if (ext is ".txt" or ".text") { entries[i] = e with { Markdown = PhotosNote().Replace(e.Markdown, "").TrimEnd() + (e.Markdown.Length > 0 ? "\n" : "") }; continue; }
+            // Photos written into the text (or, in a zip, files it links to) become the entry's photos.
+            var (md, photos) = PhotoLines.Extract(e.Markdown, resolve is null ? null : src => resolve(fileName, src));
+            if (photos.Count > 0) entries[i] = e with { Markdown = md, Photos = [.. e.Photos ?? [], .. photos] };
+        }
+    }
+
+    /// <summary>The line a plain-text export puts where an entry's photos were (it can't hold them).</summary>
+    [GeneratedRegex(@"(?m)^[ \t]*Photos: \d+ \(not in plain-text exports[^\n]*\)[ \t]*$\n?")] private static partial Regex PhotosNote();
+
+    private static void ParseOne(string fileName, Stream content, DateOnly? defaultDate, List<ImportedEntry> entries, List<string> warnings, bool insideZip,
+        Func<string, string, byte[]?>? resolve)
     {
         var ext = Path.GetExtension(fileName).ToLowerInvariant();
         var nameDate = DateFromFileName(fileName);
@@ -102,6 +123,25 @@ public static partial class JournalImport
             var files = zip.Entries.Where(e => e.Length > 0 && !e.FullName.EndsWith('/')
                 && !e.FullName.Split('/').Any(p => p.StartsWith('.') || p == "__MACOSX")).ToList();
             if (files.Count > MaxZipFiles) throw new ImportFormatException($"That zip has more than {MaxZipFiles:N0} files.");
+            // Pictures the entries link to ("photos/2019-06-01-1.jpg", relative to the entry's file).
+            var byPath = files.Where(f => Path.GetExtension(f.FullName).ToLowerInvariant() is ".jpg" or ".jpeg" or ".png")
+                .GroupBy(f => f.FullName, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+            byte[]? Resolve(string from, string src)
+            {
+                var dir = Path.GetDirectoryName(from)?.Replace('\\', '/') ?? "";
+                var parts = new List<string>(dir.Length == 0 ? [] : dir.Split('/'));
+                foreach (var part in Uri.UnescapeDataString(src).Replace('\\', '/').Split('/'))
+                {
+                    if (part is "" or ".") continue;
+                    if (part == "..") { if (parts.Count > 0) parts.RemoveAt(parts.Count - 1); continue; }
+                    parts.Add(part);
+                }
+                if (!byPath.TryGetValue(string.Join('/', parts), out var f) || f.Length > MaxFileBytes) return null;
+                using var s = f.Open();
+                using var ms = new MemoryStream();
+                s.CopyTo(ms);
+                return ms.ToArray();
+            }
             // By name without the extension, numbers compared as numbers: "2019-06-01.md", then "2019-06-01 (2).md", … "(10)".
             static string Order(string name) => Regex.Replace(name[..^Path.GetExtension(name).Length], @"\d+", m => m.Value.PadLeft(10, '0'));
             foreach (var f in files.OrderBy(f => Order(f.FullName), StringComparer.Ordinal))
@@ -109,11 +149,12 @@ public static partial class JournalImport
                 total += f.Length;
                 if (f.Length > MaxFileBytes) { warnings.Add($"{f.FullName}: skipped (larger than 20 MB)."); continue; }
                 if (total > MaxZipBytes) throw new ImportFormatException("That zip unpacks to more than 200 MB.");
+                if (byPath.ContainsKey(f.FullName)) continue;   // pictures are read when an entry links to them
                 using var s = f.Open();
                 using var buffer = new MemoryStream();
                 s.CopyTo(buffer);
                 buffer.Position = 0;
-                try { ParseFile(f.FullName, buffer, defaultDate, entries, warnings, insideZip: true); }
+                try { ParseFile(f.FullName, buffer, defaultDate, entries, warnings, insideZip: true, Resolve); }
                 catch (ImportFormatException ex) { warnings.Add($"{f.FullName}: {ex.Message}"); }
             }
         }
@@ -139,7 +180,9 @@ public static partial class JournalImport
             var title = p.IsDay ? "" : EntryService.NormalizeTitle(e.Title);
             yield return new ImportedEntry(p.Start, e.Content ?? "", e.Tags?.Where(t => !string.IsNullOrWhiteSpace(t)).ToList() ?? [], e.Summary,
                 p.Precision, title.Length > 0 ? title : null, Starred: e.Starred == true, Mood: p.IsDay ? ValidMood(e.Mood) : null,
-                Journals: CleanJournals(e.Journals), End: p.RangeEnd, Ref: e.Ref is { Length: > 0 and <= 40 } r ? r : null);
+                Journals: CleanJournals(e.Journals), End: p.RangeEnd, Ref: e.Ref is { Length: > 0 and <= 40 } r ? r : null,
+                Photos: e.Photos?.Select(ph => PhotoLines.FromDataUrl(ph?.Image) is { } img ? new ImportedPhoto(img, PhotoLines.FromDataUrl(ph!.Thumb)) : null)
+                    .OfType<ImportedPhoto>().ToList() is { Count: > 0 } ps ? ps : null);
         }
     }
 

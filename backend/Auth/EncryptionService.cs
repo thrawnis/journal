@@ -155,6 +155,8 @@ public static class Purpose
     public const string EntryContent = "entry.content";
     public const string EntryTitle = "entry.title";
     public const string EntryMood = "entry.mood";
+    public const string Photo = "entry.photo";
+    public const string PhotoThumb = "entry.photo-thumb";
     public const string RevisionContent = "entry.revision";
     public const string Summary = "entry.summary";
     public const string Embedding = "entry.embedding";

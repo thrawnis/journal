@@ -13,6 +13,7 @@ import { getEditorMode, setEditorMode } from '../utils/preferences';
 import type { EditorMode } from './Editor';
 import MarkdownView from './MarkdownView';
 import TagEditor from './TagEditor';
+import PhotoGallery, { AddPhotos } from './PhotoGallery';
 import RevisionsDialog from './RevisionsDialog';
 import PeriodDialog from './PeriodDialog';
 import { entryName, entryPath, isPeriodEntry, labelOf, rangeEnd } from '../utils/period';
@@ -334,6 +335,7 @@ export default function DayCard({ date, entry, today, onEntryChange, startEditin
 
       {/* Always shown, so a day can be tagged before (or without) writing in it. */}
       <footer className={styles.foot}>
+        <PhotoGallery entry={entry} onChange={onTags} />
         {showMood && (
           <div className={styles.mood} role="group" aria-label={`How was ${isToday ? 'today' : 'this day'}?`}>
             <span className={styles.moodLabel}>{isToday ? 'How was today?' : 'How was it?'}</span>
@@ -346,7 +348,9 @@ export default function DayCard({ date, entry, today, onEntryChange, startEditin
             ))}
           </div>
         )}
-        <TagEditor date={key} tags={entry?.tags ?? []} onChange={onTags} />
+        <TagEditor date={key} tags={entry?.tags ?? []} onChange={onTags}>
+          <AddPhotos entryKey={key} count={entry?.photos?.length ?? 0} onChange={onTags} />
+        </TagEditor>
         {entry?.summary && (
           <div className={styles.summary}>
             <button type="button" className={styles.summaryToggle} aria-expanded={showSummary} onClick={() => setShowSummary(s => !s)}>

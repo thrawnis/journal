@@ -15,18 +15,19 @@ namespace Journal.Controllers;
 [Authorize]
 [Route("api")]
 public class TransferController(AppDbContext db, EntryService entries, TagService tags, ImportService importer, BusyTracker busy, AuditService audit,
-    IAiClient ai, AiImportJobs aiJobs) : ApiControllerBase
+    IAiClient ai, AiImportJobs aiJobs, PhotoService photos) : ApiControllerBase
 {
     /// <summary>
     /// An entry as the import review screen shows it (and sends back, edited, as a JSON import). <c>Date</c> is the first
     /// day of its period; <c>Note</c> says why it should be checked (only part of a date, or a range of dates, was given).
     /// </summary>
     public record ParsedDay(string Date, string Content, List<string> Tags, string? Summary, int Words, string Precision, string? Title, string? Note,
-        bool Starred = false, int? Mood = null, List<JournalRef>? Journals = null, string? End = null);
+        bool Starred = false, int? Mood = null, List<JournalRef>? Journals = null, string? End = null, List<string>? Photos = null);
     private static List<ParsedDay> Days(IEnumerable<ImportedEntry> entries) => entries
         .Select(e => new ParsedDay(e.Date.ToString("yyyy-MM-dd"), EntryService.Normalize(e.Markdown), e.Tags, e.Summary, MarkdownText.WordCount(e.Markdown),
             e.Precision.ToString().ToLowerInvariant(), e.Title, e.Note, e.Starred, e.Mood, e.Journals,
-            e.Period.Precision == DatePrecision.Range ? e.Period.End.ToString("yyyy-MM-dd") : null))
+            e.Period.Precision == DatePrecision.Range ? e.Period.End.ToString("yyyy-MM-dd") : null,
+            e.Photos is { Count: > 0 } ps ? ps.Select(p => new ExportPhoto(p.Image, PhotoService.Sniff(p.Image) ?? "image/jpeg").DataUrl).ToList() : null))
         .ToList();
 
     /// <summary>An example file in the structure the importer reads.</summary>
@@ -45,8 +46,8 @@ public class TransferController(AppDbContext db, EntryService entries, TagServic
 
     /// <summary>Reads a file into days for the review screen. Changes nothing.</summary>
     [HttpPost("import/parse")]
-    [RequestSizeLimit(60_000_000)]
-    [RequestFormLimits(MultipartBodyLengthLimit = 60_000_000)]
+    [RequestSizeLimit(250_000_000)]
+    [RequestFormLimits(MultipartBodyLengthLimit = 250_000_000)]
     public async Task<IActionResult> Parse([FromForm] IFormFile file, [FromForm] string? defaultDate = null)
     {
         if (file is null || file.Length == 0) return Problem400("Choose a file to import.");
@@ -129,7 +130,7 @@ public class TransferController(AppDbContext db, EntryService entries, TagServic
         format = format.ToLowerInvariant() switch { "markdown" => "md", "word" => "docx", var f => f };
         if (format is not ("md" or "txt" or "docx" or "zip" or "json")) return Problem400("Choose md, txt, docx, zip or json.");
         var q = db.Entries.AsNoTracking().Include(e => e.Tags).Include(e => e.Ai)
-            .Where(e => e.UserId == UserId && (e.ContentEncrypted != "" || e.Starred || (e.Precision != DatePrecision.Day && (e.TitleEncrypted != "" || e.Tags.Any()))));
+            .Where(e => e.UserId == UserId && (e.ContentEncrypted != "" || e.Starred || e.Photos.Any() || (e.Precision != DatePrecision.Day && (e.TitleEncrypted != "" || e.Tags.Any()))));
         // Range, month and year entries are included in any date range they overlap.
         DateOnly? fromDate = null, toDate = null;
         if (!string.IsNullOrEmpty(from)) { if (!EntriesController.TryDate(from, out var f)) return Problem400("Dates look like 2026-12-02."); q = q.Where(e => e.PeriodEnd >= f); fromDate = f; }
@@ -137,6 +138,12 @@ public class TransferController(AppDbContext db, EntryService entries, TagServic
         var list = await q.OrderBy(e => e.EntryDate).ThenByDescending(Period.RankOf).ThenBy(e => e.CreatedAt).ToListAsync();
         var key = await entries.KeyAsync(UserId);
         var names = await tags.NamesAsync(UserId, key);
+        // Photos go in every format but plain text, which can't hold pictures and only says how many there were.
+        var ids = list.Select(e => e.Id).ToList();
+        var pictures = format == "txt"
+            ? (await db.EntryPhotos.AsNoTracking().Where(p => p.UserId == UserId && ids.Contains(p.EntryId)).Select(p => p.EntryId).ToListAsync())
+                .GroupBy(id => id).ToDictionary(g => g.Key, g => g.Select(_ => new ExportPhoto([], "image/jpeg")).ToList())
+            : await photos.PicturesAsync(UserId, key, ids);
         // Journals are listed apart from tags (and always exported: they're how the journal is organized).
         var items = list.Select(e => new ExportEntry(e.EntryDate, entries.Decrypt(key, e),
             e.Tags.Where(t => !names.Journals.ContainsKey(t.TagId)).Select(t => names.GetValueOrDefault(t.TagId)).OfType<string>()
@@ -144,7 +151,7 @@ public class TransferController(AppDbContext db, EntryService entries, TagServic
             EntryService.CurrentSummary(key, e, e.Ai), e.CreatedAt, e.UpdatedAt,
             e.Precision, e.Precision == DatePrecision.Day ? null : EntryService.DecryptTitle(key, e), e.Starred, null,
             e.Tags.Where(t => names.Journals.ContainsKey(t.TagId)).Select(t => new JournalRef(names[t.TagId], names.Journals[t.TagId]))
-                .OrderBy(j => j.Name, StringComparer.OrdinalIgnoreCase).ToList(), e.PeriodEnd)).ToList();
+                .OrderBy(j => j.Name, StringComparer.OrdinalIgnoreCase).ToList(), e.PeriodEnd, pictures.GetValueOrDefault(e.Id))).ToList();
         items = WithRatings(items, (await entries.MoodsAsync(UserId)).Where(m => (fromDate is null || m.Key >= fromDate) && (toDate is null || m.Key <= toDate)));
         var options = new ExportOptions(includeTags, summaries);
         var stamp = DateTime.UtcNow.ToString("yyyy-MM-dd");
@@ -178,8 +185,8 @@ public class TransferController(AppDbContext db, EntryService entries, TagServic
 
     /// <summary>Import a file. preview=true reports what would happen without changing anything.</summary>
     [HttpPost("import")]
-    [RequestSizeLimit(60_000_000)]
-    [RequestFormLimits(MultipartBodyLengthLimit = 60_000_000)]
+    [RequestSizeLimit(250_000_000)]
+    [RequestFormLimits(MultipartBodyLengthLimit = 250_000_000)]
     public async Task<IActionResult> Import([FromForm] IFormFile file, [FromForm] string conflict = "append",
         [FromForm] bool preview = true, [FromForm] string? defaultDate = null)
     {

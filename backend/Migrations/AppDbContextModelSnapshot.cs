@@ -278,6 +278,71 @@ namespace Journal.Migrations
                     b.ToTable("EntryAiData", (string)null);
                 });
 
+            modelBuilder.Entity("Journal.Models.EntryPhoto", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Bytes")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("EntryId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Hash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<int>("Height")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<int>("Width")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId");
+
+                    b.HasIndex("EntryId", "Position");
+
+                    b.ToTable("EntryPhotos");
+                });
+
+            modelBuilder.Entity("Journal.Models.EntryPhotoData", b =>
+                {
+                    b.Property<Guid>("PhotoId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ImageEncrypted")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("ThumbEncrypted")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("PhotoId");
+
+                    b.ToTable("EntryPhotoData", (string)null);
+                });
+
             modelBuilder.Entity("Journal.Models.EntryRevision", b =>
                 {
                     b.Property<long>("Id")
@@ -717,6 +782,32 @@ namespace Journal.Migrations
                     b.Navigation("Entry");
                 });
 
+            modelBuilder.Entity("Journal.Models.EntryPhoto", b =>
+                {
+                    b.HasOne("Journal.Models.JournalEntry", "Entry")
+                        .WithMany("Photos")
+                        .HasForeignKey("EntryId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Journal.Models.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Entry");
+                });
+
+            modelBuilder.Entity("Journal.Models.EntryPhotoData", b =>
+                {
+                    b.HasOne("Journal.Models.EntryPhoto", null)
+                        .WithOne("Data")
+                        .HasForeignKey("Journal.Models.EntryPhotoData", "PhotoId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Journal.Models.EntryRevision", b =>
                 {
                     b.HasOne("Journal.Models.JournalEntry", "Entry")
@@ -856,9 +947,17 @@ namespace Journal.Migrations
                     b.Navigation("RefreshTokens");
                 });
 
+            modelBuilder.Entity("Journal.Models.EntryPhoto", b =>
+                {
+                    b.Navigation("Data")
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Journal.Models.JournalEntry", b =>
                 {
                     b.Navigation("Ai");
+
+                    b.Navigation("Photos");
 
                     b.Navigation("Revisions");
 

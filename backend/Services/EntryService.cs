@@ -101,7 +101,7 @@ public class EntryService(AppDbContext db, EncryptionService encryption, TagServ
         e.ContentEncrypted.Length > 0 && ai?.ProcessedHash != e.ContentHash,
         ai?.ProcessedAt, ai?.Error,
         e.Precision.ToString().ToLowerInvariant(), Period.Of(e).Key, e.Precision == DatePrecision.Day ? null : DecryptTitle(key, e),
-        e.Starred);
+        e.Starred, PhotoService.Dtos(e.Photos));
 
     public const int MinMood = 1, MaxMood = 5;
 
@@ -151,7 +151,8 @@ public class EntryService(AppDbContext db, EncryptionService encryption, TagServ
         await db.SaveChangesAsync();
     }
 
-    private async Task<JournalEntry?> FindOrCreateDayAsync(string userId, EntryRef r)
+    /// <summary>The entry named; a day not written in yet is made (not saved until the caller saves).</summary>
+    public async Task<JournalEntry?> FindOrCreateDayAsync(string userId, EntryRef r)
     {
         var entry = await r.In(db.Entries.Include(e => e.Tags).Include(e => e.Ai), userId).FirstOrDefaultAsync();
         if (entry is not null || r.Date is not { } date) return entry;
