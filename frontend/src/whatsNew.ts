@@ -14,6 +14,14 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    date: '2026-12-08',
+    items: [
+      'Blur private things: select words in the editor and choose Blur, or blur a whole entry from its ⋯ menu. Blurred text stays hidden (so does its summary in lists and search) until you tap it and confirm it\'s you; then it shows for 30 minutes, or until you choose "Blur again".',
+      'With AI on, the AI can point out parts of an entry about health, sex and intimacy, mental health, or money, legal and other private matters, and ask whether to blur them. Nothing is blurred unless you say yes. Choose the topics, or turn this off, under Settings → AI.',
+      'Exports and imports keep what you blurred.',
+    ],
+  },
+  {
     date: '2026-12-06',
     items: [
       'Reminder emails can be sent at the exact time you choose, to the minute (for example 9:30 pm), under Settings → Reminders.',

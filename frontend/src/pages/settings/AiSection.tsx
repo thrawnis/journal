@@ -1,11 +1,18 @@
 import { useEffect, useState } from 'react';
 import { aiApi } from '../../api/journal';
 import { errorMessage } from '../../api/client';
-import type { AiStatus } from '../../api/types';
+import type { AiStatus, BlurTopic } from '../../api/types';
 import { alertDialog, confirmDialog } from '../../utils/dialogs';
 import { useSettingsUpdate } from './useSettingsUpdate';
 import Toggle from './Toggle';
 import styles from './Settings.module.css';
+
+const BLUR_TOPICS: { id: BlurTopic; label: string }[] = [
+  { id: 'health', label: 'Health and medical' },
+  { id: 'sexual', label: 'Sex and intimacy' },
+  { id: 'mental', label: 'Mental health' },
+  { id: 'other', label: 'Money, legal matters, drinking or drugs, other people\'s secrets' },
+];
 
 export default function AiSection() {
   const { settings, update, error, saving } = useSettingsUpdate();
@@ -59,6 +66,18 @@ export default function AiSection() {
             help="Adds up to a few tags per day (marked ✦). Remove one and it won't be added again." />
           <Toggle id="ai-ask" label="Answer questions about my journal" checked={settings.aiSearch} disabled={!on || saving} onChange={v => void update({ aiSearch: v })}
             help={`Enables the Ask AI page.${settings.aiSemanticSearch ? ' Also stores a search fingerprint of each day so questions find the right days.' : ''}`} />
+          <Toggle id="ai-blur" label="Suggest parts to blur" checked={settings.aiBlurSuggest} disabled={!on || saving} onChange={v => void update({ aiBlurSuggest: v })}
+            help="When an entry touches on the topics below, asks whether to blur those parts, so they're hidden until you confirm it's you. Nothing is blurred unless you say yes." />
+          <fieldset className={styles.topics} disabled={!on || saving || !settings.aiBlurSuggest}>
+            <legend className="sr-only">Topics to suggest blurring</legend>
+            {BLUR_TOPICS.map(t => (
+              <label key={t.id} className="check">
+                <input type="checkbox" checked={settings.aiBlurTopics.includes(t.id)}
+                  onChange={e => void update({ aiBlurTopics: e.target.checked ? [...settings.aiBlurTopics, t.id] : settings.aiBlurTopics.filter(x => x !== t.id) })} />
+                <span>{t.label}</span>
+              </label>
+            ))}
+          </fieldset>
           {status && on && (
             <div className={styles.stat}>
               <div><b>{status.processed.toLocaleString()}</b> of {status.entries.toLocaleString()} days processed</div>

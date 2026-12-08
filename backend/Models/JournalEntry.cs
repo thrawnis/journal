@@ -52,6 +52,13 @@ public class JournalEntry
     /// <summary>Starred by the user (a favorite). A plain flag, so the feed and search can filter by it in the database.</summary>
     public bool Starred { get; set; }
 
+    /// <summary>
+    /// The whole entry is shown blurred until the person confirms it's them (parts of it can be blurred
+    /// with <c>||…||</c> in the text instead, see <see cref="Services.Blur"/>). A plain flag, like Starred: it hides
+    /// nothing from the server, only from someone glancing at the screen.
+    /// </summary>
+    public bool Blurred { get; set; }
+
     /// <summary>Incremented on every save; a save must name the version it edited (optimistic concurrency between devices).</summary>
     public int Version { get; set; } = 1;
 

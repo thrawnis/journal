@@ -16,14 +16,52 @@ public class AiEntryProcessor(AppDbContext db, IAiClient ai, EntryService entrie
     public const int MaxTagsFromAi = 5, MaxPeopleFromAi = 5, MaxPlacesFromAi = 3;
     public const int MaxCharsToAi = 12_000;
 
-    public static string SystemPrompt =>
-        "You help someone organize their private journal. Read one day's entry and reply with JSON only: " +
-        "{\"summary\": string, \"tags\": string[], \"people\": string[], \"places\": string[]}. The summary is 1–3 sentences " +
+    public static string SystemPrompt => SystemPromptFor(BlurTopics.None);
+
+    /// <summary>What each topic covers, as the AI is told.</summary>
+    public static readonly IReadOnlyList<(BlurTopics Topic, string Name, string Covers)> BlurTopicText =
+    [
+        (BlurTopics.Health, "health", "health and medical matters: conditions, symptoms, injuries, medication, treatment, tests, appointments"),
+        (BlurTopics.Sexual, "sexual", "sex and intimacy: sexual activity, desires and preferences, intimate details about partners"),
+        (BlurTopics.Mental, "mental", "mental health: therapy, diagnoses, crises, self-harm, panic, deep distress"),
+        (BlurTopics.Other, "other", "money troubles, legal matters, alcohol or drug use, and other people's secrets"),
+    ];
+
+    /// <summary>The instructions; with topics, it also asks which passages the person might want blurred on screen.</summary>
+    public static string SystemPromptFor(BlurTopics blur)
+    {
+        var topics = BlurTopicText.Where(t => blur.HasFlag(t.Topic)).ToList();
+        var blurShape = topics.Count == 0 ? "" : ", \"blur\": {\"whole\": boolean, \"parts\": [{\"quote\": string, \"topic\": string}]}";
+        var blurText = topics.Count == 0 ? "" :
+            " Blur: the writer wants help spotting passages they'd rather not have seen at a glance on their screen, about " +
+            string.Join("; ", topics.Select(t => $"\"{t.Name}\" ({t.Covers})")) + ". For each such passage, give \"quote\": " +
+            "the exact words from the entry, copied character for character (a sentence or a few; no \"…\", never reworded), " +
+            "and its \"topic\" (one of " + string.Join(", ", topics.Select(t => $"\"{t.Name}\"")) + "). Skip text already " +
+            "between || marks (it's blurred already). Set \"whole\" to true only when most of the entry is about these topics. " +
+            "Don't judge, warn or comment. Use {\"whole\": false, \"parts\": []} when there's nothing.";
+        return "You help someone organize their private journal. Read one day's entry and reply with JSON only: " +
+        "{\"summary\": string, \"tags\": string[], \"people\": string[], \"places\": string[]" + blurShape + "}. The summary is 1–3 sentences " +
         "in the second person (\"You…\"), factual, warm, no advice, no information that isn't in the entry. Tags: up to 5 short " +
         "lowercase topics (activities, feelings, themes). People: up to 5 people the writer mentions by name, as they're named " +
         "(first names are fine; not the writer, not \"mum\" or \"my boss\" unless that's how they're always called). Places: " +
         "up to 3 named places (towns, countries, parks, venues; not \"home\" or \"work\"). Use [] when there are none. " +
-        "Prefer the person's existing tags when they fit.";
+        "Prefer the person's existing tags when they fit." + blurText;
+    }
+
+    /// <summary>The passages the reply suggests blurring (not yet checked against the text: see <see cref="Blur.Clean"/>).</summary>
+    public static BlurSuggestion ParseBlur(string reply)
+    {
+        var json = AiClient.ExtractJson(reply);
+        if (json?["blur"] is not JsonObject blur) return new BlurSuggestion(false, []);
+        var whole = blur["whole"] is JsonValue w && w.TryGetValue<bool>(out var b) && b;
+        var parts = new List<BlurPart>();
+        if (blur["parts"] is JsonArray arr)
+            foreach (var p in arr)
+                if (p is JsonObject o && o["quote"] is JsonValue q && q.TryGetValue<string>(out var quote)
+                    && o["topic"] is JsonValue t && t.TryGetValue<string>(out var topic))
+                    parts.Add(new BlurPart(quote, topic));
+        return new BlurSuggestion(whole, parts);
+    }
 
     public static string UserPrompt(DateOnly date, string plain, IEnumerable<string> existingTags) => UserPrompt(Period.Day(date), plain, existingTags);
 
@@ -100,9 +138,13 @@ public class AiEntryProcessor(AppDbContext db, IAiClient ai, EntryService entrie
         if (data.ProcessedHash != hash) data.SummaryEncrypted = null;
         var title = entry.Precision == DatePrecision.Day ? null : EntryService.DecryptTitle(key, entry);
 
+        if (data.ProcessedHash != hash) data.BlurSuggestionEncrypted = null;
+        var blurTopics = user.AiBlurSuggest ? (BlurTopics)user.AiBlurTopics & BlurTopics.All : BlurTopics.None;
+
         if (markdown.Length == 0)
         {
             data.SummaryEncrypted = null;
+            data.BlurSuggestionEncrypted = null;
             data.EmbeddingEncrypted = null;
             data.EmbeddingModel = null;
             foreach (var t in entry.Tags.Where(t => t.Source == TagSource.Ai).ToList()) entry.Tags.Remove(t);
@@ -116,18 +158,22 @@ public class AiEntryProcessor(AppDbContext db, IAiClient ai, EntryService entrie
         try
         {
             string? summary = key.DecryptOrNull(data.SummaryEncrypted, Purpose.Summary);
-            if (user.AiAutoSummary || user.AiAutoTags)
+            if (user.AiAutoSummary || user.AiAutoTags || blurTopics != BlurTopics.None)
             {
                 var existing = await tags.NamesAsync(user.Id, key);
                 // Journals are the person's own filing, not something the AI suggests.
                 var reply = await ai.ChatAsync(
-                    [new ChatMessage("system", SystemPrompt), new ChatMessage("user", UserPrompt(Period.Of(entry), plain,
+                    [new ChatMessage("system", SystemPromptFor(blurTopics)), new ChatMessage("user", UserPrompt(Period.Of(entry), plain,
                         existing.Where(n => !existing.Journals.ContainsKey(n.Key)).Select(n => n.Value).OrderBy(n => n), title))],
                     json: true, ct);
                 var (newSummary, newTags) = ParseReply(reply);
                 var names = ParseNames(reply);
                 newTags = [.. names.Keys, .. newTags.Where(t => !names.ContainsKey(t))];
-                if (newSummary is null && newTags.Count == 0) throw new AiUnavailableException("The AI's reply couldn't be read.");
+                if (newSummary is null && newTags.Count == 0 && AiClient.ExtractJson(reply)?["blur"] is null)
+                    throw new AiUnavailableException("The AI's reply couldn't be read.");
+                // What to blur is only ever suggested: nothing changes until the person says yes.
+                data.BlurSuggestionEncrypted = blurTopics == BlurTopics.None || entry.Blurred ? null
+                    : Blur.Seal(key, Blur.Clean(markdown, ParseBlur(reply), blurTopics, Blur.Rejected(key, data)));
 
                 if (user.AiAutoSummary && newSummary is not null)
                 {

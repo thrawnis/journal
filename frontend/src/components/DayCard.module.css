@@ -49,3 +49,8 @@
 }
 .moodBtn:hover { border-color: var(--border-strong); }
 .moodOn { border-color: var(--text); font-weight: 700; }
+
+.blurSuggest { margin: 0 0 12px; }
+.blurSuggest p { margin: 0 0 8px; }
+.blurSuggest details { margin: 0 0 8px; font-size: 0.9375rem; }
+.blurSuggest ul { margin: 6px 0 0; padding-left: 1.2em; }

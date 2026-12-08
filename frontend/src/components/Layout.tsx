@@ -2,6 +2,7 @@ import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { Suspense, useEffect } from 'react';
 import Icon from './Icon';
 import UserMenu from './UserMenu';
+import BlurAgain from './BlurAgain';
 import styles from './Layout.module.css';
 
 const items = [
@@ -32,6 +33,7 @@ export default function Layout() {
               </NavLink>
             ))}
           </nav>
+          <BlurAgain />
           <UserMenu />
         </div>
       </header>

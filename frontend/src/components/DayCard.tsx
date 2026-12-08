@@ -5,7 +5,10 @@ import { errorMessage, statusOf } from '../api/client';
 import { saveEntry } from '../utils/saveEntry';
 import type { Entry } from '../api/types';
 import { useAuth } from '../contexts/auth';
-import { EntrySaver, type SaveState } from '../utils/entrySaver';
+import { ConflictError, EntrySaver, type SaveState } from '../utils/entrySaver';
+import { revealBlurred, useBlurShown } from '../utils/blur';
+import { blurQuotes, isBlurred, TOPIC_LABELS } from '../utils/blurText';
+import BlurredText from './BlurredText';
 import { unsaved } from '../utils/unsaved';
 import { alertDialog, confirmDialog } from '../utils/dialogs';
 import { daysBetween, longDate, relativeDay, timeAgo } from '../utils/dates';
@@ -53,7 +56,7 @@ const stateText: Record<SaveState, string> = {
 
 export default function DayCard({ date, entry, today, onEntryChange, startEditing, linkDate, highlightToday, showRating = true }: Props) {
   const { settings } = useAuth();
-  const [editing, setEditing] = useState(!!startEditing);
+  const [editing, setEditing] = useState(!!startEditing && !entry?.blurred);
   const [saveState, setSaveState] = useState<SaveState>('idle');
   const [saveDetail, setSaveDetail] = useState<string>();
   const [conflict, setConflict] = useState<{ current: Entry | null } | null>(null);
@@ -64,6 +67,8 @@ export default function DayCard({ date, entry, today, onEntryChange, startEditin
   const [showSummary, setShowSummary] = useState(false);
   const [showPeriod, setShowPeriod] = useState(false);
   const [aiBusy, setAiBusy] = useState(false);
+  const [blurBusy, setBlurBusy] = useState(false);
+  const blurShown = useBlurShown();
   const saverRef = useRef<EntrySaver | null>(null);
   const entryRef = useRef(entry);
   const changeRef = useRef(onEntryChange);
@@ -84,6 +89,13 @@ export default function DayCard({ date, entry, today, onEntryChange, startEditin
   };
 
   const content = entry?.content ?? '';
+  const blurredWhole = !!entry?.blurred;
+  const anyBlur = isBlurred(entry);
+  // A blurred entry is shown (to edit it) only once the person confirms it's them.
+  const startEdit = async () => {
+    if (blurredWhole && !blurShown && !(await revealBlurred())) return;
+    setEditing(true);
+  };
   const empty = !content.trim();
   // An entry is addressed by its id; a day not written in yet by its date (which makes its first entry).
   const isPeriod = isPeriodEntry(entry);
@@ -155,6 +167,11 @@ export default function DayCard({ date, entry, today, onEntryChange, startEditin
     setSaveState('idle');
   }, []);
 
+  // Blurred text hidden again (timed out, "Blur again"): a blurred entry being edited closes, saved, so it's blurred again.
+  useEffect(() => {
+    if (editing && blurredWhole && !blurShown) void finish();
+  }, [editing, blurredWhole, blurShown, finish]);
+
   const changeMode = (m: EditorMode) => {
     void saverRef.current?.flush();
     setMode(m);
@@ -202,6 +219,57 @@ export default function DayCard({ date, entry, today, onEntryChange, startEditin
   };
 
   const onTags = useCallback((e: Entry) => { saverRef.current?.adopt(e); onEntryChange(key, e); }, [key, onEntryChange]);
+
+  // Blurring a whole entry isn't an edit of its text (like a star). Stopping shows it, so that needs the person first.
+  const setBlurred = async (blurred: boolean) => {
+    setMenuOpen(false);
+    if (!blurred && !blurShown && !(await revealBlurred())) return;
+    setBlurBusy(true);
+    try {
+      onTags(await entriesApi.blur(key, blurred));
+    } catch (err) {
+      await alertDialog(errorMessage(err, "That couldn't be changed."));
+    } finally { setBlurBusy(false); }
+  };
+
+  // The AI's suggestion of what to blur: nothing changes unless the person says yes.
+  const suggestion = !editing && entry?.blurSuggestion && !blurredWhole ? entry.blurSuggestion : null;
+  const blurParts = async () => {
+    if (!entry || !suggestion) return;
+    const next = blurQuotes(content, suggestion.parts.map(p => p.quote));
+    setBlurBusy(true);
+    try {
+      if (next === content) { await entriesApi.dismissBlurSuggestion(entry.id); onEntryChange(key, { ...entry, blurSuggestion: null }); return; }
+      const r = await saveEntry(key, next, entry.version);
+      if (r.entry) onEntryChange(key, r.entry);
+    } catch (err) {
+      if (err instanceof ConflictError) {
+        if (err.current) onEntryChange(key, err.current);
+        await alertDialog('This entry was just changed on another device, so nothing was blurred. Have a look and try again.');
+      } else await alertDialog(errorMessage(err, "That couldn't be blurred."));
+    } finally { setBlurBusy(false); }
+  };
+  const blurAll = async () => {
+    if (!entry) return;
+    setBlurBusy(true);
+    try {
+      const e = await entriesApi.blur(key, true);
+      await entriesApi.dismissBlurSuggestion(entry.id).catch(() => undefined);
+      onTags({ ...e, blurSuggestion: null });
+    } catch (err) {
+      await alertDialog(errorMessage(err, "That couldn't be blurred."));
+    } finally { setBlurBusy(false); }
+  };
+  const noThanks = async () => {
+    if (!entry) return;
+    setBlurBusy(true);
+    try {
+      await entriesApi.dismissBlurSuggestion(entry.id);
+      onEntryChange(key, { ...entry, blurSuggestion: null });
+    } catch (err) {
+      await alertDialog(errorMessage(err, "That couldn't be saved."));
+    } finally { setBlurBusy(false); }
+  };
 
   // Starring and rating aren't edits of the text: shown at once, put back if the server says no.
   const starred = !!entry?.starred;
@@ -276,7 +344,7 @@ export default function DayCard({ date, entry, today, onEntryChange, startEditin
           )}
           {editing
             ? <button type="button" className="btn btn-small btn-primary" onClick={() => void finish()}>Done</button>
-            : <button type="button" className="btn btn-small btn-ghost" onClick={() => setEditing(true)} aria-label={`Write for ${name}`}>
+            : <button type="button" className="btn btn-small btn-ghost" onClick={() => void startEdit()} aria-label={`Write for ${name}`}>
                 <Icon name="edit" size={16} /> {empty ? 'Write' : 'Edit'}
               </button>}
           {entry && (
@@ -289,6 +357,9 @@ export default function DayCard({ date, entry, today, onEntryChange, startEditin
                 <div className={styles.menu} role="menu">
                   <button role="menuitem" type="button" onClick={() => { setMenuOpen(false); setShowPeriod(true); }}><Icon name="calendar" size={18} /> {isPeriod ? 'Date and title' : 'Change the date'}</button>
                   <button role="menuitem" type="button" onClick={() => { setMenuOpen(false); setShowHistory(true); }}><Icon name="history" size={18} /> Earlier versions</button>
+                  <button role="menuitem" type="button" disabled={blurBusy} onClick={() => void setBlurred(!blurredWhole)}>
+                    <Icon name={blurredWhole ? 'eye' : 'blur'} size={18} /> {blurredWhole ? 'Stop blurring this entry' : 'Blur this entry'}
+                  </button>
                   {aiOn && settings?.aiAutoSummary !== false && (
                     <button role="menuitem" type="button" onClick={() => void summarize()} disabled={empty}>
                       <Icon name="sparkle" size={18} /> {entry.summary ? 'Summarize again' : 'Summarize now'}
@@ -306,7 +377,7 @@ export default function DayCard({ date, entry, today, onEntryChange, startEditin
         <div className={`notice notice-warn ${styles.conflict}`} role="alert">
           <strong>This entry was changed on another device.</strong>
           <p>Choose which text to keep. The other one stays in this entry's earlier versions.</p>
-          {conflict.current && <details><summary>See the other version</summary><MarkdownView markdown={conflict.current.content} /></details>}
+          {conflict.current && <details><summary>See the other version</summary><MarkdownView markdown={conflict.current.content} blurred={blurredWhole} /></details>}
           <div className="row">
             <button type="button" className="btn btn-small btn-primary" onClick={() => resolveConflict(true)}>Keep what I wrote</button>
             <button type="button" className="btn btn-small" onClick={() => resolveConflict(false)}>Use the other version</button>
@@ -319,23 +390,51 @@ export default function DayCard({ date, entry, today, onEntryChange, startEditin
         </div>
       )}
 
+      {suggestion && (
+        <div className={`notice ${styles.blurSuggest}`} role="region" aria-label="Blur suggestion">
+          <p>
+            <Icon name="blur" size={16} />{' '}
+            {suggestion.parts.length === 0 ? 'This entry may be sensitive'
+              : suggestion.parts.length === 1 ? 'Part of this entry may be sensitive' : `${suggestion.parts.length} parts of this entry may be sensitive`}
+            {suggestion.parts.length > 0 && ` (${[...new Set(suggestion.parts.map(p => TOPIC_LABELS[p.topic] ?? p.topic))].join(', ')})`}.
+            {' '}{suggestion.parts.length === 0 ? 'Blur it, so it stays' : suggestion.parts.length === 1 ? 'Blur it, so it stays' : 'Blur them, so they stay'} hidden until you confirm it's you?
+          </p>
+          {suggestion.parts.length > 0 && (
+            <details>
+              <summary>Which {suggestion.parts.length === 1 ? 'part' : 'parts'}?</summary>
+              <ul>{suggestion.parts.map(p => <li key={p.quote}>“{p.quote}”</li>)}</ul>
+            </details>
+          )}
+          <div className="row">
+            {suggestion.parts.length > 0 && (
+              <button type="button" className="btn btn-small btn-primary" disabled={blurBusy} onClick={() => void blurParts()}>
+                {suggestion.parts.length === 1 ? 'Blur it' : 'Blur these parts'}
+              </button>
+            )}
+            <button type="button" className={`btn btn-small ${suggestion.parts.length ? '' : 'btn-primary'}`} disabled={blurBusy} onClick={() => void blurAll()}>Blur the whole entry</button>
+            <button type="button" className="btn btn-small btn-ghost" disabled={blurBusy} onClick={() => void noThanks()}>No thanks</button>
+          </div>
+        </div>
+      )}
+
       <div className={styles.body}>
         {editing
           ? <Suspense fallback={<p className="muted"><span className="spinner" /> Opening the editor…</p>}><Editor key={editorKey} initial={content} mode={mode} onModeChange={changeMode} autoFocus
               label={`Journal entry for ${name}`}
               placeholder={isToday ? 'How was today?' : isPeriod ? 'What do you remember?' : 'What happened this day?'}
               onChange={md => saverRef.current?.update(md)}
-              onBlur={() => void saverRef.current?.flush()} /></Suspense>
+              onBlur={() => void saverRef.current?.flush()}
+              blurHidden={!blurShown} onReveal={() => void revealBlurred()} /></Suspense>
           : empty
-            ? <button type="button" className={styles.empty} onClick={() => setEditing(true)}>
+            ? <button type="button" className={styles.empty} onClick={() => void startEdit()}>
                 {isToday ? 'How was today? Tap to write…' : 'Nothing written yet. Tap to write…'}
               </button>
-            : <div className={styles.read} onDoubleClick={() => setEditing(true)}><MarkdownView markdown={content} /></div>}
+            : <div className={styles.read} onDoubleClick={() => void startEdit()}><MarkdownView markdown={content} blurred={blurredWhole} /></div>}
       </div>
 
       {/* Always shown, so a day can be tagged before (or without) writing in it. */}
       <footer className={styles.foot}>
-        <PhotoGallery entry={entry} onChange={onTags} />
+        <PhotoGallery entry={entry} onChange={onTags} blurred={blurredWhole} />
         {showMood && (
           <div className={styles.mood} role="group" aria-label={`How was ${isToday ? 'today' : 'this day'}?`}>
             <span className={styles.moodLabel}>{isToday ? 'How was today?' : 'How was it?'}</span>
@@ -356,7 +455,7 @@ export default function DayCard({ date, entry, today, onEntryChange, startEditin
             <button type="button" className={styles.summaryToggle} aria-expanded={showSummary} onClick={() => setShowSummary(s => !s)}>
               <Icon name="sparkle" size={15} /> AI summary
             </button>
-            {showSummary && <p className={styles.summaryText}>{entry.summary}</p>}
+            {showSummary && <p className={styles.summaryText}><BlurredText text={entry.summary} blurred={anyBlur} /></p>}
           </div>
         )}
         {!entry?.summary && summaryComing && !aiBusy && (
@@ -374,7 +473,7 @@ export default function DayCard({ date, entry, today, onEntryChange, startEditin
         <PeriodDialog entry={entry} defaultDate={entry.date} onClose={() => setShowPeriod(false)}
           onSaved={async e => { setShowPeriod(false); await saverRef.current?.flush(); saverRef.current?.adopt(e); onEntryChange(key, e); }} />
       )}
-      {showHistory && <RevisionsDialog date={key} label={name} onClose={() => setShowHistory(false)} onRestored={restored}
+      {showHistory && <RevisionsDialog date={key} label={name} blurred={blurredWhole} onClose={() => setShowHistory(false)} onRestored={restored}
         beforeRestore={async () => { await saverRef.current?.flush(); }} />}
     </article>
   );

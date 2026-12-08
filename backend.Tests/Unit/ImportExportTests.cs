@@ -154,7 +154,7 @@ public class ImportExportTests
         new(new DateOnly(2026, 11, 1), "A second entry for the same month.\n", ["work"], null, DateTime.UtcNow, DateTime.UtcNow, DatePrecision.Month, "Work: notes"),
         new(new DateOnly(2026, 11, 30), "A **bold** start with <u>underline</u> and *italics*.\n\n- milk\n- eggs\n\n1. one\n2. two\n", ["groceries", "Home Life"], "You shopped.", DateTime.UtcNow, DateTime.UtcNow, Starred: true, Mood: 4),
         new(new DateOnly(2026, 12, 1), "> A quote\n\nAnd a [link](https://example.com).\n", [], null, DateTime.UtcNow, DateTime.UtcNow),
-        new(new DateOnly(2026, 12, 2), "Just one line.\n", ["work"], "Work day.", DateTime.UtcNow, DateTime.UtcNow, Mood: 1),
+        new(new DateOnly(2026, 12, 2), "Just one line, with ||a part that's blurred|| in it.\n", ["work"], "Work day.", DateTime.UtcNow, DateTime.UtcNow, Mood: 1, Blurred: true),
     ];
 
     private static void AssertSameDays(ImportParseResult r, bool checkFormatting, bool tags = true, bool summaries = true)
@@ -168,6 +168,7 @@ public class ImportExportTests
             if (tags) Assert.Equal(Sample[i].Tags, r.Entries[i].Tags);
             if (summaries) Assert.Equal(Sample[i].Summary, r.Entries[i].Summary);
             Assert.Equal(Sample[i].Starred, r.Entries[i].Starred);
+            Assert.Equal(Sample[i].Blurred, r.Entries[i].Blurred);
             Assert.Equal(Sample[i].Mood, r.Entries[i].Mood);
         }
     }

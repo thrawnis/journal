@@ -8,6 +8,7 @@ import { alertDialog, confirmDialog } from '../utils/dialogs';
 import { entryKey, labelOf } from '../utils/period';
 import Icon from '../components/Icon';
 import styles from './Trash.module.css';
+import BlurredText from '../components/BlurredText';
 
 const nameOf = (t: TrashedEntry) => {
   const when = labelOf(t);
@@ -97,7 +98,7 @@ export default function Trash() {
             <li key={t.id} className={`card ${styles.item}`}>
               <div className={styles.text}>
                 <strong>{nameOf(t)}</strong>
-                <p className={styles.preview}>{t.preview || <span className="muted">Nothing written</span>}</p>
+                <p className={styles.preview}>{t.preview ? <BlurredText text={t.preview} blurred={t.blurred} /> : <span className="muted">Nothing written</span>}</p>
                 <p className={`muted ${styles.meta}`}>{daysLeft(t.removedAt)}</p>
               </div>
               <div className={styles.actions}>

@@ -13,7 +13,7 @@ namespace Journal.Services.Ai;
 public record AskTurn(string Question, string Answer);
 public record AskRequest(string Question, List<AskTurn>? History, string? From, string? To);
 /// <summary>An entry the answer drew on. <c>Date</c> is the entry's date as cited: "2024-03-05", "2024-03" / "2024" for month and year entries, or "2024-03-05/2024-03-09" for a range.</summary>
-public record AskSource(string Date, string Snippet, string? Summary, double Score, Guid Id, string Precision, string? Title);
+public record AskSource(string Date, string Snippet, string? Summary, double Score, Guid Id, string Precision, string? Title, bool Blurred = false);
 public record AskResponse(string Answer, List<AskSource> Sources, string? From, string? To, string Method);
 
 /// <summary>
@@ -105,11 +105,12 @@ public partial class AiAskService(AppDbContext db, IAiClient ai, EntryService en
         var tagNames = await tags.NamesAsync(user.Id, key);
         var docs = candidates.Select(e =>
         {
-            var plain = MarkdownText.ToPlainText(entries.Decrypt(key, e));
+            var markdown = entries.Decrypt(key, e);
+            var plain = Blur.StripMarks(MarkdownText.ToPlainText(markdown));
             var summary = EntryService.CurrentSummary(key, e, e.Ai);
             var tagText = string.Join(" ", e.Tags.Select(t => tagNames.GetValueOrDefault(t.TagId)));
             var title = e.Precision == DatePrecision.Day ? null : EntryService.DecryptTitle(key, e);
-            return new Doc(e, plain, summary, SearchService.Fold(plain + " " + summary + " " + tagText + " " + title), string.IsNullOrEmpty(title) ? null : title);
+            return new Doc(e, plain, summary, SearchService.Fold(plain + " " + summary + " " + tagText + " " + title), string.IsNullOrEmpty(title) ? null : title, Blur.Shows(e, markdown));
         }).Where(d => d.Plain.Length > 0).ToList();
 
         float[]? qv = null;
@@ -146,7 +147,7 @@ public partial class AiAskService(AppDbContext db, IAiClient ai, EntryService en
         var sources = chosen.OrderByDescending(c => c.score)
             .Select(c => new AskSource(Period.Of(c.doc.Entry).Key,
                 SearchService.Snippet(c.doc.Plain, FindAny(SearchService.Fold(c.doc.Plain), keywords)).snippet,
-                c.doc.Summary, Math.Round(c.score, 3), c.doc.Entry.Id, c.doc.Entry.Precision.ToString().ToLowerInvariant(), c.doc.Title))
+                c.doc.Summary, Math.Round(c.score, 3), c.doc.Entry.Id, c.doc.Entry.Precision.ToString().ToLowerInvariant(), c.doc.Title, c.doc.Blurred))
             .ToList();
         // Sources the answer actually cites come first.
         var cited = CitedDates(answer);
@@ -154,7 +155,7 @@ public partial class AiAskService(AppDbContext db, IAiClient ai, EntryService en
         return new AskResponse(answer, sources, from?.ToString("yyyy-MM-dd"), to?.ToString("yyyy-MM-dd"), method);
     }
 
-    private sealed record Doc(JournalEntry Entry, string Plain, string? Summary, string Folded, string? Title = null);
+    private sealed record Doc(JournalEntry Entry, string Plain, string? Summary, string Folded, string? Title = null, bool Blurred = false);
 
     private async Task<Plan> PlanAsync(string question, List<AskTurn>? history, DateOnly today, CancellationToken ct)
     {

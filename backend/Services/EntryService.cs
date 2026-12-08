@@ -101,7 +101,39 @@ public class EntryService(AppDbContext db, EncryptionService encryption, TagServ
         e.ContentEncrypted.Length > 0 && ai?.ProcessedHash != e.ContentHash,
         ai?.ProcessedAt, ai?.Error,
         e.Precision.ToString().ToLowerInvariant(), Period.Of(e).Key, e.Precision == DatePrecision.Day ? null : DecryptTitle(key, e),
-        e.Starred, PhotoService.Dtos(e.Photos));
+        e.Starred, PhotoService.Dtos(e.Photos), e.Blurred, Blur.Current(key, e, ai));
+
+    /// <summary>Blurs (or stops blurring) a whole entry. Like starring, not an edit: the version doesn't change.</summary>
+    public async Task<JournalEntry?> SetBlurredAsync(string userId, EntryRef r, bool blurred)
+    {
+        var entry = await FindOrCreateDayAsync(userId, r);
+        if (entry is null) return null;
+        entry.Blurred = blurred;
+        await db.SaveChangesAsync();
+        return entry;
+    }
+
+    /// <summary>
+    /// The person said no to the AI's suggestion of what to blur (or took it some other way): it's put aside,
+    /// and those passages aren't suggested again.
+    /// </summary>
+    public async Task<bool> DismissBlurSuggestionAsync(string userId, Guid id)
+    {
+        var entry = await db.Entries.Include(e => e.Ai).FirstOrDefaultAsync(e => e.Id == id && e.UserId == userId);
+        if (entry is null) return false;
+        if (entry.Ai is not { } ai) return true;
+        var key = await KeyAsync(userId);
+        var rejected = Blur.Rejected(key, ai);
+        if (Blur.Stored(key, entry, ai) is { } s)
+        {
+            if (s.Whole) rejected.Add(Blur.WholeKey);
+            foreach (var p in s.Parts) rejected.Add(p.Quote);
+            ai.BlurRejectedEncrypted = Blur.SealRejected(key, rejected);
+        }
+        ai.BlurSuggestionEncrypted = null;
+        await db.SaveChangesAsync();
+        return true;
+    }
 
     public const int MinMood = 1, MaxMood = 5;
 

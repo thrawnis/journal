@@ -26,3 +26,7 @@
 .nav:disabled { opacity: 0; pointer-events: none; }
 .prev { left: 4px; }
 .next { right: 4px; }
+
+/* A blurred entry's photos. */
+.hidden img { filter: blur(18px); transform: scale(1.1); }
+.hidden .thumb { overflow: hidden; }

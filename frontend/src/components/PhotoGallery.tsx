@@ -4,6 +4,7 @@ import { errorMessage } from '../api/client';
 import type { Entry, Photo } from '../api/types';
 import { alertDialog, confirmDialog } from '../utils/dialogs';
 import { photoCache } from '../utils/photoCache';
+import { revealBlurred, useBlurShown } from '../utils/blur';
 import { MAX_PHOTOS, preparePhoto } from '../utils/photoResize';
 import Icon from './Icon';
 import Modal from './Modal';
@@ -32,16 +33,20 @@ function Thumb({ photo, label, onOpen }: { photo: Photo; label: string; onOpen: 
 }
 
 /** An entry's photos, below its text. Opening one shows it large, where it can be moved or removed. */
-export default function PhotoGallery({ entry, onChange }: { entry: Entry | null; onChange: (e: Entry) => void }) {
+export default function PhotoGallery({ entry, onChange, blurred }: { entry: Entry | null; onChange: (e: Entry) => void; blurred?: boolean }) {
   const photos = entry?.photos ?? [];
   const [open, setOpen] = useState<number | null>(null);
+  // A blurred entry's photos are blurred too, and open once the person confirms it's them.
+  const shown = useBlurShown();
+  const hidden = !!blurred && !shown;
   if (!entry || !photos.length) return null;
+  const openAt = async (i: number) => { if (!hidden || (await revealBlurred())) setOpen(i); };
   return (
-    <div className={`${styles.gallery} ${photos.length === 1 ? styles.single : ''}`} aria-label="Photos" role="group">
+    <div className={`${styles.gallery} ${photos.length === 1 ? styles.single : ''} ${hidden ? styles.hidden : ''}`} aria-label="Photos" role="group">
       {photos.map((p, i) => (
-        <Thumb key={p.id} photo={p} label={`Photo ${i + 1} of ${photos.length}`} onOpen={() => setOpen(i)} />
+        <Thumb key={p.id} photo={p} label={hidden ? `Blurred photo ${i + 1} of ${photos.length}` : `Photo ${i + 1} of ${photos.length}`} onOpen={() => void openAt(i)} />
       ))}
-      {open !== null && photos[open] && (
+      {open !== null && photos[open] && !hidden && (
         <Viewer entry={entry} index={open} onIndex={setOpen} onClose={() => setOpen(null)} onChange={onChange} />
       )}
     </div>

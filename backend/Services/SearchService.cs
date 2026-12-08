@@ -9,7 +9,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Journal.Services;
 
 public record SearchHit(string Date, string Snippet, List<int[]> Highlights, int Score, int WordCount, List<TagDto> Tags, string? Summary,
-    Guid Id, string Precision, string Period, string? Title, bool Starred = false, int? Mood = null);
+    Guid Id, string Precision, string Period, string? Title, bool Starred = false, int? Mood = null, bool Blurred = false);
 public record SearchResponse(List<SearchHit> Results, int Total, bool Truncated);
 
 /// <summary>
@@ -146,7 +146,7 @@ public partial class SearchService(AppDbContext db, EntryService entries, TagSer
             var summary = EntryService.CurrentSummary(key, e, e.Ai);
             var title = e.Precision == DatePrecision.Day ? null : EntryService.DecryptTitle(key, e);
             if (markdown.Length == 0 && e.Tags.Count == 0 && string.IsNullOrEmpty(title) && !e.Starred) continue;
-            var plain = MarkdownText.ToPlainText(markdown);
+            var plain = Blur.StripMarks(MarkdownText.ToPlainText(markdown));
             var entryTagNames = e.Tags.Select(x => tagNames.GetValueOrDefault(x.TagId)).OfType<string>().ToList();
             var folded = Fold(plain);
             var foldedExtra = Fold(string.Join(" ", entryTagNames) + " " + (summary ?? "") + " " + title);
@@ -168,7 +168,7 @@ public partial class SearchService(AppDbContext db, EntryService entries, TagSer
             var (snippet, ranges) = Snippet(plain, highlights);
             hits.Add(new SearchHit(e.EntryDate.ToString("yyyy-MM-dd"), snippet, ranges, score, e.WordCount,
                 EntryService.TagDtos(e.Tags, tagNames),
-                summary, e.Id, e.Precision.ToString().ToLowerInvariant(), Period.Of(e).Key, string.IsNullOrEmpty(title) ? null : title, e.Starred, mood));
+                summary, e.Id, e.Precision.ToString().ToLowerInvariant(), Period.Of(e).Key, string.IsNullOrEmpty(title) ? null : title, e.Starred, mood, Blur.Shows(e, markdown)));
         }
         if (sort == "relevance") hits = hits.OrderByDescending(h => h.Score).ThenByDescending(h => h.Date, StringComparer.Ordinal).ToList();
         var total = hits.Count;

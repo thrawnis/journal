@@ -1,6 +1,7 @@
 import { Marked } from 'marked';
 import DOMPurify from 'dompurify';
 import { WIKI_LINK, isInternalHref, wikiHref } from './wikiLinks';
+import { BLUR_MARK, scramble } from './blurText';
 
 /**
  * Markdown → safe HTML for reading. The dialect matches the server's:
@@ -8,6 +9,7 @@ import { WIKI_LINK, isInternalHref, wikiHref } from './wikiLinks';
  * Everything goes through DOMPurify; links open in a new tab without a referrer;
  * remote images are not loaded (they'd tell other servers when you read your journal).
  * `[[links]]` to other entries become in-app links (`data-internal`), which MarkdownView opens with the router.
+ * `||blurred||` passages become `<span data-blur>`; while blurred text is hidden, their text is replaced (see hideBlurred).
  */
 const md = new Marked({ gfm: true, breaks: false });
 const escapeHtml = (s: string) => s.replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -21,6 +23,15 @@ md.use({
       return m ? { type: 'wikiLink', raw: m[0], target: m[1].trim(), label: m[2]?.trim() || null } : undefined;
     },
     renderer: token => `<a href="${escapeHtml(wikiHref(token.target))}" data-internal="">${escapeHtml(token.label || token.target)}</a>`,
+  }, {
+    name: 'blurMark',
+    level: 'inline',
+    start: (src: string) => { const i = src.indexOf('||'); return i < 0 ? undefined : i; },
+    tokenizer(src: string) {
+      const m = new RegExp(`^${BLUR_MARK.source}`).exec(src);
+      return m ? { type: 'blurMark', raw: m[0], text: m[1], tokens: this.lexer.inlineTokens(m[1]) } : undefined;
+    },
+    renderer(token) { return `<span data-blur="">${this.parser.parseInline(token.tokens ?? [])}</span>`; },
   }],
 });
 
@@ -54,13 +65,45 @@ function hook() {
 }
 
 const ALLOWED_TAGS = ['p', 'br', 'strong', 'b', 'em', 'i', 'u', 's', 'del', 'code', 'pre', 'blockquote', 'ul', 'ol', 'li',
-  'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'hr', 'a', 'table', 'thead', 'tbody', 'tr', 'th', 'td', 'input', 'img', 'mark', 'sub', 'sup'];
-const ALLOWED_ATTR = ['href', 'title', 'type', 'checked', 'disabled', 'align', 'alt', 'src', 'start', 'data-blocked-src', 'data-internal'];
+  'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'hr', 'a', 'table', 'thead', 'tbody', 'tr', 'th', 'td', 'input', 'img', 'mark', 'sub', 'sup', 'span'];
+const ALLOWED_ATTR = ['href', 'title', 'type', 'checked', 'disabled', 'align', 'alt', 'src', 'start', 'data-blocked-src', 'data-internal', 'data-blur'];
 
-export function renderMarkdown(text: string): string {
+export interface BlurOptions {
+  /** Blurred passages are hidden: their text is replaced with stand-in text, so the real words aren't on the page. */
+  hideMarks?: boolean;
+  /** The whole entry is hidden that way. */
+  whole?: boolean;
+}
+
+export function renderMarkdown(text: string, blur?: BlurOptions): string {
   hook();
   const html = md.parse(text ?? '', { async: false }) as string;
-  return DOMPurify.sanitize(html, { ALLOWED_TAGS, ALLOWED_ATTR });
+  const safe = DOMPurify.sanitize(html, { ALLOWED_TAGS, ALLOWED_ATTR });
+  return blur?.hideMarks || blur?.whole ? hideBlurred(safe, !!blur.whole) : safe;
+}
+
+/**
+ * Hidden blurred text: words become stand-in letters, pictures and links go (a link's address would give it away), and
+ * each hidden passage can be selected to show it (MarkdownView asks the person to confirm it's them).
+ */
+function hideBlurred(html: string, whole: boolean): string {
+  const t = document.createElement('template');
+  t.innerHTML = html;
+  const roots: ParentNode[] = whole ? [t.content] : [...t.content.querySelectorAll('span[data-blur]')].filter(s => !s.parentElement?.closest('span[data-blur]'));
+  for (const root of roots) {
+    root.querySelectorAll('img').forEach(i => i.remove());
+    root.querySelectorAll('a').forEach(a => { const s = document.createElement('span'); s.append(...a.childNodes); a.replaceWith(s); });
+    const walk = document.createTreeWalker(root as Node, NodeFilter.SHOW_TEXT);
+    for (let n = walk.nextNode(); n; n = walk.nextNode()) n.nodeValue = scramble(n.nodeValue ?? '');
+    if (root instanceof HTMLElement) {
+      root.className = 'blurred';
+      root.setAttribute('role', 'button');
+      root.setAttribute('tabindex', '0');
+      root.setAttribute('aria-label', 'Blurred text. Select to show it.');
+      root.setAttribute('title', 'Blurred: select to show');
+    }
+  }
+  return t.innerHTML;
 }
 
 /** The text a person reads, without formatting (for comparisons and previews). */

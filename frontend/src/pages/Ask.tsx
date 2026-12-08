@@ -11,6 +11,7 @@ import { periodLabel, periodStart } from '../utils/period';
 import type { AskSource } from '../api/types';
 import Icon from '../components/Icon';
 import styles from './Ask.module.css';
+import BlurredText from '../components/BlurredText';
 
 const examples = [
   'What did I do last weekend?',
@@ -144,7 +145,7 @@ function Turn({ m, onRetry }: { m: AskMessage; onRetry: () => void }) {
             {showSources && (
               <ul>
                 {m.sources.map(s => (
-                  <li key={s.id}><Link to={sourceLink(s)}><strong>{sourceName(s)}</strong></Link> — {s.summary ?? s.snippet}</li>
+                  <li key={s.id}><Link to={sourceLink(s)}><strong>{sourceName(s)}</strong></Link> — <BlurredText text={s.summary ?? s.snippet} blurred={s.blurred} /></li>
                 ))}
               </ul>
             )}

@@ -9,7 +9,7 @@ namespace Journal.Services.Formats;
 
 public record ExportEntry(DateOnly Date, string Markdown, IReadOnlyList<string> Tags, string? Summary, DateTime CreatedAt, DateTime UpdatedAt,
     DatePrecision Precision = DatePrecision.Day, string? Title = null, bool Starred = false, int? Mood = null, IReadOnlyList<JournalRef>? Journals = null,
-    DateOnly? End = null, IReadOnlyList<ExportPhoto>? Photos = null)
+    DateOnly? End = null, IReadOnlyList<ExportPhoto>? Photos = null, bool Blurred = false)
 {
     public Period Period => new(Date, Precision, Precision == DatePrecision.Range ? End : null);
 }
@@ -39,6 +39,7 @@ public static class JournalExport
     {
         var lines = new List<string>();
         if (e.Starred) lines.Add("Starred: yes");
+        if (e.Blurred) lines.Add("Blurred: yes");
         if (e.Mood is { } m) lines.Add($"Mood: {m}/5");
         if (e.Journals is { Count: > 0 } js) lines.Add("Journals: " + string.Join(", ", js.Select(j => j.Name)));
         if (o.IncludeTags && e.Tags.Count > 0) lines.Add("Tags: " + string.Join(", ", e.Tags));
@@ -117,6 +118,7 @@ public static class JournalExport
                     w.Write($"date: {e.Period.Key}\n");
                     if (!e.Period.IsDay && !string.IsNullOrWhiteSpace(e.Title)) w.Write("title: " + YamlString(e.Title.Trim()) + "\n");
                     if (e.Starred) w.Write("starred: true\n");
+                    if (e.Blurred) w.Write("blurred: true\n");
                     if (e.Mood is { } mood) w.Write($"mood: {mood}\n");
                     if (e.Journals is { Count: > 0 } js) w.Write("journals: [" + string.Join(", ", js.Select(j => YamlString(j.Name))) + "]\n");
                     if (o.IncludeTags && e.Tags.Count > 0) w.Write("tags: [" + string.Join(", ", e.Tags.Select(YamlString)) + "]\n");
@@ -157,7 +159,8 @@ public static class JournalExport
                 e.CreatedAt, e.UpdatedAt,
                 e.Period.IsDay || string.IsNullOrWhiteSpace(e.Title) ? null : e.Title.Trim(),
                 e.Starred ? true : null, e.Mood, e.Journals is { Count: > 0 } js ? js.ToList() : null,
-                Photos: e.Photos is { Count: > 0 } ps ? ps.Select(p => new JsonPhoto(p.DataUrl)).ToList() : null)).ToList()),
+                Photos: e.Photos is { Count: > 0 } ps ? ps.Select(p => new JsonPhoto(p.DataUrl)).ToList() : null,
+                Blurred: e.Blurred ? true : null)).ToList()),
             new JsonSerializerOptions { WriteIndented = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
                 DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull });
 }
@@ -169,7 +172,7 @@ public record JsonExport(string Format, int Version, DateTime ExportedAt, List<J
 /// <summary>One entry in the JSON export. <c>Date</c> is "2026-06-01" for a day, or "2026-06-01/2026-06-05", "2026-06" or "2026" for a range, month or year entry (which can have a title).
 /// <c>Ref</c> is only sent by the import review screen, to match what the import does to its rows (never exported).</summary>
 public record JsonExportEntry(string Date, string Content, List<string>? Tags, string? Summary, DateTime? CreatedAt, DateTime? UpdatedAt, string? Title = null,
-    bool? Starred = null, int? Mood = null, List<JournalRef>? Journals = null, string? Ref = null, List<JsonPhoto>? Photos = null);
+    bool? Starred = null, int? Mood = null, List<JournalRef>? Journals = null, string? Ref = null, List<JsonPhoto>? Photos = null, bool? Blurred = null);
 
 /// <summary>A photo in the JSON export: the picture as a data URL ("data:image/jpeg;base64,…"). The import review screen also sends a preview.</summary>
 public record JsonPhoto(string Image, string? Thumb = null);

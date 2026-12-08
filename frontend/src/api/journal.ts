@@ -37,6 +37,12 @@ export const entriesApi = {
   setTags: (key: string, names: string[]) => api.put<Entry>(`/entries/${key}/tags`, { names }).then(r => r.data),
   /** Stars or unstars an entry (not an edit: its version doesn't change). */
   star: (key: string, starred: boolean) => api.put<Entry>(`/entries/${key}/star`, { starred }).then(r => r.data),
+  /** Blurs a whole entry (or stops): not an edit, its version doesn't change. */
+  blur: (key: string, blurred: boolean) => api.put<Entry>(`/entries/${key}/blur`, { blurred }).then(r => r.data),
+  /** "No thanks" to the AI's suggestion of what to blur: it isn't suggested again. */
+  dismissBlurSuggestion: (id: string) => api.post(`/entries/${id}/blur-suggestion/dismiss`),
+  /** Checks the "confirm it's you" token before blurred text is shown (for `minutes`). */
+  showBlurred: (reauthToken: string) => api.post<{ minutes: number }>('/entries/blurred/show', { reauthToken }).then(r => r.data),
   /** Rates a day 1–5, or clears its rating (a rating belongs to the day, not to one of its entries). */
   mood: (date: string, mood: number | null) => api.put<{ date: string; mood: number | null }>(`/entries/${date}/mood`, { mood }).then(r => r.data),
   /** Every rated day, for the calendars. */
@@ -151,7 +157,7 @@ export const aiApi = {
 
 export const settingsApi = {
   get: () => api.get<Settings>('/settings').then(r => r.data),
-  update: (s: Partial<Pick<Settings, 'theme' | 'fontSize' | 'pageWidth' | 'weekStartsOn' | 'timeZoneId' | 'aiEnabled' | 'aiAutoSummary' | 'aiAutoTags' | 'aiSearch' | 'moodEnabled'>>) =>
+  update: (s: Partial<Pick<Settings, 'theme' | 'fontSize' | 'pageWidth' | 'weekStartsOn' | 'timeZoneId' | 'aiEnabled' | 'aiAutoSummary' | 'aiAutoTags' | 'aiSearch' | 'moodEnabled' | 'aiBlurSuggest' | 'aiBlurTopics'>>) =>
     api.put<Settings>('/settings', s).then(r => r.data),
   activity: () => api.get<ActivityItem[]>('/activity').then(r => r.data),
   deleteAccount: (reauthToken: string, confirmUserName: string) => api.post('/account/delete', { reauthToken, confirmUserName }),

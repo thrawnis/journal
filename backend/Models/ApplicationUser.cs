@@ -43,6 +43,10 @@ public class ApplicationUser : IdentityUser
     public bool AiAutoTags { get; set; } = true;
     /// <summary>Let AI search and "ask your journal" read entries.</summary>
     public bool AiSearch { get; set; } = true;
+    /// <summary>Let the AI suggest passages to blur, on the topics in <see cref="AiBlurTopics"/>.</summary>
+    public bool AiBlurSuggest { get; set; } = true;
+    /// <summary><see cref="Services.BlurTopics"/> flags.</summary>
+    public int AiBlurTopics { get; set; } = (int)Journal.Services.BlurTopics.All;
 
     // ── Writing reminders by email (off until the user adds and confirms an address; needs SMTP in .env) ──
     /// <summary>Where reminders go, encrypted with the account's key.</summary>

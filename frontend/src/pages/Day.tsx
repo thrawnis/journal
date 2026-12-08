@@ -15,6 +15,8 @@ import CalendarDialog from '../components/CalendarDialog';
 import Icon from '../components/Icon';
 import Backlinks from '../components/Backlinks';
 import styles from './Day.module.css';
+import BlurredText from '../components/BlurredText';
+import { isBlurred } from '../utils/blurText';
 
 /**
  * One day on its own: write for any date, step through days, see the same date in other years.
@@ -115,7 +117,7 @@ export default function Day() {
           {others.map(o => (
             <Link key={o.id} to={feedPath(o)} className={`card ${styles.other}`}>
               <span className={styles.year}>{o.date.slice(0, 4)}</span>
-              <span className={styles.otherText}>{o.summary ?? previewOf(o.content, 280)}</span>
+              <span className={styles.otherText}><BlurredText text={o.summary ?? previewOf(o.content, 280)} blurred={isBlurred(o)} /></span>
               <span className={styles.readMore}>Read the whole entry</span>
             </Link>
           ))}

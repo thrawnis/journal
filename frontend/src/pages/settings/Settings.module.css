@@ -79,3 +79,6 @@
 .journalOptions { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: center; font-size: 0.875rem; color: var(--muted); }
 .journalOption { display: inline-flex; align-items: center; gap: 6px; }
 .journalOption :global(.select) { min-height: 32px; padding-top: 2px; padding-bottom: 2px; font-size: 0.875rem; width: auto; }
+
+.topics { border: 0; margin: -4px 0 12px; padding: 0 0 0 4px; display: flex; flex-direction: column; gap: 6px; }
+.topics:disabled { opacity: 0.6; }

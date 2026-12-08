@@ -10,7 +10,7 @@ import ReauthHost from '../components/ReauthHost';
 export const baseSettings: Settings = {
   userName: 'alice', role: 'User', theme: 'system', fontSize: 'medium', pageWidth: 'normal', weekStartsOn: 0, timeZoneId: 'UTC',
   aiEnabled: false, aiAutoSummary: true, aiAutoTags: true, aiSearch: true, aiServerConfigured: true, aiSemanticSearch: true,
-  createdAt: '2026-01-01T00:00:00Z', moodEnabled: false,
+  createdAt: '2026-01-01T00:00:00Z', moodEnabled: false, aiBlurSuggest: true, aiBlurTopics: ['health', 'sexual', 'mental', 'other'],
 };
 
 export function fakeAuth(patch: Partial<AuthState> = {}, settings: Partial<Settings> = {}): AuthState {

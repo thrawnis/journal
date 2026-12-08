@@ -33,4 +33,8 @@ public class EntryAiData
     [MaxLength(300)] public string? Error { get; set; }
     /// <summary>JSON list of tag names the person removed after the AI added them (encrypted), so they don't come back.</summary>
     public string? RejectedTagsEncrypted { get; set; }
+    /// <summary>The AI's suggestion of what to blur (JSON <see cref="Services.BlurSuggestion"/>, encrypted), made from ProcessedHash's text.</summary>
+    public string? BlurSuggestionEncrypted { get; set; }
+    /// <summary>JSON list of passages (and "whole") the person said no to blurring (encrypted), so they aren't suggested again.</summary>
+    public string? BlurRejectedEncrypted { get; set; }
 }

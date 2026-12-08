@@ -161,6 +161,8 @@ public static class Purpose
     public const string Summary = "entry.summary";
     public const string Embedding = "entry.embedding";
     public const string RejectedTags = "entry.rejected-tags";
+    public const string BlurSuggestion = "entry.blur-suggestion";
+    public const string BlurRejected = "entry.blur-rejected";
     public const string TagName = "tag.name";
     public const string SavedSearches = "user.saved-searches";
     public const string ReminderEmail = "user.reminder-email";

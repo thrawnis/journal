@@ -8,6 +8,7 @@ import type { Settings, Tokens } from '../api/types';
 import { unsaved } from '../utils/unsaved';
 import { clearAskHistory } from '../utils/askStore';
 import { photoCache } from '../utils/photoCache';
+import { blurReveal } from '../utils/blur';
 import { privateJournals } from '../utils/privateJournals';
 import { dialogStore } from '../utils/dialogs';
 import { reauthStore } from '../utils/reauth';
@@ -25,6 +26,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     clearAskHistory();
     photoCache.clear();
     privateJournals.clear();
+    blurReveal.hide();
     dialogStore.clearAll();
     reauthStore.finish(null);
     setStatus('signedOut');

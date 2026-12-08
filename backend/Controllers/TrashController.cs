@@ -19,7 +19,8 @@ public class TrashController(Trash trash, EntryService entries, TagService tags,
         var list = await trash.Of(UserId).AsNoTracking().OrderByDescending(e => e.DeletedAt).Take(1000).ToListAsync();
         return Ok(list.Select(e =>
         {
-            var plain = MarkdownText.ToPlainText(entries.Decrypt(key, e)).Trim();
+            var md = entries.Decrypt(key, e);
+            var plain = Blur.StripMarks(MarkdownText.ToPlainText(md)).Trim();
             return new
             {
                 id = e.Id,
@@ -29,6 +30,7 @@ public class TrashController(Trash trash, EntryService entries, TagService tags,
                 title = e.Precision == Models.DatePrecision.Day ? null : EntryService.DecryptTitle(key, e),
                 preview = plain.Length > 200 ? plain[..200] + "…" : plain,
                 wordCount = e.WordCount,
+                blurred = Blur.Shows(e, md),
                 deletedAt = e.DeletedAt,
                 removedAt = e.DeletedAt!.Value.AddDays(Trash.KeepDays),
             };

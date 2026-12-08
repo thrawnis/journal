@@ -495,7 +495,7 @@ export default function Import() {
                 </>
               ) : (
                 <>
-                  <div className={styles.preview}>{d.content.trim() ? <MarkdownView markdown={d.content} /> : <p className="muted">No text.</p>}</div>
+                  <div className={styles.preview}>{d.content.trim() ? <MarkdownView markdown={d.content} blurred={d.blurred} /> : <p className="muted">No text.</p>}</div>
                   {!!d.photos?.length && (
                     <ul className={styles.photos} aria-label="Photos">
                       {d.photos.map((p, i) => (

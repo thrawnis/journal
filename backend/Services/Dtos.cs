@@ -7,7 +7,8 @@ public record EntryDto(
     Guid Id, string Date, string Content, int Version, int WordCount,
     DateTime CreatedAt, DateTime UpdatedAt,
     List<TagDto> Tags, string? Summary, bool AiStale, DateTime? AiProcessedAt, string? AiError,
-    string Precision, string Period, string? Title, bool Starred = false, List<PhotoDto>? Photos = null);
+    string Precision, string Period, string? Title, bool Starred = false, List<PhotoDto>? Photos = null,
+    bool Blurred = false, BlurSuggestion? BlurSuggestion = null);
 
 /// <summary>A photo in an entry's gallery (the picture itself is fetched by id).</summary>
 public record PhotoDto(Guid Id, int Width, int Height);
@@ -18,4 +19,6 @@ public record SetPeriodRequest(string Period, string? Title);
 public record SaveEntryRequest(string Content, int BaseVersion);
 public record SetTagsRequest(List<string> Names);
 public record StarRequest(bool Starred);
+public record BlurRequest(bool Blurred);
+public record ShowBlurredRequest(string? ReauthToken);
 public record MoodRequest(int? Mood);

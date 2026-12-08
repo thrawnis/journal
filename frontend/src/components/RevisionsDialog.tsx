@@ -6,13 +6,16 @@ import { alertDialog, confirmDialog } from '../utils/dialogs';
 import { dateTime, longDate } from '../utils/dates';
 import Modal from './Modal';
 import MarkdownView from './MarkdownView';
+import BlurredText from './BlurredText';
 import styles from './RevisionsDialog.module.css';
 
 const reasons: Record<string, string> = {
   edit: 'While editing', import: 'Before an import', restore: 'Before restoring', 'big-change': 'Before a big change',
 };
 
-export default function RevisionsDialog({ date, label, onClose, onRestored, beforeRestore }: {
+export default function RevisionsDialog({ date, label, onClose, onRestored, beforeRestore, blurred }: {
+  /** The entry is blurred as a whole: so are its earlier versions. */
+  blurred?: boolean;
   /** The entry's key (a day's date, or an entry id). */
   date: string;
   /** How the entry is named in the title; the date when absent. */
@@ -63,12 +66,12 @@ export default function RevisionsDialog({ date, label, onClose, onRestored, befo
                 <button type="button" className={styles.item} onClick={() => void view(r.id)}>
                   <span className={styles.when}>{dateTime(r.savedAt)}</span>
                   <span className={styles.meta}>{reasons[r.reason] ?? r.reason} · {r.wordCount} words</span>
-                  <span className={styles.preview}>{r.preview || <em>(empty)</em>}</span>
+                  <span className={styles.preview}>{r.preview ? <BlurredText text={r.preview} blurred={blurred || r.blurred} /> : <em>(empty)</em>}</span>
                 </button>
               </li>
             ))}
           </ul>)}
-      {open && <MarkdownView markdown={open.content} />}
+      {open && <MarkdownView markdown={open.content} blurred={blurred} />}
     </Modal>
   );
 }

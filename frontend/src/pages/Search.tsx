@@ -16,10 +16,13 @@ import { wildcardMatcher } from '../utils/wildcard';
 import Icon from '../components/Icon';
 import styles from './Search.module.css';
 import { journalColor } from '../utils/journals';
+import BlurredText from '../components/BlurredText';
+import { useBlurShown } from '../utils/blur';
 
 /** Keyword / date / tag search. The query lives in the URL so Back returns to the same results. */
 export default function Search() {
   usePageTitle('Journal');
+  const blurShown = useBlurShown();
   const { settings } = useAuth();
   const [params, setParams] = useSearchParams();
   const q = params.get('q') ?? '';
@@ -230,7 +233,9 @@ export default function Search() {
                     {r.mood && <span className={styles.rating} style={{ background: moodColor(r.mood) }} title={`Rated ${moodLabel(r.mood)}`}>{r.mood} · {moodWord(r.mood)}</span>}
                   </span>
                   <span className={styles.snippet}>
-                    {highlightPieces(r.snippet, r.highlights).map((p, i) => p.hit ? <mark key={i}>{p.text}</mark> : <span key={i}>{p.text}</span>)}
+                    {r.blurred && !blurShown
+                      ? <BlurredText text={r.snippet} blurred />
+                      : highlightPieces(r.snippet, r.highlights).map((p, i) => p.hit ? <mark key={i}>{p.text}</mark> : <span key={i}>{p.text}</span>)}
                   </span>
                   {r.tags.length > 0 && (
                     <span className={styles.rtags}>

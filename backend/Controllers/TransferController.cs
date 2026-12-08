@@ -22,12 +22,12 @@ public class TransferController(AppDbContext db, EntryService entries, TagServic
     /// day of its period; <c>Note</c> says why it should be checked (only part of a date, or a range of dates, was given).
     /// </summary>
     public record ParsedDay(string Date, string Content, List<string> Tags, string? Summary, int Words, string Precision, string? Title, string? Note,
-        bool Starred = false, int? Mood = null, List<JournalRef>? Journals = null, string? End = null, List<string>? Photos = null);
+        bool Starred = false, int? Mood = null, List<JournalRef>? Journals = null, string? End = null, List<string>? Photos = null, bool Blurred = false);
     private static List<ParsedDay> Days(IEnumerable<ImportedEntry> entries) => entries
         .Select(e => new ParsedDay(e.Date.ToString("yyyy-MM-dd"), EntryService.Normalize(e.Markdown), e.Tags, e.Summary, MarkdownText.WordCount(e.Markdown),
             e.Precision.ToString().ToLowerInvariant(), e.Title, e.Note, e.Starred, e.Mood, e.Journals,
             e.Period.Precision == DatePrecision.Range ? e.Period.End.ToString("yyyy-MM-dd") : null,
-            e.Photos is { Count: > 0 } ps ? ps.Select(p => new ExportPhoto(p.Image, PhotoService.Sniff(p.Image) ?? "image/jpeg").DataUrl).ToList() : null))
+            e.Photos is { Count: > 0 } ps ? ps.Select(p => new ExportPhoto(p.Image, PhotoService.Sniff(p.Image) ?? "image/jpeg").DataUrl).ToList() : null, e.Blurred))
         .ToList();
 
     /// <summary>An example file in the structure the importer reads.</summary>
@@ -151,7 +151,7 @@ public class TransferController(AppDbContext db, EntryService entries, TagServic
             EntryService.CurrentSummary(key, e, e.Ai), e.CreatedAt, e.UpdatedAt,
             e.Precision, e.Precision == DatePrecision.Day ? null : EntryService.DecryptTitle(key, e), e.Starred, null,
             e.Tags.Where(t => names.Journals.ContainsKey(t.TagId)).Select(t => new JournalRef(names[t.TagId], names.Journals[t.TagId]))
-                .OrderBy(j => j.Name, StringComparer.OrdinalIgnoreCase).ToList(), e.PeriodEnd, pictures.GetValueOrDefault(e.Id))).ToList();
+                .OrderBy(j => j.Name, StringComparer.OrdinalIgnoreCase).ToList(), e.PeriodEnd, pictures.GetValueOrDefault(e.Id), e.Blurred)).ToList();
         items = WithRatings(items, (await entries.MoodsAsync(UserId)).Where(m => (fromDate is null || m.Key >= fromDate) && (toDate is null || m.Key <= toDate)));
         var options = new ExportOptions(includeTags, summaries);
         var stamp = DateTime.UtcNow.ToString("yyyy-MM-dd");

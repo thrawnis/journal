@@ -25,6 +25,8 @@ export interface ReviewDay {
   journalColors?: Record<string, JournalColor | null | undefined>;
   summary?: string | null;
   starred?: boolean;
+  /** Blurred as a whole (from the file). */
+  blurred?: boolean;
   /** Days only. */
   mood?: number | null;
   include: boolean;
@@ -56,7 +58,7 @@ function readRows(parsed: ParsedImport): ReviewDay[] {
     content: d.content, tags: d.tags.join(', '),
     journals: (d.journals ?? []).map(j => j.name).join(', '),
     journalColors: Object.fromEntries((d.journals ?? []).map(j => [fold(j.name), j.color])),
-    summary: d.summary, starred: !!d.starred, mood: d.mood ?? null, include: true, note: d.note ?? null,
+    summary: d.summary, starred: !!d.starred, blurred: !!d.blurred, mood: d.mood ?? null, include: true, note: d.note ?? null,
     ...(d.photos?.length ? { photos: d.photos.map(image => ({ image })) } : {}),
   }));
   if (parsed.undated?.trim()) {
@@ -173,6 +175,7 @@ export function toImportFile(days: ReviewDay[], which: (d: ReviewDay) => boolean
       ...(title ? { title } : {}),
       ...(tagList(d.journals).length ? { journals: tagList(d.journals).map(name => ({ name, color: d.journalColors?.[fold(name)] ?? null })) } : {}),
       ...(d.starred ? { starred: true } : {}),
+      ...(d.blurred ? { blurred: true } : {}),
       ...(d.precision === 'day' && d.mood ? { mood: d.mood } : {}),
       ...(d.photos?.length ? { photos: d.photos.map(p => ({ image: p.image, ...(p.thumb ? { thumb: p.thumb } : {}) })) } : {}),
       ref: String(d.key),

@@ -26,3 +26,8 @@
   font-family: var(--mono); font-size: 0.9375rem; line-height: 1.6; padding: 2px 0 8px; overflow: hidden;
 }
 .note { font-size: 0.8125rem; color: var(--muted); margin: 6px 0 0; }
+
+/* Blurred parts while blurred text is hidden (selecting one asks to show them). */
+.wrap[data-blur-hidden] :global([data-blur]) { filter: blur(5px); cursor: pointer; user-select: none; }
+.covered { padding: 18px; border: 1px dashed var(--border-strong); border-radius: var(--radius-sm); display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.covered p { margin: 0 0 4px; flex-basis: 100%; }

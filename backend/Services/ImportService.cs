@@ -111,7 +111,7 @@ public class ImportService(AppDbContext db, EntryService entries, TagService tag
             string? newText;
             // Photos the entry doesn't have yet (all of them, for a new entry).
             var newPhotos = incomingPhotos[n].Where(p => current is null || !had.TryGetValue(current.Id, out var hs) || !hs.Contains(p.hash)).ToList();
-            var marks = item.Starred || item.Journals is { Count: > 0 } || incomingPhotos[n].Count > 0;
+            var marks = item.Starred || item.Blurred || item.Journals is { Count: > 0 } || incomingPhotos[n].Count > 0;
             var nothing = incoming.Length == 0 && item.Tags.Count == 0 && !marks && (period.IsDay || title.Length == 0 || current is not null);
             if (nothing && newRating) { action = "rated"; newText = null; appended++; }
             else if (nothing) { action = "empty"; newText = null; skipped++; }
@@ -167,6 +167,8 @@ public class ImportService(AppDbContext db, EntryService entries, TagService tag
         if (entry is null) return;
         // A star is added (never removed).
         if (item.Starred) entry.Starred = true;
+        // Blurring too: an import never shows what was blurred.
+        if (item.Blurred) entry.Blurred = true;
         // Journals: made if missing (in the color the file gives), and the entry put in them.
         var journals = JournalImport.CleanJournals(item.Journals) ?? [];
         var journalTags = await tags.GetOrCreateAsync(userId, key, journals.Select(j => j.Name));

@@ -199,3 +199,14 @@ article[data-jumped] { animation: jumped 2.4s ease-out; }
   100% { box-shadow: 0 0 0 3px transparent; }
 }
 @media (prefers-reduced-motion: reduce) { article[data-jumped] { animation: none; outline: 3px solid var(--accent); } }
+
+/* ── Blurred text (utils/blur.ts) ───────────────────────────────────────── */
+/* Hidden: stand-in text (never the real words), blurred; selecting it asks the person to confirm it's them. */
+.blurred { filter: blur(5px); cursor: pointer; user-select: none; -webkit-user-select: none; border-radius: 4px; }
+.blurred:focus-visible { filter: blur(3px); outline: 2px solid var(--accent); outline-offset: 2px; }
+/* Shown: a quiet mark, so it's clear what's blurred when hidden. */
+.prose [data-blur]:not(.blurred) { background: var(--accent-soft); border-radius: 3px; box-shadow: 0 0 0 2px var(--accent-soft); }
+.blurred-entry { position: relative; cursor: pointer; min-height: 3.5rem; }
+.blurred-entry > .prose { filter: blur(6px); pointer-events: none; max-height: 12rem; overflow: hidden; }
+.blurred-entry-show { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); box-shadow: var(--shadow); }
+@media print { .blurred, .blurred-entry > .prose { filter: none; } }

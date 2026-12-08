@@ -27,6 +27,8 @@ import { entryName, entryPath, feedPath, parseAnchor, periodLabel } from '../uti
 import { previewOf } from '../utils/preview';
 import Icon from '../components/Icon';
 import styles from './Feed.module.css';
+import BlurredText from '../components/BlurredText';
+import { isBlurred } from '../utils/blurText';
 
 const PAGE = 15;
 /** Wide enough for the calendar beside the feed (see Feed.module.css). */
@@ -326,7 +328,7 @@ function Feed() {
             <ul>
               {onThisDay.slice(0, 5).map(e => (
                 <li key={e.id}>
-                  <Link to={feedPath(e)} title="Read the whole entry"><strong>{e.date.slice(0, 4)}</strong> — {e.summary ?? previewOf(e.content)}</Link>
+                  <Link to={feedPath(e)} title="Read the whole entry"><strong>{e.date.slice(0, 4)}</strong> — <BlurredText text={e.summary ?? previewOf(e.content)} blurred={isBlurred(e)} /></Link>
                 </li>
               ))}
             </ul>

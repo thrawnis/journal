@@ -35,7 +35,14 @@ export interface Entry {
   starred: boolean;
   /** The entry's photo gallery, in order (the pictures themselves are fetched one by one). */
   photos?: Photo[];
+  /** The whole entry is shown blurred until the person confirms it's them (parts can be blurred with ||…|| in the text). */
+  blurred?: boolean;
+  /** What the AI suggests blurring, made from the text as it is now; null when there's nothing (or it was turned down). */
+  blurSuggestion?: BlurSuggestion | null;
 }
+
+export type BlurTopic = 'health' | 'sexual' | 'mental' | 'other';
+export interface BlurSuggestion { whole: boolean; parts: { quote: string; topic: BlurTopic }[] }
 
 /** A photo in an entry's gallery: its picture is at /api/photos/{id} (?thumb=true for a small preview). */
 export interface Photo { id: string; width: number; height: number }
@@ -43,12 +50,12 @@ export interface Photo { id: string; width: number; height: number }
 /** An entry in the Trash. `removedAt` is when it goes for good. */
 export interface TrashedEntry {
   id: string; date: string; precision: Precision; period: string; title: string | null;
-  preview: string; wordCount: number; deletedAt: string; removedAt: string;
+  preview: string; wordCount: number; deletedAt: string; removedAt: string; blurred?: boolean;
 }
 
 /** An entry that links to another with `[[…]]` ("Mentioned in"); `snippet` is the line with the link, as written. */
 export interface Backlink {
-  id: string; date: string; precision: Precision; period: string; title: string | null; snippet: string;
+  id: string; date: string; precision: Precision; period: string; title: string | null; snippet: string; blurred?: boolean;
 }
 
 /** Which entries the feed shows. Empty means everything. */
@@ -84,6 +91,9 @@ export interface Settings {
   createdAt: string;
   /** Show the 1–5 rating on each day. */
   moodEnabled: boolean;
+  /** Let the AI suggest passages to blur, on these topics. */
+  aiBlurSuggest: boolean;
+  aiBlurTopics: BlurTopic[];
 }
 
 export type TagKind = 'topic' | 'person' | 'place' | 'journal';
@@ -106,14 +116,16 @@ export interface SearchHit {
   wordCount: number; tags: Tag[]; summary: string | null;
   id: string; precision: Precision; period: string; title: string | null;
   starred: boolean; mood: number | null;
+  /** The entry has blurred parts (or is blurred): its snippet and summary are shown blurred. */
+  blurred?: boolean;
 }
 export interface SearchResponse { results: SearchHit[]; total: number; truncated: boolean }
 
-export interface Revision { id: number; savedAt: string; wordCount: number; reason: string; preview: string }
+export interface Revision { id: number; savedAt: string; wordCount: number; reason: string; preview: string; blurred?: boolean }
 
 export interface AskTurn { question: string; answer: string }
 /** <c>date</c> is how the entry is cited: "2024-03-05", or "2024-03-01/2024-03-05", "2024-03" or "2024" for range, month and year entries. */
-export interface AskSource { date: string; snippet: string; summary: string | null; score: number; id: string; precision: Precision; title: string | null }
+export interface AskSource { date: string; snippet: string; summary: string | null; score: number; id: string; precision: Precision; title: string | null; blurred?: boolean }
 export interface AskResponse { answer: string; sources: AskSource[]; from: string | null; to: string | null; method: string }
 export interface AiStatus { serverConfigured: boolean; semanticSearch: boolean; enabled: boolean; entries: number; processed: number; failed: number; lastError?: string | null }
 
@@ -127,6 +139,7 @@ export interface ParsedDay {
   journals?: { name: string; color?: JournalColor | null }[] | null;
   /** The entry's photos, as data URLs ("data:image/jpeg;base64,…"). */
   photos?: string[] | null;
+  blurred?: boolean;
 }
 export interface ParsedImport { days: ParsedDay[]; warnings: string[]; undated: string | null }
 export type AiImportStatus =

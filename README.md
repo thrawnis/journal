@@ -38,6 +38,10 @@ Entries are stored as Markdown, so they stay portable.
   a journal can email you when you haven't written in it for a while.
 - **Favorites and filters.** Star entries, filter the journal to starred
   entries, several tags, or just days or range, month and year entries.
+- **Blurring.** Blur a passage or a whole entry so it can't be read at a
+  glance; showing it again needs your passkey or password, for 30 minutes.
+  With AI on, the AI can suggest parts about health, intimacy, mental health
+  or other private matters to blur, and asks first.
 - **Optional day ratings** from 1 to 5, encrypted like the writing, color the
   calendars.
 - **Links between entries.** Write `[[2019-06-10]]` or `[[Moving house]]` to

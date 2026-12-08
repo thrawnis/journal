@@ -36,6 +36,12 @@ namespace Journal.Migrations
                     b.Property<bool>("AiAutoTags")
                         .HasColumnType("boolean");
 
+                    b.Property<bool>("AiBlurSuggest")
+                        .HasColumnType("boolean");
+
+                    b.Property<int>("AiBlurTopics")
+                        .HasColumnType("integer");
+
                     b.Property<bool>("AiEnabled")
                         .HasColumnType("boolean");
 
@@ -252,6 +258,12 @@ namespace Journal.Migrations
                     b.Property<DateTime?>("AttemptAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string>("BlurRejectedEncrypted")
+                        .HasColumnType("text");
+
+                    b.Property<string>("BlurSuggestionEncrypted")
+                        .HasColumnType("text");
+
                     b.Property<string>("EmbeddingEncrypted")
                         .HasColumnType("text");
 
@@ -412,6 +424,9 @@ namespace Journal.Migrations
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
+
+                    b.Property<bool>("Blurred")
+                        .HasColumnType("boolean");
 
                     b.Property<string>("ContentEncrypted")
                         .IsRequired()

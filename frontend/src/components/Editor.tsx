@@ -3,7 +3,8 @@ import { EditorContent, useEditor, useEditorState } from '@tiptap/react';
 import type { Editor as TiptapEditor } from '@tiptap/core';
 import { Selection } from '@tiptap/pm/state';
 import { editorExtensions, richEditorKeeps } from './editorExtensions';
-import { promptDialog } from '../utils/dialogs';
+import { alertDialog, promptDialog } from '../utils/dialogs';
+import { hasMarks, wrapInMarks } from '../utils/blurText';
 import Icon from './Icon';
 import styles from './Editor.module.css';
 
@@ -18,6 +19,9 @@ interface Props {
   mode: EditorMode;
   onModeChange: (m: EditorMode) => void;
   label: string;
+  /** Blurred text is hidden: blurred parts stay blurred, and selecting one asks to show them (onReveal). */
+  blurHidden?: boolean;
+  onReveal?: () => void;
 }
 
 /**
@@ -35,7 +39,10 @@ export default function Editor(props: Props) {
   };
 
   return (
-    <div className={styles.wrap}>
+    <div className={styles.wrap} data-blur-hidden={props.blurHidden ? '' : undefined}
+      onMouseDownCapture={e => {
+        if (props.blurHidden && (e.target as HTMLElement).closest?.('[data-blur]')) { e.preventDefault(); props.onReveal?.(); }
+      }}>
       {mode === 'rich'
         ? <RichEditor {...props} initial={text} onChange={md => { setText(md); props.onChange(md); }}
             onLossy={() => setForcedMarkdown(true)} onModeChange={switchTo} />
@@ -50,7 +57,7 @@ export default function Editor(props: Props) {
   );
 }
 
-function RichEditor({ initial, onChange, onBlur, autoFocus, placeholder, onModeChange, onLossy, label }: Props & { onLossy: () => void }) {
+function RichEditor({ initial, onChange, onBlur, autoFocus, placeholder, onModeChange, onLossy, label, blurHidden, onReveal }: Props & { onLossy: () => void }) {
   const baseline = useRef<string | null>(null);
   const editor = useEditor({
     extensions: editorExtensions(placeholder ?? ''),
@@ -91,26 +98,53 @@ function RichEditor({ initial, onChange, onBlur, autoFocus, placeholder, onModeC
 
   return (
     <>
-      {editor && <Toolbar editor={editor} onMarkdown={() => onModeChange('markdown')} />}
+      {editor && <Toolbar editor={editor} onMarkdown={() => onModeChange('markdown')} blurHidden={!!blurHidden} onReveal={onReveal} />}
       <EditorContent editor={editor} />
     </>
   );
 }
 
-function MarkdownEditor({ initial, onChange, onBlur, autoFocus, placeholder, onModeChange, richAllowed, label }: Props & { richAllowed: boolean }) {
+function MarkdownEditor({ initial, onChange, onBlur, autoFocus, placeholder, onModeChange, richAllowed, label, blurHidden, onReveal }: Props & { richAllowed: boolean }) {
   const ref = useRef<HTMLTextAreaElement>(null);
   const [value, setValue] = useState(initial);
+  // Markdown shows blurred parts as plain text, so they must be shown first.
+  const covered = !!blurHidden && hasMarks(value);
   useEffect(() => {
     if (autoFocus && ref.current) { ref.current.focus(); ref.current.setSelectionRange(value.length, value.length); }
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const grow = () => { const t = ref.current; if (t) { t.style.height = 'auto'; t.style.height = `${t.scrollHeight + 2}px`; } };
-  useEffect(grow, [value]);
+  useEffect(grow, [value, covered]);
+
+  // Blur: the selection goes between || marks.
+  const blur = () => {
+    const t = ref.current;
+    if (!t) return;
+    const r = wrapInMarks(value, t.selectionStart, t.selectionEnd);
+    if (r.text === value) { void alertDialog('Select the words to blur first (within one paragraph).', { title: 'Blur' }); return; }
+    setValue(r.text);
+    onChange(r.text);
+    requestAnimationFrame(() => { t.focus(); t.setSelectionRange(r.start, r.end); });
+  };
+
+  if (covered) {
+    return (
+      <div className={styles.covered}>
+        <p>This entry has blurred parts, which Markdown would show as they are.</p>
+        <button type="button" className="btn btn-small" onClick={() => onReveal?.()}>Show blurred text to edit</button>
+        {richAllowed && <button type="button" className="btn btn-small btn-ghost" onClick={() => onModeChange('rich')}>Use the formatted editor</button>}
+      </div>
+    );
+  }
 
   return (
     <>
       <div className={styles.toolbar} role="toolbar" aria-label="Formatting">
         <span className={styles.modeLabel}>Markdown</span>
         <span className="spacer" />
+        <button type="button" className={styles.tool} aria-label="Blur" title="Blur the selection (hidden until you confirm it's you)"
+          onMouseDown={e => e.preventDefault()} onClick={blur}>
+          <Icon name="blur" size={18} />
+        </button>
         {richAllowed && (
           <button type="button" className={styles.tool} onClick={() => onModeChange('rich')} title="Switch to the formatted editor">
             <Icon name="edit" size={18} /><span className={styles.toolText}>Formatted</span>
@@ -134,13 +168,13 @@ function focusDom(editor: TiptapEditor) {
   if (!editor.view.hasFocus()) editor.view.dom.focus({ preventScroll: true });
 }
 
-function Toolbar({ editor, onMarkdown }: { editor: TiptapEditor; onMarkdown: () => void }) {
+function Toolbar({ editor, onMarkdown, blurHidden, onReveal }: { editor: TiptapEditor; onMarkdown: () => void; blurHidden: boolean; onReveal?: () => void }) {
   const s = useEditorState({
     editor,
     selector: ({ editor: e }) => ({
       bold: e.isActive('bold'), italic: e.isActive('italic'), underline: e.isActive('underline'), strike: e.isActive('strike'),
       heading: e.isActive('heading'), bullet: e.isActive('bulletList'), ordered: e.isActive('orderedList'),
-      tasks: e.isActive('taskList'), quote: e.isActive('blockquote'), link: e.isActive('link'),
+      tasks: e.isActive('taskList'), quote: e.isActive('blockquote'), link: e.isActive('link'), blur: e.isActive('blurMark'),
       canUndo: e.can().undo(), canRedo: e.can().redo(),
     }),
   });
@@ -164,6 +198,8 @@ function Toolbar({ editor, onMarkdown }: { editor: TiptapEditor; onMarkdown: () 
     ['tasks', 'Checklist', s.tasks, () => chain().toggleTaskList().run()],
     ['quote', 'Quote', s.quote, () => chain().toggleBlockquote().run()],
     ['link', s.link ? 'Remove link' : 'Link', s.link, () => { void setLink(); }],
+    // Taking blurring off hidden text would show it, so that waits until it's shown.
+    ['blur', s.blur ? 'Stop blurring' : 'Blur', s.blur, () => { if (s.blur && blurHidden) onReveal?.(); else chain().toggleMark('blurMark').run(); }],
   ];
   return (
     <div className={styles.toolbar} role="toolbar" aria-label="Formatting" onMouseDown={e => e.preventDefault()} onPointerDown={e => { if (e.pointerType !== 'mouse') e.preventDefault(); }}>

@@ -36,7 +36,7 @@ public class AiBackgroundService(IServiceScopeFactory scopes, IAiClient ai, Busy
         var retry = now - RetryAfter;
         var embeddings = ai.EmbeddingsConfigured;
         var work = await db.Entries.AsNoTracking()
-            .Where(e => e.User.AiEnabled && (e.User.AiAutoSummary || e.User.AiAutoTags || (e.User.AiSearch && embeddings)))
+            .Where(e => e.User.AiEnabled && (e.User.AiAutoSummary || e.User.AiAutoTags || e.User.AiBlurSuggest || (e.User.AiSearch && embeddings)))
             .Where(e => e.UpdatedAt < settled)
             .Where(e => e.Ai == null || e.Ai.ProcessedHash == null || e.Ai.ProcessedHash != e.ContentHash
                         || (embeddings && e.User.AiSearch && e.Ai.EmbeddingEncrypted == null && e.ContentEncrypted != ""))

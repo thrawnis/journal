@@ -154,8 +154,20 @@ public class FakeAi : IAiClient
         if (system.Contains("organize their private journal") && FailSummaries is not null)
             throw new AiUnavailableException(FailSummaries);
         if (system.Contains("organize their private journal"))
+        {
+            var entry = user[Math.Max(0, user.IndexOf("\"\"\"", StringComparison.Ordinal))..];
+            // Asked what to blur: every sentence that mentions a diagnosis is "health" (a made-up one, which the server drops, too).
+            var blur = "";
+            if (system.Contains("Blur:"))
+            {
+                var parts = System.Text.RegularExpressions.Regex.Matches(entry, @"[^.""\n]*diagnosis[^.""\n]*\.")
+                    .Select(m => System.Text.Json.JsonSerializer.Serialize(new { quote = m.Value.Trim(), topic = "health" }))
+                    .Append(System.Text.Json.JsonSerializer.Serialize(new { quote = "Words that aren't in the entry.", topic = "health" }));
+                blur = ",\"blur\":{\"whole\":" + (entry.Contains("all about my health") ? "true" : "false") + ",\"parts\":[" + string.Join(",", parts) + "]}";
+            }
             return Task.FromResult("{\"summary\":\"You wrote about your day.\",\"tags\":[\"daily life\",\"Sam\"],\"people\":[\"Sam\"],\"places\":["
-                + (user[Math.Max(0, user.IndexOf("\"\"\"", StringComparison.Ordinal))..].Contains("Lisbon") ? "\"Lisbon\"" : "") + "]}");
+                + (entry.Contains("Lisbon") ? "\"Lisbon\"" : "") + "]" + blur + "}");
+        }
         var dates = System.Text.RegularExpressions.Regex.Matches(user, @"=== (\d{4}-\d{2}-\d{2})").Select(m => m.Groups[1].Value).ToList();
         return Task.FromResult(AnswerOverride?.Invoke(user) ?? (dates.Count == 0 ? "I couldn't find that in your journal." : $"You went to the beach [{dates[0]}]."));
     }

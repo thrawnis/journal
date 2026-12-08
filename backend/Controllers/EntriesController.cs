@@ -13,7 +13,7 @@ namespace Journal.Controllers;
 [ApiController]
 [Authorize]
 [Route("api/entries")]
-public class EntriesController(AppDbContext db, EntryService entries, TagService tags, AuditService audit) : ApiControllerBase
+public class EntriesController(AppDbContext db, EntryService entries, TagService tags, AuditService audit, AuthSessions sessions) : ApiControllerBase
 {
     public static bool TryDate(string? s, out DateOnly date) =>
         DateOnly.TryParseExact(s, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out date)
@@ -203,6 +203,7 @@ public class EntriesController(AppDbContext db, EntryService entries, TagService
                 id = e.Id, date = e.EntryDate.ToString("yyyy-MM-dd"), precision = e.Precision.ToString().ToLowerInvariant(), period = Period.Of(e).Key,
                 title = e.Precision == DatePrecision.Day ? null : EntryService.DecryptTitle(k, e),
                 snippet = EntryLinks.Snippet(text, link),
+                blurred = Blur.Shows(e, text),
             });
             if (found.Count >= 200) break;
         }
@@ -271,6 +272,32 @@ public class EntriesController(AppDbContext db, EntryService entries, TagService
         return Ok(await DtoAsync(await entries.KeyAsync(UserId), e));
     }
 
+    /// <summary>Blurs a whole entry on screen (or stops). Not an edit of its text, so its version doesn't change.</summary>
+    [HttpPut("{key}/blur")]
+    public async Task<IActionResult> SetBlurred(string key, BlurRequest request)
+    {
+        if (!EntryRef.TryParse(key, out var r)) return BadRef();
+        var e = await entries.SetBlurredAsync(UserId, r, request.Blurred);
+        if (e is null) return NotFound();
+        return Ok(await DtoAsync(await entries.KeyAsync(UserId), e));
+    }
+
+    /// <summary>Puts the AI's suggestion of what to blur aside; those passages aren't suggested again.</summary>
+    [HttpPost("{id:guid}/blur-suggestion/dismiss")]
+    public async Task<IActionResult> DismissBlurSuggestion(Guid id) =>
+        await entries.DismissBlurSuggestionAsync(UserId, id) ? NoContent() : NotFound();
+
+    /// <summary>
+    /// Blurred text is shown once the person confirms it's them. The text is already theirs to read, so nothing
+    /// is unlocked here: this only checks the confirmation, and the app shows blurred text for a while.
+    /// </summary>
+    [HttpPost("blurred/show")]
+    public async Task<IActionResult> ShowBlurred(ShowBlurredRequest request)
+    {
+        if (!await sessions.ConsumeReauthAsync(UserId, request.ReauthToken)) return Unauthorized(new { message = "Please confirm it's you first." });
+        return Ok(new { minutes = Blur.ShowMinutes });
+    }
+
     /// <summary>Rates a day 1–5 (or clears it with null). The rating belongs to the day, whatever entries it has.</summary>
     [HttpPut("{date}/mood")]
     public async Task<IActionResult> Mood(string date, MoodRequest request)
@@ -314,8 +341,9 @@ public class EntriesController(AppDbContext db, EntryService entries, TagService
             .OrderByDescending(x => x.SavedAt).ToListAsync();
         return Ok(list.Select(x =>
         {
-            var plain = MarkdownText.ToPlainText(k.Decrypt(x.ContentEncrypted, Purpose.RevisionContent)).Replace('\n', ' ');
-            return new { id = x.Id, savedAt = x.SavedAt, wordCount = x.WordCount, reason = x.Reason, preview = plain.Length > 160 ? plain[..157] + "…" : plain };
+            var md = k.Decrypt(x.ContentEncrypted, Purpose.RevisionContent);
+            var plain = Blur.StripMarks(MarkdownText.ToPlainText(md)).Replace('\n', ' ');
+            return new { id = x.Id, savedAt = x.SavedAt, wordCount = x.WordCount, reason = x.Reason, preview = plain.Length > 160 ? plain[..157] + "…" : plain, blurred = Blur.HasMarks(md) };
         }));
     }
 

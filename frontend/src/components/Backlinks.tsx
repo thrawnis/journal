@@ -6,6 +6,7 @@ import { entryName, entryPath, labelOf } from '../utils/period';
 import MarkdownView from './MarkdownView';
 import styles from './Backlinks.module.css';
 
+
 /**
  * "Mentioned in": the entries that link to this one with `[[…]]` (its date, month, year or title).
  * `entryKey` is a day's date or an entry's id. Shows nothing until something links here.
@@ -33,7 +34,7 @@ export default function Backlinks({ entryKey }: { entryKey: string }) {
               {entryName(l)}
               {l.precision !== 'day' && l.title && <span className={styles.period}> · {labelOf(l)}</span>}
             </Link>
-            <MarkdownView markdown={l.snippet} className={styles.snippet} />
+            <MarkdownView markdown={l.snippet} className={styles.snippet} blurred={l.blurred} />
           </li>
         ))}
       </ul>

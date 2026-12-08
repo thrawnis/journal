@@ -38,7 +38,7 @@ public static partial class EntryLinks
         var lineStart = markdown.LastIndexOf('\n', Math.Max(0, link.Index - 1)) + 1;
         var lineEnd = markdown.IndexOf('\n', link.Index + link.Length);
         var line = markdown[lineStart..(lineEnd < 0 ? markdown.Length : lineEnd)];
-        var plain = MarkdownText.ToPlainText(line).Replace('\n', ' ').Trim();
+        var plain = Blur.StripMarks(MarkdownText.ToPlainText(line)).Replace('\n', ' ').Trim();
         return plain.Length > 200 ? plain[..199] + "…" : plain;
     }
 }
