@@ -35,6 +35,14 @@ export function refreshTokens(): Promise<Tokens> {
   return refreshing;
 }
 
+/** The server didn't answer (no connection, or the proxy in front of it says it's down), as opposed to saying no. */
+export function isUnreachable(err: unknown): boolean {
+  const e = err as { response?: { status?: number }; code?: string } | undefined;
+  if (!e || typeof e !== 'object') return false;
+  if (!e.response) return e.code === 'ERR_NETWORK' || e.code === 'ECONNABORTED' || e.code === 'ETIMEDOUT';
+  return e.response.status === 502 || e.response.status === 503 || e.response.status === 504;
+}
+
 let onSignedOut: () => void = () => {};
 export function setSignedOutHandler(f: () => void) { onSignedOut = f; }
 
@@ -47,9 +55,12 @@ api.interceptors.response.use(undefined, async (error: AxiosError) => {
       const t = await refreshTokens();
       original.headers.Authorization = `Bearer ${t.accessToken}`;
       return api(original);
-    } catch {
-      setTokens(null);
-      onSignedOut();
+    } catch (refreshError) {
+      // Signed out only when the server says so: a lost connection keeps the session for when it's back.
+      if (!isUnreachable(refreshError)) {
+        setTokens(null);
+        onSignedOut();
+      }
     }
   }
   return Promise.reject(error);

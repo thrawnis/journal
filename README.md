@@ -10,8 +10,11 @@ Entries are stored as Markdown, so they stay portable.
   encrypted again.
 - **Signs in with passkeys**, or a username and password plus an authenticator
   app (TOTP). Recovery codes cover a lost device.
-- **Works on phones, tablets and computers.** It can be installed to the home
-  screen.
+- **Works on phones, tablets and computers.** On an iPhone or iPad, add it to
+  the home screen (Safari → Share → Add to Home Screen) and it opens like an
+  app: full screen, with its own icon, and a clear message when your server
+  can't be reached. No App Store needed. (Nothing you write is kept on the
+  device for this, only the app itself.)
 - **Export and import** as Word (.docx), Markdown, plain text, a zip of one
   Markdown file per day (works with Obsidian), or JSON. Every export can be
   imported back. A day can have several separate entries, and entries can

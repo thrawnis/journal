@@ -5,6 +5,8 @@ import { useAuth } from './contexts/auth';
 import Layout from './components/Layout';
 import DialogHost from './components/DialogHost';
 import ReauthHost from './components/ReauthHost';
+import UpdatePrompt from './components/UpdatePrompt';
+import Offline from './components/Offline';
 import Login from './pages/auth/Login';
 import Feed from './pages/Feed';
 import Day from './pages/Day';
@@ -32,16 +34,18 @@ function Splash() {
 }
 
 function RequireAuth({ children }: { children: ReactNode }) {
-  const { status } = useAuth();
+  const { status, retry } = useAuth();
   const location = useLocation();
   if (status === 'loading') return <Splash />;
+  if (status === 'offline') return <Offline onRetry={retry} />;
   if (status === 'signedOut') return <Navigate to="/login" replace state={{ from: location.pathname + location.search + location.hash }} />;
   return <>{children}</>;
 }
 
 function SignedOutOnly({ children }: { children: ReactNode }) {
-  const { status } = useAuth();
+  const { status, retry } = useAuth();
   if (status === 'loading') return <Splash />;
+  if (status === 'offline') return <Offline onRetry={retry} />;
   if (status === 'signedIn') return <Navigate to="/" replace />;
   return <>{children}</>;
 }
@@ -55,6 +59,7 @@ function Root() {
       <Suspense fallback={<Splash />}><Outlet /></Suspense>
       <DialogHost />
       <ReauthHost />
+      <UpdatePrompt />
     </>
   );
 }

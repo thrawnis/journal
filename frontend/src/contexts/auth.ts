@@ -2,7 +2,8 @@ import { createContext, useContext } from 'react';
 import type { Settings, Tokens } from '../api/types';
 
 export interface AuthState {
-  status: 'loading' | 'signedOut' | 'signedIn';
+  /** offline: the server couldn't be reached when the app started (see retry). */
+  status: 'loading' | 'signedOut' | 'signedIn' | 'offline';
   userName: string | null;
   role: string | null;
   settings: Settings | null;
@@ -12,6 +13,8 @@ export interface AuthState {
   /** Forget the session locally (after the server already ended it). */
   dropSession: () => void;
   setSettings: (s: Settings) => void;
+  /** After 'offline': try to reach the server again. */
+  retry: () => Promise<void>;
 }
 
 export const AuthCtx = createContext<AuthState | null>(null);

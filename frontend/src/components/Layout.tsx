@@ -1,5 +1,7 @@
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { Suspense, useEffect } from 'react';
+import InstallHint from './InstallHint';
+import { installPrivacyCover } from '../utils/pwa';
 import Icon from './Icon';
 import UserMenu from './UserMenu';
 import BlurAgain from './BlurAgain';
@@ -16,6 +18,7 @@ const items = [
 export default function Layout() {
   const { pathname } = useLocation();
   useEffect(() => { if (!pathname.startsWith('/day/')) window.scrollTo({ top: 0 }); }, [pathname]);
+  useEffect(installPrivacyCover, []);
 
   return (
     <div className={styles.shell}>
@@ -38,6 +41,7 @@ export default function Layout() {
         </div>
       </header>
       <main id="main" className={styles.main} tabIndex={-1}>
+        <InstallHint />
         <Suspense fallback={<p className="muted" style={{ textAlign: 'center' }}><span className="spinner" /></p>}><Outlet /></Suspense>
       </main>
       <nav className={styles.tabbar} aria-label="Main">

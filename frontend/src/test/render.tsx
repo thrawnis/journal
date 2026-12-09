@@ -16,7 +16,7 @@ export const baseSettings: Settings = {
 export function fakeAuth(patch: Partial<AuthState> = {}, settings: Partial<Settings> = {}): AuthState {
   return {
     status: 'signedIn', userName: 'alice', role: 'User', settings: { ...baseSettings, ...settings },
-    signedIn: vi.fn(async () => {}), signOut: vi.fn(async () => {}), dropSession: vi.fn(), setSettings: vi.fn(),
+    signedIn: vi.fn(async () => {}), signOut: vi.fn(async () => {}), dropSession: vi.fn(), setSettings: vi.fn(), retry: vi.fn(async () => {}),
     ...patch,
   };
 }

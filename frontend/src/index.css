@@ -81,6 +81,15 @@ body {
 #root { min-height: 100vh; min-height: 100dvh; }
 a { color: var(--accent); }
 button, input, select, textarea { font: inherit; color: inherit; }
+/* iPhone and iPad zoom into any text box under 16px when it's tapped. */
+@supports (-webkit-touch-callout: none) {
+  input:not([type='checkbox']):not([type='radio']):not([type='range']), select, textarea { font-size: max(16px, 1rem) !important; }
+}
+/* While the app is in the background (utils/pwa.ts installPrivacyCover): a plain screen for the app switcher. */
+html[data-covered] body::after {
+  content: ''; position: fixed; inset: 0; z-index: 2147483647;
+  background: var(--bg) url('/icon.svg') center / 64px no-repeat;
+}
 img { max-width: 100%; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 ::selection { background: var(--accent-soft); }

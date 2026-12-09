@@ -110,6 +110,13 @@ flexibility, ease of use.**
   - bottom tabs on phones;
   - safe areas;
   - installable (PWA manifest);
+  - a home-screen app on iPhone and iPad (Safari → Share → Add to Home Screen), with no App Store or native app:
+    - full home-screen icons (180 px apple-touch-icon, a maskable 512 px icon), status bar matching light/dark, text boxes at least 16px on iOS so tapping one doesn't zoom;
+    - a service worker that keeps only the app's own build files (HTML shell, scripts, styles, icons) so the app opens without a connection. It never handles `/api`, so no journal text, photos or other signed-in data is ever stored by it;
+    - when the server can't be reached at start-up (no connection, or 502/503/504 from a proxy in front of it), a "Can't reach the server" screen with Try again (and again by itself when the device is back online), instead of the sign-in page. A lost connection never signs the person out; only the server saying the session is over does;
+    - after a deploy, "A new version is ready — Reload". It never reloads by itself; Reload saves open edits first and doesn't reload if they can't be saved. The previous version keeps working until then;
+    - while signed in, the page is covered with a plain screen when it goes to the background (best effort: iOS may take its app-switcher snapshot first);
+    - in Safari on an iPhone/iPad (not from the home screen), a dismissible hint on how to add it to the home screen (only the dismissal is remembered on the device);
   - dark mode, font sizes, keyboard shortcuts;
   - a page width setting (normal, wide, extra wide, full width) for large screens, saved to the account.
 - The signed-in name in the top bar (an initial on phones) opens an account menu: Profile, Settings, Sign out.

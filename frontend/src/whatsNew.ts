@@ -14,6 +14,15 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    date: '2026-12-09',
+    items: [
+      'You can now add Journal to your iPhone or iPad home screen: in Safari, tap Share, then Add to Home Screen. It opens full screen like an app. Nothing you write is stored on the device for this.',
+      'If your server can\'t be reached when you open the journal, it now says so, with a Try again button, instead of asking you to sign in. It also tries again by itself when you\'re back online, and a lost connection no longer signs you out.',
+      'After an update, a small "A new version is ready" message lets you reload when it suits you. Anything you were writing is saved first.',
+      'When you switch away from the app, the journal hides its screen, so the app switcher is less likely to show what you wrote.',
+    ],
+  },
+  {
     date: '2026-12-08',
     items: [
       'Blur private things: select words in the editor and choose Blur, or blur a whole entry from its ⋯ menu. Blurred text stays hidden (so does its summary in lists and search) until you tap it and confirm it\'s you; then it shows for 30 minutes, or until you choose "Blur again".',
