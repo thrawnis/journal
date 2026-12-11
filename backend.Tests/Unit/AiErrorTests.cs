@@ -21,6 +21,7 @@ public class AiErrorTests
     [InlineData(429, """{"error":"slow down"}""", "The AI server is busy (too many requests). Try again shortly.")]
     [InlineData(404, """{"error":{"message":"model 'llama9' not found, try pulling it first"}}""", "The AI server doesn't have the model this app asks for. Check the model name in the settings.")]
     [InlineData(500, """{"detail":"This model's maximum context length is 8192 tokens"}""", "The text was too long for the AI model.")]
+    [InlineData(400, """{"error":{"code":400,"message":"the request exceeds the available context size, try increasing it","type":"exceed_context_size_error"}}""", "The text was too long for the AI model.")]
     public void ExplainsCommonCauses(int status, string body, string expected) => Assert.Equal(expected, AiClient.Explain(status, body));
 
     [Fact]

@@ -12,6 +12,28 @@ public class AiTests(TestApp app)
 {
     private static async Task<JsonElement> Json(HttpResponseMessage r) => await r.Content.ReadFromJsonAsync<JsonElement>();
 
+    /// <summary>Asks, then polls until the answer is ready; returns the final poll ({state: "done", result} or {state: "error", message}).</summary>
+    private static async Task<JsonElement> AskAsync(TestApp.User u, object request)
+    {
+        var start = await u.Client.PostAsJsonAsync("/api/ai/ask", request);
+        Assert.Equal(HttpStatusCode.Accepted, start.StatusCode);
+        var id = (await Json(start)).GetProperty("id").GetString();
+        for (var i = 0; i < 600; i++)
+        {
+            var poll = await Json(await u.Client.GetAsync($"/api/ai/ask/{id}"));
+            if (poll.GetProperty("state").GetString() != "working") return poll;
+            await Task.Delay(50);
+        }
+        throw new TimeoutException("Ask didn't finish.");
+    }
+
+    private static async Task<JsonElement> AnswerAsync(TestApp.User u, object request)
+    {
+        var poll = await AskAsync(u, request);
+        Assert.Equal("done", poll.GetProperty("state").GetString());
+        return poll.GetProperty("result");
+    }
+
     private async Task RunBackgroundAsync()
     {
         // Pretend the entries were last edited long enough ago to be picked up.
@@ -313,9 +335,7 @@ public class AiTests(TestApp app)
         await RunBackgroundAsync();   // makes embeddings
 
         app.Ai.Clear();
-        var r = await u.Client.PostAsJsonAsync("/api/ai/ask", new { question = "When was I last at the beach?" });
-        Assert.Equal(HttpStatusCode.OK, r.StatusCode);
-        var body = await Json(r);
+        var body = await AnswerAsync(u, new { question = "When was I last at the beach?" });
         Assert.Equal("You went to the beach [2026-08-10].", body.GetProperty("answer").GetString());
         Assert.Equal("semantic", body.GetProperty("method").GetString());
         Assert.Equal("2026-08-10", body.GetProperty("sources")[0].GetProperty("date").GetString());
@@ -332,8 +352,110 @@ public class AiTests(TestApp app)
         await b.Client.PutAsJsonAsync("/api/settings", new { aiEnabled = true });
         await b.Client.PutAsJsonAsync("/api/entries/2026-08-12", new { content = "my own beach day", baseVersion = 0 });
         app.Ai.Clear();
-        Assert.Equal(HttpStatusCode.OK, (await b.Client.PostAsJsonAsync("/api/ai/ask", new { question = "beach?" })).StatusCode);
+        await AnswerAsync(b, new { question = "beach?" });
         Assert.False(app.Ai.SawText(secret));
+    }
+
+    [Fact]
+    public async Task AskWithAnOverviewReadsEveryEntryInPartsAndCountsExactly()
+    {
+        var u = await app.NewUserAsync();
+        await u.Client.PutAsJsonAsync("/api/settings", new { aiEnabled = true });
+        for (var d = 1; d <= 20; d++)
+            await u.Client.PutAsJsonAsync($"/api/entries/2025-03-{d:00}", new { content = $"Day {d}: " + new string('w', 900) + $" marker{d}", baseVersion = 0 });
+        await u.Client.PutAsJsonAsync("/api/entries/2024-12-01", new { content = "Outside the range.", baseVersion = 0 });
+        (await u.Client.PutAsJsonAsync("/api/entries/2025-03-02/tags", new { names = new[] { "hiking" } })).EnsureSuccessStatusCode();
+
+        app.Ai.Clear();
+        app.Ai.PlanReply = "{\"approach\":\"all\",\"ranges\":[{\"from\":\"2025-03-01\",\"to\":\"2025-03-31\"}],\"keywords\":[],\"tags\":[],\"detail\":\"full\",\"focus\":\"everything\"}";
+        app.Ai.ContextTokens = 2000;   // a small local model: about 3,800 characters a request
+        app.Ai.NotesCalls = 0;
+        try
+        {
+            var body = await AnswerAsync(u, new { question = "Summarize my March" });
+            // The planner was told what the journal holds, never its text.
+            var plan = app.Ai.Plans[^1];
+            Assert.Contains("21 entries", plan);
+            Assert.Contains("hiking (1)", plan);
+            Assert.DoesNotContain("marker", plan);
+
+            var coverage = body.GetProperty("coverage");
+            Assert.Equal("all", coverage.GetProperty("approach").GetString());
+            Assert.Equal(20, coverage.GetProperty("read").GetInt32());
+            Assert.True(coverage.GetProperty("parts").GetInt32() > 1);
+            Assert.True(app.Ai.NotesCalls > 1);
+            Assert.Equal(20, body.GetProperty("sources").GetArrayLength());
+            for (var d = 1; d <= 20; d++) Assert.True(app.Ai.SawText($"marker{d}"), $"day {d} wasn't read");
+            Assert.False(app.Ai.SawText("Outside the range."));
+            Assert.True(app.Ai.SawText("20 entries (20 days written about)"));   // exact counts from the app
+            Assert.Equal("2025-03-01", body.GetProperty("from").GetString());
+        }
+        finally { app.Ai.PlanReply = null; app.Ai.ContextTokens = null; }
+    }
+
+    [Fact]
+    public async Task AskReadsInSmallerPartsWhenTheModelSaysItsTooLong()
+    {
+        var u = await app.NewUserAsync();
+        await u.Client.PutAsJsonAsync("/api/settings", new { aiEnabled = true });
+        for (var d = 1; d <= 6; d++)
+            await u.Client.PutAsJsonAsync($"/api/entries/2025-05-{d:00}", new { content = $"Note {d} " + new string('x', 1500), baseVersion = 0 });
+        app.Ai.PlanReply = "{\"approach\":\"all\",\"ranges\":[]}";
+        app.Ai.ContextTokens = 20_000;   // says it's big...
+        app.Ai.TooLongAbove = 6000;      // ...but takes far less
+        try
+        {
+            var body = await AnswerAsync(u, new { question = "What did I write?" });
+            Assert.Equal(6, body.GetProperty("coverage").GetProperty("read").GetInt32());
+            Assert.True(body.GetProperty("coverage").GetProperty("parts").GetInt32() > 1);
+        }
+        finally { app.Ai.PlanReply = null; app.Ai.ContextTokens = null; app.Ai.TooLongAbove = null; }
+    }
+
+    [Fact]
+    public async Task AskNeverSeesHiddenPrivateJournalsOrJournalNames()
+    {
+        var u = await app.NewUserAsync();
+        await u.Client.PutAsJsonAsync("/api/settings", new { aiEnabled = true });
+        var r = await u.Client.PostAsJsonAsync("/api/tags/journals", new { name = "SecretDiaryName" });
+        var diary = (await Json(r)).GetProperty("id").GetInt32();
+        var hidden = "private beach thought " + Guid.NewGuid().ToString("N");
+        var saved = await Json(await u.Client.PutAsJsonAsync("/api/entries/2026-07-01", new { content = hidden, baseVersion = 0 }));
+        var id = saved.GetProperty("entry").GetProperty("id").GetString();
+        (await u.Client.PutAsJsonAsync($"/api/entries/{id}/tags", new { names = new[] { "SecretDiaryName" } })).EnsureSuccessStatusCode();
+        await u.Client.PutAsJsonAsync("/api/entries/2026-07-02", new { content = "open beach day", baseVersion = 0 });
+        // A journal that isn't private is never named to the AI either.
+        await u.Client.PostAsJsonAsync("/api/tags/journals", new { name = "OpenJournalName" });
+        await u.Client.PutAsJsonAsync("/api/entries/2026-07-02/tags", new { names = new[] { "OpenJournalName" } });
+        (await u.Client.PutAsJsonAsync($"/api/journals/{diary}/private", new { @private = true })).EnsureSuccessStatusCode();
+
+        app.Ai.Clear();
+        app.Ai.PlanReply = "{\"approach\":\"all\"}";
+        try
+        {
+            var body = await AnswerAsync(u, new { question = "Tell me about the beach", readAll = true });
+            Assert.False(app.Ai.SawText(hidden));
+            Assert.True(app.Ai.SawText("open beach day"));
+            Assert.False(app.Ai.SawText("SecretDiaryName"));
+            Assert.False(app.Ai.SawText("OpenJournalName"));
+            Assert.Equal(1, body.GetProperty("coverage").GetProperty("read").GetInt32());
+        }
+        finally { app.Ai.PlanReply = null; }
+    }
+
+    [Fact]
+    public async Task AskJobsBelongToWhoeverAskedAndCanBeStopped()
+    {
+        var a = await app.NewUserAsync();
+        var b = await app.NewUserAsync();
+        await a.Client.PutAsJsonAsync("/api/settings", new { aiEnabled = true });
+        var start = await a.Client.PostAsJsonAsync("/api/ai/ask", new { question = "anything?" });
+        var id = (await Json(start)).GetProperty("id").GetString();
+        Assert.Equal(HttpStatusCode.NotFound, (await b.Client.GetAsync($"/api/ai/ask/{id}")).StatusCode);
+        await b.Client.DeleteAsync($"/api/ai/ask/{id}");   // does nothing to someone else's
+        Assert.NotEqual(HttpStatusCode.NotFound, (await a.Client.GetAsync($"/api/ai/ask/{id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await a.Client.DeleteAsync($"/api/ai/ask/{id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await a.Client.GetAsync($"/api/ai/ask/{id}")).StatusCode);
     }
 
     [Fact]

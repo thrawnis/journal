@@ -96,7 +96,7 @@ services:
       Ai__Model: ${AI_MODEL:-}
       Ai__EmbeddingModel: ${AI_EMBEDDING_MODEL:-}
       Ai__TimeoutSeconds: ${AI_TIMEOUT_SECONDS:-180}
-      Ai__MaxContextChars: ${AI_MAX_CONTEXT_CHARS:-40000}
+      Ai__MaxContextChars: ${AI_MAX_CONTEXT_CHARS:-0}
     volumes:
       # Keys that protect sign-in steps (named volume so the non-root app user owns it).
       - api-keys:/app/data/keys

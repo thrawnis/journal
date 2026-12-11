@@ -131,13 +131,42 @@ public class FakeAi : IAiClient
     /// <summary>When set, summarizing fails with this message (as if the AI server were down).</summary>
     public string? FailSummaries { get; set; }
 
-    public Task<string> ChatAsync(IReadOnlyList<ChatMessage> messages, bool json, CancellationToken ct = default)
+    /// <summary>The model's context size, as the server would report it (null: unknown).</summary>
+    public int? ContextTokens { get; set; }
+    /// <summary>When set, a whole-text request longer than this many characters fails as too long for the model.</summary>
+    public int? TooLongAbove { get; set; }
+    /// <summary>When set, the Ask planner replies with this instead.</summary>
+    public string? PlanReply { get; set; }
+    public List<string> Plans { get; } = [];
+    public int NotesCalls;
+    public int CombineCalls;
+
+    public Task<int?> ContextTokensAsync(CancellationToken ct = default) => Task.FromResult(ContextTokens);
+
+    public Task<string> ChatAsync(IReadOnlyList<ChatMessage> messages, bool json, CancellationToken ct = default, bool whole = false)
     {
         lock (Sent) Sent.AddRange(messages.Select(m => m.Content));
         var system = messages[0].Content;
         var user = messages[^1].Content;
+        if (whole && TooLongAbove is int max && messages.Sum(m => m.Content.Length) > max)
+            throw new AiUnavailableException(AiClient.TooLongMessage);
         if (system.Contains("search plan"))
+        {
+            lock (Plans) Plans.Add(system + "\n" + user);
+            if (PlanReply is not null) return Task.FromResult(PlanReply);
             return Task.FromResult(user.Contains("beach") ? "{\"from\":null,\"to\":null,\"keywords\":[\"beach\",\"ocean\"]}" : "{\"keywords\":[]}");
+        }
+        if (system.Contains("You are reading part"))
+        {
+            Interlocked.Increment(ref NotesCalls);
+            var heads = System.Text.RegularExpressions.Regex.Matches(user, @"=== (\S+)").Select(m => $"[{m.Groups[1].Value}] noted").ToList();
+            return Task.FromResult(heads.Count == 0 ? "NOTHING RELEVANT" : string.Join("\n", heads));
+        }
+        if (system.Contains("Combine them into one shorter set"))
+        {
+            Interlocked.Increment(ref CombineCalls);
+            return Task.FromResult(string.Join("\n", System.Text.RegularExpressions.Regex.Matches(user, @"\[[^\]]+\] noted").Select(m => m.Value).Distinct()));
+        }
         if (system.Contains("find where each day's entry begins"))
         {
             // "12| Day 2026-03-01" is a heading line; "15| On 2026-03-02 we…" starts a day mid-sentence.
@@ -168,7 +197,7 @@ public class FakeAi : IAiClient
             return Task.FromResult("{\"summary\":\"You wrote about your day.\",\"tags\":[\"daily life\",\"Sam\"],\"people\":[\"Sam\"],\"places\":["
                 + (entry.Contains("Lisbon") ? "\"Lisbon\"" : "") + "]" + blur + "}");
         }
-        var dates = System.Text.RegularExpressions.Regex.Matches(user, @"=== (\d{4}-\d{2}-\d{2})").Select(m => m.Groups[1].Value).ToList();
+        var dates = System.Text.RegularExpressions.Regex.Matches(user, @"(?:=== |\[)(\d{4}-\d{2}-\d{2})").Select(m => m.Groups[1].Value).ToList();
         return Task.FromResult(AnswerOverride?.Invoke(user) ?? (dates.Count == 0 ? "I couldn't find that in your journal." : $"You went to the beach [{dates[0]}]."));
     }
 

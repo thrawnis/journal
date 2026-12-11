@@ -14,6 +14,15 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    date: '2026-12-11',
+    items: [
+      'Ask AI now reads much more of your journal. It first works out what it needs to answer, such as the best matching entries, or every entry in a period for questions like "Summarize my year" or "How often did I go running?", and then reads all of it, in parts if needed. Counts come from the journal itself, not the AI\'s guess.',
+      'While it works, Ask shows what it\'s doing ("Reading your journal, part 3 of 12"). It keeps going if you look at other pages, and you can stop it. Bigger questions take longer.',
+      'Under each answer, a line says how much of your journal it read, for example "Read all 212 entries from Jan 1 to Dec 31".',
+      'New option next to the dates in Ask: "Read every entry", when you want nothing missed.',
+    ],
+  },
+  {
     date: '2026-12-09',
     items: [
       'You can now add Journal to your iPhone or iPad home screen: in Safari, tap Share, then Add to Home Screen. It opens full screen like an app. Nothing you write is stored on the device for this.',

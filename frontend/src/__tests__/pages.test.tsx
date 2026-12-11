@@ -55,7 +55,7 @@ describe('Ask AI', () => {
     expect(await screen.findByText('You went to the beach')).toBeInTheDocument();
     const cite = screen.getAllByRole('link').find(a => a.getAttribute('href') === '/day/2026-08-10');
     expect(cite).toBeDefined();
-    await user.click(screen.getByRole('button', { name: /Show the 1 day it read/ }));
+    await user.click(screen.getByRole('button', { name: /Show the 1 entry it read/ }));
     expect(screen.getByText(/swam in the ocean/)).toBeInTheDocument();
     await user.type(screen.getByLabelText('Your question'), 'Who with?{Enter}');
     await screen.findByText(/With Sam/);
@@ -72,6 +72,38 @@ describe('Ask AI', () => {
     const cite = await screen.findByRole('link', { name: /June 2019 · Moving house/ });
     expect(cite).toHaveAttribute('href', '/entry/m1');
     expect(screen.getByText('[2017]')).toBeInTheDocument();   // nothing read for it: left as text
+  });
+
+  it('shows progress while it reads, then how much of the journal the answer rests on', async () => {
+    const user = userEvent.setup();
+    let finish!: (r: Awaited<ReturnType<typeof aiApi.ask>>) => void;
+    vi.mocked(aiApi.ask).mockImplementationOnce((_q, _h, opts) => {
+      opts?.onProgress?.({ stage: 'Reading your journal', done: 3, total: 12 });
+      return new Promise(r => { finish = r; });
+    });
+    renderApp(<Ask />, { auth: fakeAuth({}, { aiEnabled: true }) });
+    await user.click(screen.getByRole('button', { name: 'Dates and options' }));
+    await user.click(screen.getByLabelText(/Read every entry/));
+    await user.type(screen.getByLabelText('Your question'), 'Summarize my year{Enter}');
+    expect(await screen.findByText(/Reading your journal \(part 3 of 12\)/)).toBeInTheDocument();
+    expect(vi.mocked(aiApi.ask).mock.calls[0][2]).toMatchObject({ readAll: true });
+    finish({ answer: 'A full year [2026-01-02].', sources: [], from: '2026-01-01', to: '2026-12-31', method: 'keywords',
+      coverage: { approach: 'all', read: 212, matched: 212, parts: 12, summaries: false, ratings: true } });
+    expect(await screen.findByText(/Read all 212 entries from .* in 12 parts, with your day ratings\./)).toBeInTheDocument();
+  });
+
+  it('keeps answering while the person looks at other pages, and Stop stops it', async () => {
+    const user = userEvent.setup();
+    let signal: AbortSignal | undefined;
+    vi.mocked(aiApi.ask).mockImplementation((_q, _h, opts) => { signal = opts?.signal; return new Promise(() => {}); });
+    const { unmount } = renderApp(<Ask />, { auth: fakeAuth({}, { aiEnabled: true }) });
+    await user.type(screen.getByLabelText('Your question'), 'How was my year?{Enter}');
+    unmount();
+    expect(signal?.aborted).toBe(false);
+    renderApp(<Ask />, { auth: fakeAuth({}, { aiEnabled: true }) });
+    expect(screen.getByText('How was my year?')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Stop' }));
+    expect(signal?.aborted).toBe(true);
   });
 
   it('shows errors with a retry', async () => {

@@ -4,11 +4,12 @@ import { aiApi } from '../api/journal';
 import { errorMessage } from '../api/client';
 import { useAuth } from '../contexts/auth';
 import { usePageTitle } from '../hooks/usePageTitle';
-import { askStore, clearAskHistory, historyFor, type AskMessage } from '../utils/askStore';
+import { askStore, clearAskHistory, historyFor, startAsking, stopAsking, type AskMessage } from '../utils/askStore';
 import { citationPieces } from '../utils/highlight';
 import { shortDate } from '../utils/dates';
 import { periodLabel, periodStart } from '../utils/period';
 import type { AskSource } from '../api/types';
+import { coverageText, progressText } from '../utils/askText';
 import Icon from '../components/Icon';
 import styles from './Ask.module.css';
 import BlurredText from '../components/BlurredText';
@@ -30,15 +31,14 @@ export default function Ask() {
   const [question, setQuestion] = useState(params.get('q') ?? '');
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
+  const [readAll, setReadAll] = useState(false);
   const [showRange, setShowRange] = useState(false);
   const busy = messages.some(m => m.pending);
   const endRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
-  const ctl = useRef<AbortController | null>(null);
 
   useEffect(() => { if (params.get('q')) setParams({}, { replace: true }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { endRef.current?.scrollIntoView({ block: 'end', behavior: 'smooth' }); }, [messages.length, busy]);
-  useEffect(() => () => ctl.current?.abort(), []);
 
   if (!settings?.aiServerConfigured) {
     return <Blocked title="AI isn't set up on this server">The server's owner can connect an AI service (for example a local Ollama or any OpenAI-compatible API) in the server's settings.</Blocked>;
@@ -60,13 +60,16 @@ export default function Ask() {
     setQuestion('');
     const history = historyFor(askStore.get());
     const m = askStore.add(text);
-    ctl.current = new AbortController();
+    const ctl = startAsking();
     try {
-      const r = await aiApi.ask(text, history, from || undefined, to || undefined, ctl.current.signal);
-      askStore.update(m.id, { pending: false, answer: r.answer, sources: r.sources, range: { from: r.from, to: r.to }, method: r.method });
+      const r = await aiApi.ask(text, history, {
+        from: from || undefined, to: to || undefined, readAll, signal: ctl.signal,
+        onProgress: progress => askStore.update(m.id, { progress }),
+      });
+      askStore.update(m.id, { pending: false, progress: undefined, answer: r.answer, sources: r.sources, range: { from: r.from, to: r.to }, method: r.method, coverage: r.coverage });
     } catch (err) {
-      if (ctl.current?.signal.aborted) { askStore.remove(m.id); return; }
-      askStore.update(m.id, { pending: false, error: errorMessage(err, "The AI couldn't answer right now.") });
+      if (ctl.signal.aborted) { askStore.remove(m.id); return; }
+      askStore.update(m.id, { pending: false, progress: undefined, error: errorMessage(err, "The AI couldn't answer right now.") });
     } finally {
       inputRef.current?.focus();
     }
@@ -76,7 +79,7 @@ export default function Ask() {
     <div className={styles.page}>
       <div className={styles.head}>
         <h1 className={styles.title}><Icon name="ask" /> Ask your journal</h1>
-        {messages.length > 0 && <button type="button" className="btn btn-small btn-ghost" onClick={() => { ctl.current?.abort(); clearAskHistory(); }}>New conversation</button>}
+        {messages.length > 0 && <button type="button" className="btn btn-small btn-ghost" onClick={() => clearAskHistory()}>New conversation</button>}
       </div>
 
       {messages.length === 0 && (
@@ -99,10 +102,14 @@ export default function Ask() {
             <label>From <input type="date" className="input" value={from} onChange={e => setFrom(e.target.value)} max={to || undefined} /></label>
             <label>To <input type="date" className="input" value={to} onChange={e => setTo(e.target.value)} min={from || undefined} /></label>
             {(from || to) && <button type="button" className="btn btn-small btn-ghost" onClick={() => { setFrom(''); setTo(''); }}>Any time</button>}
+            <label className={styles.readAll}>
+              <input type="checkbox" checked={readAll} onChange={e => setReadAll(e.target.checked)} />
+              Read every entry{from || to ? ' in these dates' : ''} (slower, but nothing is missed)
+            </label>
           </div>
         )}
         <div className={styles.inputRow}>
-          <button type="button" className={`${styles.iconBtn} ${from || to ? styles.on : ''}`} aria-label="Limit to dates" aria-expanded={showRange} title="Limit to dates" onClick={() => setShowRange(s => !s)}>
+          <button type="button" className={`${styles.iconBtn} ${from || to || readAll ? styles.on : ''}`} aria-label="Dates and options" aria-expanded={showRange} title="Dates and options" onClick={() => setShowRange(s => !s)}>
             <Icon name="calendar" />
           </button>
           <label htmlFor="ask-q" className="sr-only">Your question</label>
@@ -110,7 +117,7 @@ export default function Ask() {
             onChange={e => setQuestion(e.target.value)} enterKeyHint="send"
             onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void ask(question); } }} />
           {busy
-            ? <button type="button" className={styles.send} onClick={() => ctl.current?.abort()} aria-label="Stop"><Icon name="close" /></button>
+            ? <button type="button" className={styles.send} onClick={stopAsking} aria-label="Stop"><Icon name="close" /></button>
             : <button type="submit" className={styles.send} disabled={!question.trim()} aria-label="Ask"><Icon name="send" /></button>}
         </div>
         <p className={styles.disclaimer}>AI can get things wrong. Check the linked days.</p>
@@ -121,11 +128,12 @@ export default function Ask() {
 
 function Turn({ m, onRetry }: { m: AskMessage; onRetry: () => void }) {
   const [showSources, setShowSources] = useState(false);
+  const [shown, setShown] = useState(SOURCES_PAGE);
   return (
     <div className={styles.turn}>
       <div className={styles.q}>{m.question}</div>
       <div className={styles.a}>
-        {m.pending && <p className="muted"><span className="spinner" /> Reading your journal…</p>}
+        {m.pending && <p className="muted" role="status"><span className="spinner" /> {progressText(m.progress)}</p>}
         {m.error && <p className="error-text" role="alert">{m.error} <button type="button" className="btn btn-small" onClick={onRetry}>Try again</button></p>}
         {m.answer && (
           <div className={styles.answer}>
@@ -136,17 +144,21 @@ function Turn({ m, onRetry }: { m: AskMessage; onRetry: () => void }) {
             ))}
           </div>
         )}
+        {m.answer && m.coverage && m.coverage.read > 0 && <p className={styles.coverage}>{coverageText(m.coverage, m.range)}</p>}
         {m.sources && m.sources.length > 0 && (
           <div className={styles.sources}>
             <button type="button" className={styles.sourcesToggle} aria-expanded={showSources} onClick={() => setShowSources(s => !s)}>
-              {showSources ? 'Hide' : 'Show'} the {m.sources.length} {m.sources.length === 1 ? 'day' : 'days'} it read
+              {showSources ? 'Hide' : 'Show'} the {m.sources.length} {m.sources.length === 1 ? 'entry' : 'entries'} it read
               {m.range && (m.range.from || m.range.to) ? ` (${m.range.from ? shortDate(m.range.from) : '…'} – ${m.range.to ? shortDate(m.range.to) : '…'})` : ''}
             </button>
             {showSources && (
               <ul>
-                {m.sources.map(s => (
+                {m.sources.slice(0, shown).map(s => (
                   <li key={s.id}><Link to={sourceLink(s)}><strong>{sourceName(s)}</strong></Link> — <BlurredText text={s.summary ?? s.snippet} blurred={s.blurred} /></li>
                 ))}
+                {m.sources.length > shown && (
+                  <li><button type="button" className="btn btn-small btn-ghost" onClick={() => setShown(n => n + SOURCES_PAGE)}>Show more ({m.sources.length - shown} left)</button></li>
+                )}
               </ul>
             )}
           </div>
@@ -156,6 +168,8 @@ function Turn({ m, onRetry }: { m: AskMessage; onRetry: () => void }) {
     </div>
   );
 }
+
+const SOURCES_PAGE = 40;
 
 function Blocked({ title, children }: { title: string; children: React.ReactNode }) {
   return (

@@ -78,6 +78,10 @@ flexibility, ease of use.**
 ## Search
 - Keywords, exact phrases, exclusions, wildcards, tags and date ranges.
 - Ask AI: questions about the journal's history, answered from the journal with cited days.
+  - In steps: the AI is first told what the journal holds (entry counts per year, first and last dates, starred and rated counts, tag names with counts; never text or journal names) and plans what to read: the best matches ("lookup") or every entry in one or more periods ("all", for overviews, counts, lists and trends), with keywords, tags, starred entries, whether day ratings help, and whether summaries are enough. Dates the person picks take precedence.
+  - The app gathers exactly that (private journals not shown stay hidden). If it doesn't fit one request, the AI reads it in parts sized to the model's context and takes dated notes, notes are combined if needed, and the answer comes from the notes plus exact counts the app computes (entries and days per month, average ratings). Long entries are read by their relevant passages; very long periods from entry summaries; if a request is still too long, parts are halved and it starts over.
+  - Answers are worked out in the background with progress shown ("Reading your journal (part 3 of 12)"); the question keeps going while the person looks at other pages, and can be stopped. A line under each answer says how much was read ("Read all 212 entries…" / "Read the 40 best matches of 1,400 entries"). "Read every entry" makes it read everything in the chosen dates.
+  - The question and answer are kept only in the browser tab; the server keeps an answer in memory until the page collects it (at most 30 minutes) and drops it when AI or Ask is turned off.
 
 ## AI (optional)
 - Works with any OpenAI-compatible server, configured by the server owner.

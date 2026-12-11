@@ -221,6 +221,26 @@ meaning, not just by words.
 For the bundled Ollama, set `AI_BASE_URL=http://ollama:11434/v1` plus the model
 names. rebuild.sh then starts the container and downloads the models.
 
+### How Ask reads your journal
+
+Ask works in steps. First the AI is told what the journal holds (how many
+entries in which years, and tag names, never any text) and replies with what it
+needs: the best matches for a specific question, or every entry in a period
+for overviews, counts and trends, plus dates, keywords and tags. The app
+gathers exactly that. If it doesn't fit in one request, the AI reads it in
+parts and takes notes, then answers from the notes and from exact counts the
+app works out itself. Under each answer, a line says how much was read.
+
+How much fits in one request depends on the model's context size, which the app
+asks Ollama (or llama.cpp) for. **Ollama's default is only 4,096 tokens**,
+which means many small parts and slower answers. For better answers, give it
+more if your hardware allows, for example `OLLAMA_CONTEXT_LENGTH=16384` (or
+32768) in Ollama's environment, or `PARAMETER num_ctx 16384` in a Modelfile.
+For a cloud service, where the size can't be asked, set `AI_MAX_CONTEXT_CHARS`
+(about 3.5 characters a token, roughly half the context: for example `200000`
+for a 128k-token model). If a request still turns out too long, Ask retries
+in smaller parts on its own.
+
 AI is off for each person until they turn it on in **Settings → AI**. There they
 can choose summaries, automatic tags and Ask separately, and delete all AI data.
 Tags the AI suggested and the person removed are never suggested again.

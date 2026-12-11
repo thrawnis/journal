@@ -100,6 +100,55 @@ public class AiParsingTests
         var none = AiAskService.ParsePlan("{\"from\":null,\"to\":\"nope\",\"keywords\":[]}");
         Assert.Null(none.From);
         Assert.Null(none.To);
+        Assert.Equal("lookup", none.Approach);
+    }
+
+    [Fact]
+    public void ParsesPlansThatSayWhatToRead()
+    {
+        var p = AiAskService.ParsePlan("""
+            Sure! {"approach":"all","ranges":[{"from":"2024-01-01","to":"2024-12-31"},{"from":"2023-12-31","to":"2023-01-01"},{"from":"x","to":null}],
+             "keywords":["run","gym"],"tags":["fitness"],"starred":true,"ratings":true,"detail":"summaries","focus":"exercise"}
+            """);
+        Assert.True(p.All);
+        Assert.Equal(2, p.Ranges.Count);
+        Assert.Equal(new DateOnly(2023, 1, 1), p.Ranges[1].From);   // swapped into order
+        Assert.Equal(new DateOnly(2023, 1, 1), p.From);              // the whole span
+        Assert.Equal(new DateOnly(2024, 12, 31), p.To);
+        Assert.Equal(["fitness"], p.Tags);
+        Assert.True(p.Starred && p.Ratings && p.Summaries);
+        Assert.Equal("exercise", p.Focus);
+        Assert.Equal(AiAskService.Plan.Fallback.Approach, AiAskService.ParsePlan("not json").Approach);
+        // An open end leaves the span open.
+        Assert.Null(AiAskService.ParsePlan("""{"ranges":[{"from":"2024-01-01","to":null}]}""").To);
+    }
+
+    [Fact]
+    public void LongEntriesAreReadByTheirRelevantPassages()
+    {
+        var text = "Opening paragraph.\n\n" + string.Join("\n\n", Enumerable.Range(1, 40).Select(i => i == 25 ? "We hiked up the mountain today." : $"Filler paragraph {i} " + new string('z', 80)));
+        var terms = new[] { SearchService.ParseQuery("hiked").Include[0] };
+        var passages = AiAskService.Passages(text, terms, 400);
+        Assert.StartsWith("Opening paragraph.", passages);
+        Assert.Contains("We hiked up the mountain today.", passages);
+        Assert.Contains("…", passages);
+        Assert.True(passages.Length <= 410);
+        Assert.Equal("Short.", AiAskService.Passages("Short.", terms, 400));
+        Assert.Equal(400 + 1, AiAskService.Passages(new string('a', 1000), terms, 400).Length);   // nothing matches: the beginning
+    }
+
+    [Fact]
+    public void FindsTheModelsContextSize()
+    {
+        var ps = """{"models":[{"name":"llama3.1:8b","model":"llama3.1:8b","context_length":8192},{"name":"qwen3:latest","model":"qwen3:latest","context_length":32768}]}""";
+        Assert.Equal(8192, AiClient.OllamaLoadedContext(ps, "llama3.1:8b"));
+        Assert.Equal(32768, AiClient.OllamaLoadedContext(ps, "qwen3"));
+        Assert.Null(AiClient.OllamaLoadedContext(ps, "mistral"));
+        Assert.Equal(16384, AiClient.OllamaModelfileContext("""{"parameters":"stop \"<|eot|>\"\nnum_ctx                        16384\ntemperature 0.7"}"""));
+        Assert.Null(AiClient.OllamaModelfileContext("""{"parameters":"temperature 0.7"}"""));
+        Assert.Equal(4096, AiClient.ContextTokensFrom("""{"default_generation_settings":{"n_ctx":4096}}"""));
+        Assert.True(AiClient.Truncated(4090, 4096));
+        Assert.False(AiClient.Truncated(3000, 4096));
     }
 
     [Fact]

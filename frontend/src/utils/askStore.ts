@@ -1,4 +1,4 @@
-import type { AskSource } from '../api/types';
+import type { AskCoverage, AskProgress, AskSource } from '../api/types';
 
 /**
  * The Ask conversation lives only in this tab's memory: it survives moving
@@ -12,6 +12,9 @@ export interface AskMessage {
   sources?: AskSource[];
   range?: { from: string | null; to: string | null };
   method?: string;
+  coverage?: AskCoverage | null;
+  /** Where it has got to, while it's being answered. */
+  progress?: AskProgress;
   error?: string;
   pending?: boolean;
 }
@@ -37,7 +40,15 @@ export const askStore = {
   remove(id: number) { messages = messages.filter(m => m.id !== id); emit(); },
 };
 
-export function clearAskHistory() { messages = []; emit(); }
+/**
+ * The question being answered. It lives here, not in the page, so it carries on while the person looks at other
+ * pages (answering can take minutes); it's stopped by Stop, a new conversation, or signing out.
+ */
+let inFlight: AbortController | null = null;
+export function startAsking(): AbortController { inFlight?.abort(); inFlight = new AbortController(); return inFlight; }
+export function stopAsking() { inFlight?.abort(); inFlight = null; }
+
+export function clearAskHistory() { stopAsking(); messages = []; emit(); }
 
 /** The last few finished turns, sent so follow-up questions make sense. */
 export function historyFor(list: AskMessage[], max = 6) {

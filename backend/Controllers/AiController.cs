@@ -17,7 +17,7 @@ namespace Journal.Controllers;
 [ApiController]
 [Authorize]
 [Route("api/ai")]
-public class AiController(AppDbContext db, IAiClient ai, AiEntryProcessor processor, AiTagClassifier classifier, AiAskService ask, BusyTracker busy, AuditService audit) : ApiControllerBase
+public class AiController(AppDbContext db, IAiClient ai, AiEntryProcessor processor, AiTagClassifier classifier, AiAskJobs asks, BusyTracker busy, AuditService audit) : ApiControllerBase
 {
     private async Task<(ApplicationUser? user, IActionResult? refusal)> AllowedAsync()
     {
@@ -93,20 +93,43 @@ public class AiController(AppDbContext db, IAiClient ai, AiEntryProcessor proces
         catch (AiUnavailableException ex) { return StatusCode(502, new { message = ex.Message }); }
     }
 
+    /// <summary>
+    /// Starts answering a question in the background (it can take minutes when the AI reads a lot); the page polls
+    /// <c>GET ask/{id}</c> for progress and the answer.
+    /// </summary>
     [HttpPost("ask")]
     [EnableRateLimiting("ai")]
-    public async Task<IActionResult> Ask(AskRequest request, CancellationToken ct)
+    public async Task<IActionResult> Ask(AskRequest request)
     {
         var (user, refusal) = await AllowedAsync();
         if (refusal is not null) return refusal;
         if (!user!.AiSearch) return StatusCode(403, new { message = "Turn on \"Let AI read my journal to answer questions\" in Settings → AI to use Ask." });
-        try
-        {
-            using var _ = busy.Ai();
-            return Ok(await ask.AskAsync(user, request, ct));
-        }
+        try { AiAskService.Validate(request.Question); }
         catch (ArgumentException ex) { return Problem400(ex.Message); }
-        catch (AiUnavailableException ex) { return StatusCode(502, new { message = ex.Message }); }
+        var job = asks.Start(user.Id, request, db.HiddenJournalIds);
+        return Accepted(new { id = job.Id });
+    }
+
+    /// <summary>Where the question has got to; the answer is handed over once.</summary>
+    [HttpGet("ask/{id:guid}")]
+    public IActionResult AskStatus(Guid id)
+    {
+        var job = asks.Get(UserId, id);
+        if (job is null) return NotFound(new { message = "That question is no longer being answered. Ask it again." });
+        if (!job.Finished)
+        {
+            var p = job.Progress;
+            return Ok(new { state = "working", stage = p.Stage, done = p.Done, total = p.Total });
+        }
+        asks.Remove(job);
+        return job.Result is not null ? Ok(new { state = "done", result = job.Result }) : Ok(new { state = "error", message = job.Error });
+    }
+
+    [HttpDelete("ask/{id:guid}")]
+    public IActionResult StopAsk(Guid id)
+    {
+        if (asks.Get(UserId, id) is { } job) asks.Remove(job);
+        return NoContent();
     }
 
     /// <summary>Deletes all AI-made data for this user (summaries, AI tags, embeddings). Works even when AI is off.</summary>

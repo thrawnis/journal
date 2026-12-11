@@ -166,6 +166,7 @@ builder.Services.AddScoped<AiEntryProcessor>();
 builder.Services.AddScoped<AiTagClassifier>();
 builder.Services.AddScoped<AiAskService>();
 builder.Services.AddSingleton<AiImportJobs>();
+builder.Services.AddSingleton<AiAskJobs>();
 builder.Services.AddHostedService<AiBackgroundService>();
 builder.Services.AddHostedService<MaintenanceService>();
 builder.Services.AddSingleton<Journal.Services.Email.IEmailSender, Journal.Services.Email.SmtpEmailSender>();

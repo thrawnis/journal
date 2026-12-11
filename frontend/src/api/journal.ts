@@ -3,7 +3,7 @@ import api from './client';
 /** What to do with an imported entry that matches one already in the journal but doesn't repeat its text. */
 export type ImportConflict = 'separate' | 'append' | 'replace' | 'skip';
 import type {
-  ActivityItem, AiImportStatus, PrivateStatus, AiStatus, AskResponse, AskTurn, Entry, FeedPage, ImportResult, ParsedImport, ReminderStatus, Revision, SavedSearch, SearchResponse, Settings, TagSummary, TrashedEntry, FeedFilter, Backlink, PersonOrPlace, TagKind, JournalColor,
+  ActivityItem, AiImportStatus, PrivateStatus, AiStatus, AskProgress, AskResponse, AskTurn, Entry, FeedPage, ImportResult, ParsedImport, ReminderStatus, Revision, SavedSearch, SearchResponse, Settings, TagSummary, TrashedEntry, FeedFilter, Backlink, PersonOrPlace, TagKind, JournalColor,
 } from './types';
 
 /** The feed's tags filter: its tags, plus the journal chosen in the switcher (a journal is a tag). */
@@ -143,13 +143,50 @@ export const searchApi = {
   setSaved: (list: SavedSearch[]) => api.put<SavedSearch[]>('/search/saved', list).then(r => r.data),
 };
 
+export interface AskOptions {
+  from?: string; to?: string;
+  /** Read every entry (in the dates given, if any) rather than the best matches. */
+  readAll?: boolean;
+  signal?: AbortSignal;
+  onProgress?: (p: AskProgress) => void;
+}
+type AskPoll = ({ state: 'working' } & AskProgress) | { state: 'done'; result: AskResponse } | { state: 'error'; message: string };
+
+const sleep = (ms: number, signal?: AbortSignal) => new Promise<void>((resolve, reject) => {
+  if (signal?.aborted) { reject(new DOMException('Aborted', 'AbortError')); return; }
+  const t = setTimeout(() => { signal?.removeEventListener('abort', onAbort); resolve(); }, ms);
+  const onAbort = () => { clearTimeout(t); reject(new DOMException('Aborted', 'AbortError')); };
+  signal?.addEventListener('abort', onAbort, { once: true });
+});
+
 export const aiApi = {
   status: () => api.get<AiStatus>('/ai/status').then(r => r.data),
   process: (key: string) => api.post(`/ai/entries/${key}/process`),
   /** Asks the AI which existing tags are people or places (only the tag names are sent). */
   peoplePlaces: () => api.post<{ people: number; places: number }>('/ai/people-places').then(r => r.data),
-  ask: (question: string, history: AskTurn[], from?: string, to?: string, signal?: AbortSignal) =>
-    api.post<AskResponse>('/ai/ask', { question, history, from: from || null, to: to || null }, { signal }).then(r => r.data),
+  /**
+   * Asks a question. The server answers in the background (reading a lot of the journal can take minutes with a
+   * local model), so this starts it, then checks about every second, passing progress on, until the answer is ready.
+   * Aborting the signal stops it on the server too.
+   */
+  ask: async (question: string, history: AskTurn[], opts: AskOptions = {}): Promise<AskResponse> => {
+    const { signal, onProgress } = opts;
+    const { id } = (await api.post<{ id: string }>('/ai/ask',
+      { question, history, from: opts.from || null, to: opts.to || null, readAll: !!opts.readAll }, { signal })).data;
+    const stop = () => { void api.delete(`/ai/ask/${id}`).catch(() => undefined); };
+    signal?.addEventListener('abort', stop, { once: true });
+    try {
+      for (let wait = 400; ; wait = Math.min(1000, wait + 200)) {
+        await sleep(wait, signal);
+        const poll = (await api.get<AskPoll>(`/ai/ask/${id}`, { signal })).data;
+        if (poll.state === 'done') return poll.result;
+        if (poll.state === 'error') throw new Error(poll.message);
+        onProgress?.({ stage: poll.stage, done: poll.done, total: poll.total });
+      }
+    } finally {
+      signal?.removeEventListener('abort', stop);
+    }
+  },
   /** Queues every entry whose AI processing failed, for the next background pass. */
   retry: () => api.post<{ queued: number }>('/ai/retry').then(r => r.data),
   deleteData: () => api.delete<{ entries: number }>('/ai/data').then(r => r.data),

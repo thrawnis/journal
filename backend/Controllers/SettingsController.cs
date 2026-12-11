@@ -21,7 +21,7 @@ public record DeleteAccountRequest(string? ReauthToken, string? ConfirmUserName)
 [ApiController]
 [Authorize]
 [Route("api")]
-public class SettingsController(AppDbContext db, UserManager<ApplicationUser> users, AuthSessions sessions, IAiClient ai, AuditService audit, AiImportJobs aiImports) : ApiControllerBase
+public class SettingsController(AppDbContext db, UserManager<ApplicationUser> users, AuthSessions sessions, IAiClient ai, AuditService audit, AiImportJobs aiImports, AiAskJobs aiAsks) : ApiControllerBase
 {
     private async Task<SettingsDto> DtoAsync(ApplicationUser u) => new(
         u.UserName!, await sessions.RoleOf(u), u.Theme, u.FontSize, u.PageWidth, u.WeekStartsOn, u.TimeZoneId,
@@ -44,11 +44,11 @@ public class SettingsController(AppDbContext db, UserManager<ApplicationUser> us
         {
             u.AiEnabled = r.AiEnabled.Value;
             await audit.LogAsync(u.Id, u.AiEnabled ? "AI_ON" : "AI_OFF");
-            if (!u.AiEnabled) aiImports.RemoveAllFor(u.Id);   // stop anything still being read
+            if (!u.AiEnabled) { aiImports.RemoveAllFor(u.Id); aiAsks.RemoveAllFor(u.Id); }   // stop anything still being read
         }
         if (r.AiAutoSummary is not null) u.AiAutoSummary = r.AiAutoSummary.Value;
         if (r.AiAutoTags is not null) u.AiAutoTags = r.AiAutoTags.Value;
-        if (r.AiSearch is not null) u.AiSearch = r.AiSearch.Value;
+        if (r.AiSearch is not null) { u.AiSearch = r.AiSearch.Value; if (!u.AiSearch) aiAsks.RemoveAllFor(u.Id); }
         if (r.MoodEnabled is not null) u.MoodEnabled = r.MoodEnabled.Value;
         if (r.AiBlurSuggest is not null) u.AiBlurSuggest = r.AiBlurSuggest.Value;
         if (r.AiBlurTopics is not null)
@@ -79,6 +79,7 @@ public class SettingsController(AppDbContext db, UserManager<ApplicationUser> us
             return Problem400("Type your username exactly to confirm.");
         if (!await sessions.ConsumeReauthAsync(u.Id, r.ReauthToken)) return Unauthorized(new { message = "Please confirm it's you first." });
         aiImports.RemoveAllFor(u.Id);
+        aiAsks.RemoveAllFor(u.Id);
         await db.AuditEvents.Where(a => a.UserId == u.Id).ExecuteDeleteAsync();
         var result = await users.DeleteAsync(u);   // entries, revisions, tags, passkeys and sessions cascade
         if (!result.Succeeded) return StatusCode(500, new { message = "The account couldn't be deleted." });

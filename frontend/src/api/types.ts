@@ -126,7 +126,14 @@ export interface Revision { id: number; savedAt: string; wordCount: number; reas
 export interface AskTurn { question: string; answer: string }
 /** <c>date</c> is how the entry is cited: "2024-03-05", or "2024-03-01/2024-03-05", "2024-03" or "2024" for range, month and year entries. */
 export interface AskSource { date: string; snippet: string; summary: string | null; score: number; id: string; precision: Precision; title: string | null; blurred?: boolean }
-export interface AskResponse { answer: string; sources: AskSource[]; from: string | null; to: string | null; method: string }
+/**
+ * How much of the journal an answer rests on: <c>approach</c> "lookup" (the best matches) or "all" (every entry in
+ * the period); <c>read</c> of <c>matched</c> entries, in <c>parts</c> requests; <c>summaries</c>: read from entry summaries.
+ */
+export interface AskCoverage { approach: 'lookup' | 'all'; read: number; matched: number; parts: number; summaries: boolean; ratings: boolean }
+export interface AskResponse { answer: string; sources: AskSource[]; from: string | null; to: string | null; method: string; coverage?: AskCoverage | null }
+/** Where a question has got to while it's being answered. */
+export interface AskProgress { stage: string; done: number; total: number }
 export interface AiStatus { serverConfigured: boolean; semanticSearch: boolean; enabled: boolean; entries: number; processed: number; failed: number; lastError?: string | null }
 
 /** An entry read from an import file, as the review screen shows and edits it. <c>note</c> says why it should be checked. */
