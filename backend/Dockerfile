@@ -6,8 +6,10 @@ COPY Journal.Api.csproj .
 RUN --mount=type=cache,target=/root/.nuget/packages \
     dotnet restore
 COPY . .
+# No --no-restore: if the package cache was cleared (docker builder prune) while the
+# restore layer above stayed cached, publish fetches the missing packages itself.
 RUN --mount=type=cache,target=/root/.nuget/packages \
-    dotnet publish -c Release -o /app/publish --no-restore
+    dotnet publish -c Release -o /app/publish
 
 FROM mcr.microsoft.com/dotnet/aspnet:8.0 AS runtime
 WORKDIR /app
