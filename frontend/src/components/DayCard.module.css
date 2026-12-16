@@ -5,6 +5,7 @@
 .titles { flex: 1; min-width: 0; }
 .rel { display: block; font-size: 0.75rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--accent); }
 .date { margin: 0; font-size: 1.0625rem; font-weight: 700; line-height: 1.35; }
+.dateSmall { font-size: 0.875rem; font-weight: 600; color: var(--muted); }
 .date a { color: inherit; text-decoration: none; }
 .date a:hover { text-decoration: underline; }
 .headRight { display: flex; align-items: center; gap: 4px; flex: none; }
@@ -35,6 +36,10 @@
 }
 .empty:hover { border-color: var(--accent); color: var(--text); }
 .foot { margin-top: 10px; display: flex; flex-direction: column; gap: 6px; }
+/* The day's rating and the tag, journal and photo buttons share a row while there's room. */
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
+/* On phones Edit/Write is just its pencil (it keeps its label for screen readers), so the date fits on one line. */
+@media (max-width: 720px) { .btnText { display: none; } }
 .meta { margin: 0; font-size: 0.75rem; color: var(--muted); }
 .summary { font-size: 0.9375rem; }
 .summaryToggle { display: inline-flex; align-items: center; gap: 6px; border: none; background: none; padding: 4px 0; color: var(--accent); font-weight: 600; cursor: pointer; font-size: 0.875rem; }

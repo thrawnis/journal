@@ -301,9 +301,9 @@ function Feed() {
             <FeedFilters filter={filter} aiOn={aiOn} onChange={f => { setParams(withFilter(params, f)); window.scrollTo(0, 0); }} />
             <PrivateToggle />
             <button type="button" className="btn" onClick={() => setCreating(true)}><Icon name="plus" size={18} /> New entry</button>
-            <button type="button" className="btn" onClick={() => setCalendar(true)}><Icon name="calendar" size={18} /> Go to a day</button>
-            <Link className="btn btn-ghost" to="/periods" title="Entries for a range of days, a month or a year">Ranges, months &amp; years</Link>
-            {aiOn && <Link className="btn btn-ghost" to="/people" title="The people and places your journal mentions">People &amp; places</Link>}
+            <button type="button" className="btn" onClick={() => setCalendar(true)} aria-label="Go to a day" title="Go to a day"><Icon name="calendar" size={18} /> <span className={styles.wideOnly}>Go to a day</span></button>
+            <Link className="btn" to="/periods" aria-label="Ranges, months & years" title="Entries for a range of days, a month or a year"><Icon name="list" size={18} /> <span className={styles.wideOnly}>Ranges &amp; months</span></Link>
+            {aiOn && <Link className="btn" to="/people" title="The people and places your journal mentions"><Icon name="user" size={18} /> People &amp; places</Link>}
           </div>
         </div>
 
@@ -335,9 +335,10 @@ function Feed() {
           </aside>
         )}
 
-        {items.map(it => it.kind === 'gap'
+        {items.map((it, i) => it.kind === 'gap'
           ? <div key={it.key} className={styles.gap} aria-hidden="true">{gapText(it.days)}</div>
-          : <DayCard key={it.key} date={it.date} entry={it.entry} today={today} onEntryChange={onEntryChange} linkDate highlightToday showRating={it.firstOfDay} />)}
+          : <DayCard key={it.key} date={it.date} entry={it.entry} today={today} onEntryChange={onEntryChange} linkDate highlightToday showRating={it.firstOfDay}
+              continued={sameDayAbove(items, i)} />)}
 
         {error && (
           <div className="notice notice-danger" role="alert">
@@ -371,3 +372,10 @@ function Feed() {
 }
 
 const beginning = (e: Entry) => (e.precision === 'day' ? shortDate(e.date) : entryName(e));
+
+/** Whether the card above this one is another entry for the same day (both day entries). */
+function sameDayAbove(items: ReturnType<typeof buildFeed>, i: number) {
+  const it = items[i], above = items[i - 1];
+  return it.kind === 'entry' && above?.kind === 'entry' && above.date === it.date
+    && (it.entry?.precision ?? 'day') === 'day' && (above.entry?.precision ?? 'day') === 'day';
+}

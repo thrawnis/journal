@@ -46,6 +46,12 @@ export function longDate(s: string): string {
   return asUtc(s).toLocaleDateString(undefined, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' });
 }
 
+/** A day as a card heading: "Wednesday, December 16", with the year only when it isn't this year. */
+export function cardDate(s: string, today: string): string {
+  const sameYear = s.slice(0, 4) === today.slice(0, 4);
+  return asUtc(s).toLocaleDateString(undefined, { weekday: 'long', year: sameYear ? undefined : 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' });
+}
+
 export function shortDate(s: string): string {
   return asUtc(s).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC' });
 }

@@ -149,6 +149,9 @@ describe('a day with several entries', () => {
     expect(cards.map(c => c.textContent)).toEqual([expect.stringContaining('Morning walk.'), expect.stringContaining('Evening call.')]);
     expect(screen.getAllByRole('group', { name: /How was/ })).toHaveLength(1);
     expect(within(cards[0]).getByRole('group', { name: /How was/ })).toBeInTheDocument();
+    // The date is given once: the second entry has a small "Another entry" heading instead.
+    expect(within(cards[0]).getByRole('heading').textContent).not.toMatch(/Another entry/);
+    expect(within(cards[1]).getByRole('heading')).toHaveTextContent(/^Another entry · Tuesday, June 2/);
 
     await user.click(screen.getByRole('button', { name: /Add another entry/ }));
     expect(entriesApi.create).toHaveBeenCalledWith('2026-06-02', '');

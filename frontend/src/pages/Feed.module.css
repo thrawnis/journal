@@ -27,3 +27,6 @@
 }
 /* Newer entries are added above while reading: the feed keeps its own place (see Feed.tsx), so the browser shouldn't as well. */
 .feed { overflow-anchor: none; }
+
+/* Phones: the toolbar's secondary buttons show just their icons (they keep their names for screen readers). */
+@media (max-width: 720px) { .wideOnly { display: none; } }

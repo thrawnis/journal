@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { addDays, daysBetween, isValidDate, monthGrid, parseDate, relativeDay, timeAgo, todayIn } from '../utils/dates';
+import { addDays, cardDate, daysBetween, isValidDate, monthGrid, parseDate, relativeDay, timeAgo, todayIn } from '../utils/dates';
 
 describe('dates', () => {
+  it('heads cards without this year\'s year', () => {
+    expect(cardDate('2026-12-15', '2026-12-16')).toMatch(/^Tuesday, December 15$/);
+    expect(cardDate('2025-12-15', '2026-12-16')).toMatch(/^Monday, December 15, 2025$/);
+  });
+
   it('works out today in a given time zone, not the browser\'s', () => {
     const instant = new Date('2026-12-02T03:30:00Z');
     expect(todayIn('UTC', instant)).toBe('2026-12-02');

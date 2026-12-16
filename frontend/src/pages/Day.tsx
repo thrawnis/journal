@@ -98,7 +98,7 @@ export default function Day() {
       )}
       {/* The first entry keeps the date as its key, so the card written into above stays put once it's saved. */}
       {entries?.map((e, i) => (
-        <DayCard key={i === 0 ? date : e.id} date={date} entry={e} today={today} onEntryChange={onEntryChange} showRating={i === 0}
+        <DayCard key={i === 0 ? date : e.id} date={date} entry={e} today={today} onEntryChange={onEntryChange} showRating={i === 0} continued={i > 0}
           startEditing={e.id === fresh || e.id === edit || (i === 0 && edit === '1')} />
       ))}
       {!!entries?.length && (

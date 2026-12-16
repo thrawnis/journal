@@ -11,7 +11,7 @@ import { blurQuotes, isBlurred, TOPIC_LABELS } from '../utils/blurText';
 import BlurredText from './BlurredText';
 import { unsaved } from '../utils/unsaved';
 import { alertDialog, confirmDialog } from '../utils/dialogs';
-import { daysBetween, longDate, relativeDay, timeAgo } from '../utils/dates';
+import { cardDate, daysBetween, longDate, relativeDay, timeAgo } from '../utils/dates';
 import { getEditorMode, setEditorMode } from '../utils/preferences';
 import type { EditorMode } from './Editor';
 import MarkdownView from './MarkdownView';
@@ -41,6 +41,8 @@ interface Props {
   /** Link the date to the day page (in the feed). */
   linkDate?: boolean;
   highlightToday?: boolean;
+  /** The card above is another entry for the same day: the date is shown small, as it's already been given. */
+  continued?: boolean;
 }
 
 /** The server summarizes an entry 2 minutes after its last change, on a pass that runs every minute. */
@@ -54,7 +56,7 @@ const stateText: Record<SaveState, string> = {
   idle: '', pending: 'Editing…', saving: 'Saving…', saved: 'Saved', offline: 'Offline — will retry', error: 'Not saved', conflict: 'Changed elsewhere',
 };
 
-export default function DayCard({ date, entry, today, onEntryChange, startEditing, linkDate, highlightToday, showRating = true }: Props) {
+export default function DayCard({ date, entry, today, onEntryChange, startEditing, linkDate, highlightToday, showRating = true, continued = false }: Props) {
   const { settings } = useAuth();
   const [editing, setEditing] = useState(!!startEditing && !entry?.blurred);
   const [saveState, setSaveState] = useState<SaveState>('idle');
@@ -304,11 +306,13 @@ export default function DayCard({ date, entry, today, onEntryChange, startEditin
     setEditorKey(k => k + 1);
   }, [key, onEntryChange]);
 
+  // Days are headed without this year's year ("Wednesday, December 16"); the full date stays in the card's label.
+  const shown = isPeriod ? name : continued ? `Another entry · ${cardDate(date, today)}` : cardDate(date, today);
   const heading = useMemo(() => (
-    <h2 className={styles.date}>
-      {linkDate ? <Link to={entry ? entryPath(entry) : `/day/${date}`}>{name}</Link> : name}
+    <h2 className={`${styles.date} ${continued ? styles.dateSmall : ''}`}>
+      {linkDate ? <Link to={entry ? entryPath(entry) : `/day/${date}`}>{shown}</Link> : shown}
     </h2>
-  ), [date, entry, name, linkDate]);
+  ), [date, entry, shown, linkDate, continued]);
 
   const status = editing ? stateText[saveState] : '';
   return (
@@ -319,7 +323,7 @@ export default function DayCard({ date, entry, today, onEntryChange, startEditin
       }}>
       <header className={styles.head}>
         <div className={styles.titles}>
-          {rel && <span className={styles.rel}>{rel}</span>}
+          {rel && !continued && <span className={styles.rel}>{rel}</span>}
           {heading}
         </div>
         <div className={styles.headRight}>
@@ -345,7 +349,7 @@ export default function DayCard({ date, entry, today, onEntryChange, startEditin
           {editing
             ? <button type="button" className="btn btn-small btn-primary" onClick={() => void finish()}>Done</button>
             : <button type="button" className="btn btn-small btn-ghost" onClick={() => void startEdit()} aria-label={`Write for ${name}`}>
-                <Icon name="edit" size={16} /> {empty ? 'Write' : 'Edit'}
+                <Icon name="edit" size={16} /> <span className={styles.btnText}>{empty ? 'Write' : 'Edit'}</span>
               </button>}
           {entry && (
             <div className={styles.menuWrap} ref={menuRef}>
@@ -435,6 +439,7 @@ export default function DayCard({ date, entry, today, onEntryChange, startEditin
       {/* Always shown, so a day can be tagged before (or without) writing in it. */}
       <footer className={styles.foot}>
         <PhotoGallery entry={entry} onChange={onTags} blurred={blurredWhole} />
+        <div className={styles.actions}>
         {showMood && (
           <div className={styles.mood} role="group" aria-label={`How was ${isToday ? 'today' : 'this day'}?`}>
             <span className={styles.moodLabel}>{isToday ? 'How was today?' : 'How was it?'}</span>
@@ -450,6 +455,7 @@ export default function DayCard({ date, entry, today, onEntryChange, startEditin
         <TagEditor date={key} tags={entry?.tags ?? []} onChange={onTags}>
           <AddPhotos entryKey={key} count={entry?.photos?.length ?? 0} onChange={onTags} />
         </TagEditor>
+        </div>
         {entry?.summary && (
           <div className={styles.summary}>
             <button type="button" className={styles.summaryToggle} aria-expanded={showSummary} onClick={() => setShowSummary(s => !s)}>
