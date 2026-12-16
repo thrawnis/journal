@@ -14,6 +14,12 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    date: '2026-12-16',
+    items: [
+      'Reminder emails can now come the same day: in Settings → Reminders, choose "Remind me about: the same day", and you\'ll get an email at your chosen time if you haven\'t written anything that day yet. Pick an evening time for this. Reminders the next day, about the day before, still work as before.',
+    ],
+  },
+  {
     date: '2026-12-11',
     items: [
       'Ask AI now reads much more of your journal. It first works out what it needs to answer, such as the best matching entries, or every entry in a period for questions like "Summarize my year" or "How often did I go running?", and then reads all of it, in parts if needed. Counts come from the journal itself, not the AI\'s guess.',

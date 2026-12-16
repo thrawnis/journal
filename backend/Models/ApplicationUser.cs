@@ -55,13 +55,15 @@ public class ApplicationUser : IdentityUser
     public bool ReminderEnabled { get; set; }
     /// <summary>The daily "you haven't written about yesterday" reminder (journals can have reminders of their own).</summary>
     public bool ReminderDaily { get; set; } = true;
+    /// <summary>The daily reminder is about today (sent at the chosen time if today has no entry yet) instead of yesterday.</summary>
+    public bool ReminderSameDay { get; set; }
     /// <summary>The journal new entries go in (an id only; a journal tag that isn't private), or null.</summary>
     public int? DefaultJournalId { get; set; }
     /// <summary>Local time (in TimeZoneId) to check yesterday and send reminders: the hour (0–23)…</summary>
     public int ReminderHour { get; set; } = Journal.Services.Email.Reminders.DefaultHour;
     /// <summary>…and the minute (0–59). Reminders go out within a few minutes of it (the check runs every 5 minutes).</summary>
     public int ReminderMinute { get; set; }
-    /// <summary>The newest "yesterday" already handled (reminded, or nothing needed).</summary>
+    /// <summary>The newest day the daily reminder has handled (reminded, or nothing needed): yesterday, or today with <see cref="ReminderSameDay"/>.</summary>
     public DateOnly? ReminderCheckedFor { get; set; }
     public DateTime? ReminderAttemptAt { get; set; }
     public DateTime? ReminderLastSentAt { get; set; }

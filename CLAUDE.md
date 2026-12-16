@@ -111,8 +111,8 @@ Envelope AES-256-GCM (`Auth/EncryptionService.cs`):
   - the address (`ReminderEmailEncrypted`) is encrypted with the user's key;
   - it's confirmed by a 6-digit code (only the hash is stored, 30 min lifetime, 5 tries, 60 s between sends);
   - confirming turns reminders on.
-- `ReminderService` runs `Reminders.RunOnceAsync(utcNow)` every 5 min. At or after the user's local `ReminderHour`:`ReminderMinute` (so within 5 min of it), if yesterday has no non-empty entry, it sends one email.
-  - `ReminderCheckedFor` makes this once per day.
+- `ReminderService` runs `Reminders.RunOnceAsync(utcNow)` every 5 min. At or after the user's local `ReminderHour`:`ReminderMinute` (so within 5 min of it), if yesterday (today with `ReminderSameDay`) has no non-empty entry, it sends one email.
+  - `ReminderCheckedFor` (the newest day handled) makes this once per day; switching from same-day to next-day leaves today handled, so it isn't asked about again.
   - Failures retry after 30 min.
   - Days before the account was created are skipped.
   - `ReminderDaily` turns the yesterday reminder off on its own (`ReminderEnabled` is the master switch the unsubscribe link flips).

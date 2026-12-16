@@ -64,6 +64,26 @@ describe('Reminders settings', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent("That code isn't right.");
   });
 
+  it('can remind about the same day instead of the day before', async () => {
+    const user = userEvent.setup();
+    api.get.mockResolvedValue(status({ email: 'me@example.com', emailVerified: true, enabled: true }));
+    api.update.mockImplementation(async p => status({ email: 'me@example.com', emailVerified: true, enabled: true, sameDay: p.sameDay }));
+    renderApp(<RemindersSection />);
+    const which = await screen.findByLabelText('Remind me about');
+    expect(which).toHaveValue('yesterday');
+    expect(screen.getByText(/only if yesterday has no entry/)).toBeInTheDocument();
+    await user.selectOptions(which, 'today');
+    expect(api.update).toHaveBeenCalledWith({ sameDay: true });
+    expect(await screen.findByText(/only if today has no entry yet/)).toBeInTheDocument();
+    expect(screen.getByLabelText('Remind me about')).toHaveValue('today');
+  });
+
+  it('turns the day choice off with the daily reminder', async () => {
+    api.get.mockResolvedValue(status({ email: 'me@example.com', emailVerified: true, enabled: true, daily: false }));
+    renderApp(<RemindersSection />);
+    expect(await screen.findByLabelText('Remind me about')).toBeDisabled();
+  });
+
   it('changes the time and turns reminders off', async () => {
     const user = userEvent.setup();
     api.get.mockResolvedValue(status({ email: 'me@example.com', emailVerified: true, enabled: true }));
@@ -87,14 +107,14 @@ describe('Reminders settings', () => {
     expect(time).toHaveValue('20:45');
 
     // Only journal reminders: the one about yesterday can be turned off on its own.
-    await user.click(screen.getByRole('switch', { name: /haven't written about yesterday/ }));
+    await user.click(screen.getByRole('switch', { name: /haven't written for the day/ }));
     expect(api.update).toHaveBeenCalledWith({ daily: false });
 
     await user.click(screen.getByRole('switch', { name: 'Email me reminders' }));
     expect(api.update).toHaveBeenCalledWith({ enabled: false });
     await waitFor(() => expect(screen.getByRole('switch', { name: 'Email me reminders' })).not.toBeChecked());
     expect(screen.getByLabelText('Send it at')).toBeDisabled();
-    expect(screen.getByRole('switch', { name: /haven't written about yesterday/ })).toBeDisabled();
+    expect(screen.getByRole('switch', { name: /haven't written for the day/ })).toBeDisabled();
   });
 
   it('confirms before removing the address', async () => {

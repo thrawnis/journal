@@ -92,10 +92,10 @@ flexibility, ease of use.**
 - Failures (e.g. the AI server is down) are recorded with a short reason, shown in Settings → AI, and retried automatically every 30 minutes; "Retry failed entries now" queues them all for the next pass (within a minute).
 
 ## Reminders (optional)
-- When the server owner configures an email (SMTP) server, each person can choose to get an email reminder whenever no entry has been recorded for the previous day.
+- When the server owner configures an email (SMTP) server, each person can choose to get an email reminder whenever no entry has been recorded for the previous day, or, if they choose same-day reminders, for the current day by the time they picked.
 - The address must be confirmed with an emailed code first. It is stored encrypted.
 - Each person chooses the time, to the minute, in their own time zone (reminders go out within 5 minutes of it). At most one reminder is sent per day, and there are none for days before the account existed.
-- "Email me reminders" turns every reminder email on or off; the daily reminder about yesterday can be turned off on its own.
+- "Email me reminders" turns every reminder email on or off; the daily reminder can be turned off on its own, and set to be about the same day or the day before (the default).
 - Journal reminders: each journal can remind after 3, 7, 14 or 30 days without writing in it (an entry in it made or changed), counted from the day the reminder was set. One email, at the chosen time, lists every journal that's due, each with a link to it; a journal is reminded about again only after its days have passed again. A private journal is never named ("a private journal").
 - Reminder emails never include journal text. Every email has a link to turn reminders off without signing in (and supports one-click unsubscribe).
 - A test email can be sent from Settings, and sending problems are shown there.

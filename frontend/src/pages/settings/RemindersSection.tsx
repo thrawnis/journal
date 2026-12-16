@@ -11,7 +11,7 @@ import styles from './Settings.module.css';
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
-/** Email reminders when yesterday has no entry. Needs email (SMTP) set up on the server. */
+/** Email reminders when yesterday (or, if chosen, today so far) has no entry. Needs email (SMTP) set up on the server. */
 export default function RemindersSection() {
   const [status, setStatus] = useState<ReminderStatus | null>(null);
   const [loadError, setLoadError] = useState<string>();
@@ -81,7 +81,7 @@ export default function RemindersSection() {
         <p className="notice">Email isn't set up on this server, so reminders can't be sent. The server's owner can add an email (SMTP) server in its settings.</p>
       ) : (
         <>
-          <p className={styles.lead}>Get an email when you haven't written anything for the day before. Emails never include what you've written. Your address is encrypted like your journal.</p>
+          <p className={styles.lead}>Get an email when you haven't written anything for the day, the same evening or the next day. Emails never include what you've written. Your address is encrypted like your journal.</p>
 
           {showAddressForm ? (
             <form onSubmit={sendCode} noValidate>
@@ -127,9 +127,9 @@ export default function RemindersSection() {
               <Toggle id="reminders-on" label="Email me reminders" checked={status.enabled} disabled={busy}
                 onChange={v => void run(() => remindersApi.update({ enabled: v }))}
                 help="Turns every reminder email on or off." />
-              <Toggle id="reminders-daily" label="When I haven't written about yesterday" checked={status.daily} disabled={busy || !status.enabled}
+              <Toggle id="reminders-daily" label="When I haven't written for the day" checked={status.daily} disabled={busy || !status.enabled}
                 onChange={v => void run(() => remindersApi.update({ daily: v }))}
-                help="Sent once, at the time below, only if yesterday has no entry." />
+                help={status.sameDay ? 'Sent once a day, at the time below, only if today has no entry yet.' : 'Sent once a day, at the time below, only if yesterday has no entry.'} />
               <p className="hint">Journals can remind you too, when you haven't written in one for a while: choose that for each journal under <Link to="/settings/journals">Journals</Link>.</p>
               <div className={styles.grid} style={{ marginTop: 4 }}>
                 <div>
@@ -138,6 +138,15 @@ export default function RemindersSection() {
                     onChange={e => setTime(e.target.value)} onBlur={saveTime}
                     onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); saveTime(); } }} />
                   <p className="hint">Your time ({tz.replace(/_/g, ' ')}), give or take 5 minutes. Change the time zone under Appearance.</p>
+                </div>
+                <div>
+                  <label className="label" htmlFor="reminder-day">Remind me about</label>
+                  <select id="reminder-day" className="select" value={status.sameDay ? 'today' : 'yesterday'} disabled={busy || !status.enabled || !status.daily}
+                    onChange={e => void run(() => remindersApi.update({ sameDay: e.target.value === 'today' }))}>
+                    <option value="today">The same day, if I haven't written yet</option>
+                    <option value="yesterday">The day before, the next day</option>
+                  </select>
+                  <p className="hint">{status.sameDay ? 'Choose a time late enough that you\'d normally have written by then.' : 'Sent the morning (or whenever you choose) after a day with no entry.'}</p>
                 </div>
               </div>
               {status.lastError && <p className="notice notice-warn" style={{ marginTop: 12 }}>{status.lastError}</p>}

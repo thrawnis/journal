@@ -56,8 +56,8 @@ Entries are stored as Markdown, so they stay portable.
   I start running?"), with answers that cite the days they came from. **Each
   person opts in or out in Settings at any time**, and can delete everything the
   AI made.
-- **Optional email reminders.** If you haven't written about yesterday, an email
-  arrives at the time you choose. Each person confirms their own address and
+- **Optional email reminders.** If you haven't written about yesterday (or, if
+  you prefer, about today by evening), an email arrives at the time you choose. Each person confirms their own address and
   can turn reminders off at any time, including from a link in every email.
 - **Automatic server backups** every day at 2:00 am. The newest 7 are kept, and
   each one is verified before it counts.
@@ -266,7 +266,9 @@ How it works for each person, in **Settings → Reminders**:
 2. Reminders turn on once it's confirmed. They pick the time, to the minute;
    the default is 9 am, in the time zone under Appearance.
 3. At that time (within 5 minutes), if yesterday has no writing, one email is sent. It is sent
-   once per day, and only for days after the account was created.
+   once per day, and only for days after the account was created. People who'd rather be
+   reminded the same day choose "Remind me about: the same day": then the email comes at
+   that time if today has no writing yet (pick an evening time for this).
 
 More details:
 

@@ -151,6 +151,9 @@ namespace Journal.Migrations
                     b.Property<int>("ReminderMinute")
                         .HasColumnType("integer");
 
+                    b.Property<bool>("ReminderSameDay")
+                        .HasColumnType("boolean");
+
                     b.Property<string>("SavedSearchesEncrypted")
                         .HasColumnType("text");
 

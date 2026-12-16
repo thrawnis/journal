@@ -11,7 +11,7 @@ namespace Journal.Services.Email;
 
 /// <summary>
 /// Writing reminders: an email at the time a person chose (in their time zone)
-/// when they haven't written anything for yesterday, and for journals they haven't
+/// when they haven't written anything for yesterday (or, if they prefer, for today so far), and for journals they haven't
 /// written in for the days they chose. Off unless they add and verify an address and
 /// turn reminders on. Emails never contain journal text (journal names, but never a private journal's).
 /// </summary>
@@ -59,9 +59,11 @@ public class Reminders(AppDbContext db, EncryptionService encryption, IEmailSend
         catch (Exception ex) when (ex is TimeZoneNotFoundException or InvalidTimeZoneException) { return utcNow; }
     }
 
-    public EmailMessage ReminderEmail(ApplicationUser u, string address, DateOnly day)
+    /// <param name="today">Whether <paramref name="day"/> is the person's today (a same-day reminder).</param>
+    public EmailMessage ReminderEmail(ApplicationUser u, string address, DateOnly day, bool today = false)
     {
         var dayText = day.ToString("dddd, MMMM d", CultureInfo.GetCultureInfo("en-US"));
+        if (today) return TodayEmail(u, address, day, dayText);
         var write = $"{AppUrl}/day/{day:yyyy-MM-dd}?edit=1";
         var off = UnsubscribePageUrl(u.Id, address);
         var settings = $"{AppUrl}/settings/reminders";
@@ -82,6 +84,28 @@ public class Reminders(AppDbContext db, EncryptionService encryption, IEmailSend
         return new EmailMessage(address, $"A reminder to write about {dayText}", text, html, UnsubscribeApiUrl(u.Id, address));
     }
 
+    private EmailMessage TodayEmail(ApplicationUser u, string address, DateOnly day, string dayText)
+    {
+        var write = $"{AppUrl}/day/{day:yyyy-MM-dd}?edit=1";
+        var off = UnsubscribePageUrl(u.Id, address);
+        var settings = $"{AppUrl}/settings/reminders";
+        var text = $"""
+            You haven't written in your journal today ({dayText}) yet.
+
+            Write about today: {write}
+
+            You're getting this because you turned on reminders in {AppName}.
+            Change the time or turn them off in Settings: {settings}
+            Turn reminders off: {off}
+            """;
+        var html = Layout($"""
+            <p style="font-size:17px;margin:0 0 16px">You haven't written in your journal today (<strong>{WebUtility.HtmlEncode(dayText)}</strong>) yet.</p>
+            <p style="margin:0 0 24px"><a href="{WebUtility.HtmlEncode(write)}" style="display:inline-block;background:#4f46e5;color:#fff;text-decoration:none;padding:10px 18px;border-radius:8px;font-weight:600">Write about today</a></p>
+            """,
+            $"""You're getting this because you turned on reminders in {WebUtility.HtmlEncode(AppName)}. <a href="{WebUtility.HtmlEncode(settings)}" style="color:#6b7280">Change the time</a> or <a href="{WebUtility.HtmlEncode(off)}" style="color:#6b7280">turn reminders off</a>.""");
+        return new EmailMessage(address, "A reminder to write about today", text, html, UnsubscribeApiUrl(u.Id, address));
+    }
+
     public EmailMessage CodeEmail(string address, string code) => new(address,
         $"{code} is your {AppName} confirmation code",
         $"""
@@ -97,10 +121,12 @@ public class Reminders(AppDbContext db, EncryptionService encryption, IEmailSend
             <p style="margin:0">It expires in 30 minutes.</p>
             """, "If you didn't ask for this, ignore this email and nothing will be sent to you."));
 
+    private static string WhenText(ApplicationUser u) => u.ReminderSameDay ? "when you haven't written that day yet" : "when you haven't written about the day before";
+
     public EmailMessage TestEmail(ApplicationUser u, string address) => new(address,
         $"Test email from {AppName}",
-        $"Email reminders from {AppName} reach you. You'll get one at {TimeText(u.ReminderHour, u.ReminderMinute)} when you haven't written about the day before.\n\nSettings: {AppUrl}/settings/reminders",
-        Layout($"<p style=\"margin:0\">Email reminders from {WebUtility.HtmlEncode(AppName)} reach you. You'll get one at {TimeText(u.ReminderHour, u.ReminderMinute)} when you haven't written about the day before.</p>",
+        $"Email reminders from {AppName} reach you. You'll get one at {TimeText(u.ReminderHour, u.ReminderMinute)} {WhenText(u)}.\n\nSettings: {AppUrl}/settings/reminders",
+        Layout($"<p style=\"margin:0\">Email reminders from {WebUtility.HtmlEncode(AppName)} reach you. You'll get one at {TimeText(u.ReminderHour, u.ReminderMinute)} {WhenText(u)}.</p>",
             $"<a href=\"{WebUtility.HtmlEncode(AppUrl)}/settings/reminders\" style=\"color:#6b7280\">Reminder settings</a>"),
         UnsubscribeApiUrl(u.Id, address));
 
@@ -167,9 +193,9 @@ public class Reminders(AppDbContext db, EncryptionService encryption, IEmailSend
     }
 
     /// <summary>
-    /// One pass: at the time each person chose (to the minute), emails those who haven't written about yesterday (if they want that),
-    /// and those with journals that haven't been written in for the days they chose. Each person's yesterday is checked
-    /// once; a failed send is retried after 30 minutes.
+    /// One pass: at the time each person chose (to the minute), emails those who haven't written about yesterday, or about
+    /// today so far if they chose same-day reminders (if they want the daily reminder at all), and those with journals that
+    /// haven't been written in for the days they chose. Each day is checked once; a failed send is retried after 30 minutes.
     /// </summary>
     public async Task<int> RunOnceAsync(DateTime utcNow, CancellationToken ct = default)
     {
@@ -183,7 +209,8 @@ public class Reminders(AppDbContext db, EncryptionService encryption, IEmailSend
             ct.ThrowIfCancellationRequested();
             var local = LocalNow(utcNow, u.TimeZoneId);
             var today = DateOnly.FromDateTime(local);
-            var yesterday = today.AddDays(-1);
+            // The day the daily reminder is about: yesterday, or today for same-day reminders.
+            var day = u.ReminderSameDay ? today : today.AddDays(-1);
             if (local.TimeOfDay < new TimeSpan(u.ReminderHour, u.ReminderMinute, 0)) continue;
             if (u.ReminderError is not null && u.ReminderAttemptAt is DateTime tried && utcNow - tried < RetryAfter) continue;
             var attempted = false;
@@ -206,14 +233,14 @@ public class Reminders(AppDbContext db, EncryptionService encryption, IEmailSend
                 }
             }
 
-            // The daily reminder about yesterday.
-            if (u.ReminderDaily && !(u.ReminderCheckedFor is DateOnly done && done >= yesterday))
+            // The daily reminder (switching from same-day to next-day leaves today handled, so it isn't asked about twice).
+            if (u.ReminderDaily && !(u.ReminderCheckedFor is DateOnly done && done >= day))
             {
                 // Not for days before the account existed.
                 var createdLocal = DateOnly.FromDateTime(LocalNow(u.CreatedAt, u.TimeZoneId));
-                var written = await db.Entries.AnyAsync(e => e.UserId == u.Id && e.Precision == DatePrecision.Day && e.EntryDate == yesterday && e.ContentEncrypted != "", ct);
-                if (written || createdLocal > yesterday) u.ReminderCheckedFor = yesterday;
-                else await Send(ReminderEmail(u, EmailOf(u)!, yesterday), () => u.ReminderCheckedFor = yesterday);
+                var written = await db.Entries.AnyAsync(e => e.UserId == u.Id && e.Precision == DatePrecision.Day && e.EntryDate == day && e.ContentEncrypted != "", ct);
+                if (written || createdLocal > day) u.ReminderCheckedFor = day;
+                else await Send(ReminderEmail(u, EmailOf(u)!, day, today: u.ReminderSameDay), () => u.ReminderCheckedFor = day);
             }
 
             // Journals not written in for a while.

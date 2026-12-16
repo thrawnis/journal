@@ -100,6 +100,39 @@ public class ReminderTests(TestApp app)
     }
 
     [Fact]
+    public async Task SameDayRemindersAreAboutTodayAndStopOnceItsWritten()
+    {
+        var (u, address) = await WithConfirmedEmailAsync();
+        var set = await Json(await u.Client.PutAsJsonAsync("/api/reminders", new { sameDay = true, hour = 20, minute = 30 }));
+        Assert.True(set.GetProperty("sameDay").GetBoolean());
+        var before = app.Email.To(address).Count;
+
+        // Yesterday being empty doesn't matter; today is, at 8:30 pm.
+        await RunAsync(LaTime(2027, 2, 10, 20, 25));
+        Assert.Equal(before, app.Email.To(address).Count);
+        await RunAsync(LaTime(2027, 2, 10, 20, 31));
+        var mail = Assert.Single(app.Email.To(address).Skip(before));
+        Assert.Equal("A reminder to write about today", mail.Subject);
+        Assert.Contains("today (Wednesday, February 10)", mail.Text);
+        Assert.Contains("https://journal.test/day/2027-02-10?edit=1", mail.Html);
+        await RunAsync(LaTime(2027, 2, 10, 22, 0));   // once a day
+        Assert.Single(app.Email.To(address).Skip(before));
+
+        // Written in before the time: nothing the next day.
+        (await u.Client.PutAsJsonAsync("/api/entries/2027-02-11", new { content = "Wrote early.", baseVersion = 0 })).EnsureSuccessStatusCode();
+        await RunAsync(LaTime(2027, 2, 11, 20, 35));
+        Assert.Single(app.Email.To(address).Skip(before));
+
+        // Back to next-day reminders: today, already handled, isn't asked about again tomorrow.
+        await u.Client.PutAsJsonAsync("/api/reminders", new { sameDay = false });
+        await RunAsync(LaTime(2027, 2, 12, 20, 35));
+        Assert.Single(app.Email.To(address).Skip(before));
+        // The day after, yesterday (empty) is.
+        await RunAsync(LaTime(2027, 2, 13, 20, 35));
+        Assert.Contains("Friday, February 12", app.Email.To(address)[^1].Subject);
+    }
+
+    [Fact]
     public async Task RemindsAtTheMinuteChosen()
     {
         var (u, address) = await WithConfirmedEmailAsync();

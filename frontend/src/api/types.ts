@@ -184,6 +184,8 @@ export interface ReminderStatus {
   timeZoneId: string | null;
   lastSentAt: string | null;
   lastError: string | null;
-  /** The reminder about yesterday (journals can have their own). */
+  /** The daily reminder (journals can have their own). */
   daily: boolean;
+  /** The daily reminder is about today (sent at the time if today has no entry yet) instead of yesterday. */
+  sameDay?: boolean;
 }

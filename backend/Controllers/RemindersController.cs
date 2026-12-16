@@ -13,13 +13,16 @@ using Microsoft.EntityFrameworkCore;
 namespace Journal.Controllers;
 
 public record ReminderStatusDto(bool ServerConfigured, string? Email, bool EmailVerified, bool CodePending, bool Enabled, int Hour,
-    string? TimeZoneId, DateTime? LastSentAt, string? LastError, bool Daily = true, int Minute = 0);
-/// <summary><c>Daily</c>: the reminder about yesterday (journals' own reminders are set on each journal).</summary>
-public record UpdateRemindersRequest(bool? Enabled, int? Hour, bool? Daily = null, int? Minute = null);
+    string? TimeZoneId, DateTime? LastSentAt, string? LastError, bool Daily = true, int Minute = 0, bool SameDay = false);
+/// <summary>
+/// <c>Daily</c>: the daily reminder (journals' own reminders are set on each journal); <c>SameDay</c>: it's about today
+/// (sent at the time if today has no entry yet) rather than about yesterday.
+/// </summary>
+public record UpdateRemindersRequest(bool? Enabled, int? Hour, bool? Daily = null, int? Minute = null, bool? SameDay = null);
 public record ReminderEmailRequest(string? Email);
 public record ReminderCodeRequest(string? Code);
 
-/// <summary>Email reminders to write about yesterday (see <see cref="Reminders"/>).</summary>
+/// <summary>Email reminders to write about yesterday or today (see <see cref="Reminders"/>).</summary>
 [ApiController]
 [Authorize]
 [Route("api/reminders")]
@@ -34,7 +37,7 @@ public class RemindersController(AppDbContext db, EncryptionService encryption, 
     private ReminderStatusDto Dto(ApplicationUser u) => new(
         email.IsConfigured, reminders.EmailOf(u), u.ReminderEmailVerified,
         !u.ReminderEmailVerified && u.ReminderCodeHash is not null && u.ReminderCodeSentAt > DateTime.UtcNow - CodeLifetime,
-        u.ReminderEnabled, u.ReminderHour, u.TimeZoneId, u.ReminderLastSentAt, u.ReminderEnabled ? u.ReminderError : null, u.ReminderDaily, u.ReminderMinute);
+        u.ReminderEnabled, u.ReminderHour, u.TimeZoneId, u.ReminderLastSentAt, u.ReminderEnabled ? u.ReminderError : null, u.ReminderDaily, u.ReminderMinute, u.ReminderSameDay);
 
     private static string CodeHash(string userId, string address, string code) =>
         Hashing.Sha256($"reminder-code\n{userId}\n{address.ToLowerInvariant()}\n{code}");
@@ -65,6 +68,7 @@ public class RemindersController(AppDbContext db, EncryptionService encryption, 
             u.ReminderMinute = minute;
         }
         if (r.Daily is bool daily) u.ReminderDaily = daily;
+        if (r.SameDay is bool sameDay) u.ReminderSameDay = sameDay;
         if (r.Enabled is bool on && on != u.ReminderEnabled)
         {
             if (on && !email.IsConfigured) return Problem400("Email isn't set up on this server.");
