@@ -17,7 +17,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     date: '2026-12-20',
     items: [
       'Single sign-on: if the server owner sets it up (for example with Authelia), you can sign in with that account instead. Connect it once under Settings → Security, and then use the new "Sign in with …" button on the sign-in page. Your password, passkeys and authenticator app keep working as before.',
-      'A simpler top bar: the "+" at the top right starts a new entry from any page, and Settings, Ask AI and Search are now icons beside it. Click "Journal" at the top left to go back to your journal.',
+      'A simpler top bar: the "+" at the top right starts a new entry from any page, and Ask AI and Search are now icons beside it. Settings is in the menu under your name. Click "Journal" at the top left to go back to your journal.',
     ],
   },
   {

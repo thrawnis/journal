@@ -22,5 +22,7 @@
 .menu button:hover, .menu button:focus-visible { background: var(--surface-2); outline: none; }
 @media (max-width: 720px) {
   .name { display: none; }
+  /* On phones the menu button is at the top left, so it opens rightward. */
+  .menu { right: auto; left: 0; }
   .button { padding: 4px; }
 }

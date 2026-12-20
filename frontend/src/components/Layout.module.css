@@ -12,6 +12,7 @@
 }
 .brand { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 1.125rem; color: var(--text); text-decoration: none; }
 .actions { margin-left: auto; display: flex; align-items: center; gap: 4px; min-width: 0; }
+.account { display: flex; min-width: 0; }
 .iconBtn {
   flex: none; width: 38px; height: 38px; display: inline-flex; align-items: center; justify-content: center; border: none; border-radius: 50%;
   background: transparent; color: var(--muted); cursor: pointer; text-decoration: none;
@@ -26,7 +27,8 @@
 
 @media (max-width: 720px) {
   .topInner { height: 48px; justify-content: center; position: relative; }
-  /* The top bar centers the name of the app; "+" and the account menu sit at its right edge (the rest are in the tab bar). */
+  /* The top bar centers the name of the app, with the account menu at its left edge and "+" at its right (the rest are in the tab bar). */
+  .account { position: absolute; left: max(12px, env(safe-area-inset-left)); top: 50%; transform: translateY(-50%); }
   .actions { position: absolute; right: max(12px, env(safe-area-inset-right)); top: 50%; transform: translateY(-50%); gap: 2px; }
   .wideOnly { display: none; }
   .main { padding-top: 12px; padding-bottom: calc(var(--tabbar-height) + env(safe-area-inset-bottom) + 24px); }

@@ -15,14 +15,13 @@ const tabs = [
   { to: '/ask', label: 'Ask AI', icon: 'ask' },
   { to: '/settings', label: 'Settings', icon: 'settings' },
 ];
-// Wider screens: the name of the app leads home, and the rest are icons at the right.
+// Wider screens: the name of the app leads home, and the rest are icons at the right (Settings is in the account menu).
 const icons = [
-  { to: '/settings', label: 'Settings', icon: 'settings' },
   { to: '/ask', label: 'Ask AI', icon: 'ask' },
   { to: '/search', label: 'Search', icon: 'search' },
 ];
 
-/** App frame: a top bar of icons on wide screens; on phones, "+" up top and a bottom tab bar (thumb reach). */
+/** App frame: a top bar of icons on wide screens; on phones, the account menu and "+" up top and a bottom tab bar (thumb reach). */
 export default function Layout() {
   const { pathname } = useLocation();
   useEffect(() => { if (!pathname.startsWith('/day/')) window.scrollTo({ top: 0 }); }, [pathname]);
@@ -45,8 +44,8 @@ export default function Layout() {
               </NavLink>
             ))}
             <NewEntryButton className={styles.iconBtn} />
-            <UserMenu />
           </div>
+          <div className={styles.account}><UserMenu /></div>
         </div>
       </header>
       <main id="main" className={styles.main} tabIndex={-1}>

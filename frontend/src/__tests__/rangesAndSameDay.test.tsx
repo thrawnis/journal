@@ -124,14 +124,15 @@ describe('making entries', () => {
     await waitFor(() => expect(router.state.location.pathname + router.state.location.search).toBe('/day/2026-06-02?edit=new'));
   });
 
-  it('the top bar has icons for Settings, Ask AI and Search, and the app\'s name leads home', async () => {
+  it('the top bar has icons for Ask AI and Search (Settings is in the account menu), and the app\'s name leads home', async () => {
     const user = userEvent.setup();
     vi.mocked(entriesApi.periods).mockResolvedValue([]);
     const { router } = withLayout('/periods');
     const bar = within(screen.getByRole('banner'));
     expect(bar.queryByRole('link', { name: 'Journal' })).not.toBeInTheDocument();
     const names = bar.getAllByRole('link').map(l => l.getAttribute('aria-label'));
-    expect(names).toEqual(['Journal home', 'Settings', 'Ask AI', 'Search']);
+    expect(names).toEqual(['Journal home', 'Ask AI', 'Search']);
+    expect(bar.getByRole('button', { name: /Account/i })).toBeInTheDocument();
     await user.click(bar.getByRole('link', { name: 'Search' }));
     expect(router.state.location.pathname).toBe('/search');
     await user.click(bar.getByRole('link', { name: 'Journal home' }));
