@@ -14,6 +14,12 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    date: '2026-12-20',
+    items: [
+      'Single sign-on: if the server owner sets it up (for example with Authelia), you can sign in with that account instead. Connect it once under Settings → Security, and then use the new "Sign in with …" button on the sign-in page. Your password, passkeys and authenticator app keep working as before.',
+    ],
+  },
+  {
     date: '2026-12-16',
     items: [
       'Reminder emails can now come the same day: in Settings → Reminders, choose "Remind me about: the same day", and you\'ll get an email at your chosen time if you haven\'t written anything that day yet. Pick an evening time for this. Reminders the next day, about the day before, still work as before.',

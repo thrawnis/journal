@@ -191,3 +191,21 @@ public class AiParsingTests
         Assert.Equal("a  \n\nb\n", EntryService.Normalize("\r\na  \r\n   \r\nb\n\n\n"));
     }
 }
+
+public class OidcUnitTests
+{
+    [Fact]
+    public void PkceChallengeMatchesTheStandardsExample() =>
+        // RFC 7636, appendix B.
+        Assert.Equal("E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM", Journal.Auth.OidcClient.Challenge("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"));
+
+    [Theory]
+    [InlineData(true, "mfa")]
+    [InlineData(true, "pwd", "otp")]
+    [InlineData(true, "pwd", "hwk")]
+    [InlineData(false, "pwd")]
+    [InlineData(false, "otp")]
+    [InlineData(false)]
+    public void KnowsWhenTheProviderCheckedASecondFactor(bool expected, params string[] amr) =>
+        Assert.Equal(expected, Journal.Auth.OidcClient.HadSecondFactor(amr));
+}

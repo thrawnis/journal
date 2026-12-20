@@ -9,7 +9,8 @@ Entries are stored as Markdown, so they stay portable.
   with a key of their own (see [Encryption](#encryption)). Server backups are
   encrypted again.
 - **Signs in with passkeys**, or a username and password plus an authenticator
-  app (TOTP). Recovery codes cover a lost device.
+  app (TOTP). Recovery codes cover a lost device. Optionally, single sign-on
+  through an OpenID Connect provider such as [Authelia](#single-sign-on-authelia).
 - **Works on phones, tablets and computers.** On an iPhone or iPad, add it to
   the home screen (Safari → Share → Add to Home Screen) and it opens like an
   app: full screen, with its own icon, and a clear message when your server
@@ -107,6 +108,70 @@ used, the sign-in page and Settings say why, naming the address to add.
   passkeys. Sign in there with your password and authenticator app.
 
 `./rebuild.sh` warns when `APP_ORIGINS` has no `https://` address.
+
+### Single sign-on (Authelia)
+
+The journal can sign people in through an OpenID Connect provider such as
+Authelia. It's off until `OIDC_ISSUER` is set, and it adds to the usual sign-in
+methods rather than replacing them.
+
+1. In Authelia's configuration, add a client. Generate the secret with
+   `docker run --rm authelia/authelia:latest authelia crypto hash generate pbkdf2 --random --random.length 72 --random.charset rfc3986`:
+   Authelia keeps the digest, and `.env` gets the plain secret it prints.
+
+   ```yaml
+   identity_providers:
+     oidc:
+       clients:
+         - client_id: 'journal'
+           client_name: 'Journal'
+           client_secret: '$pbkdf2-sha512$310000$...'   # the digest
+           public: false
+           authorization_policy: 'two_factor'
+           require_pkce: true
+           pkce_challenge_method: 'S256'
+           redirect_uris:
+             # Each address in APP_ORIGINS, followed by /api/auth/sso/callback
+             - 'https://journal.example.com/api/auth/sso/callback'
+           scopes: ['openid', 'profile', 'email']
+           response_types: ['code']
+           grant_types: ['authorization_code']
+           token_endpoint_auth_method: 'client_secret_basic'
+   ```
+
+2. In `.env`:
+
+   ```bash
+   OIDC_ISSUER=https://auth.example.com     # Authelia's address, exactly as it names itself
+   OIDC_CLIENT_ID=journal
+   OIDC_CLIENT_SECRET=<the plain secret>
+   OIDC_NAME=Authelia                       # the button says "Sign in with Authelia"
+   OIDC_REQUIRE_MFA=true
+   ```
+
+3. `./rebuild.sh`, then sign in as usual and open **Settings → Security →
+   Single sign-on → Connect Authelia**. From then on, **Sign in with
+   Authelia** on the sign-in page signs you straight in.
+
+How it works:
+
+- **Accounts are connected by hand, never matched.** A journal account is used
+  only after its owner connects an Authelia account to it under Settings →
+  Security (which asks them to confirm it's them first). The journal never
+  matches accounts by email or username, and single sign-on doesn't create
+  accounts: make the account the usual way, then connect it.
+- **Authelia's second step counts.** Signing in through Authelia skips the
+  journal's own passkey or code step, so with `OIDC_REQUIRE_MFA=true` (the
+  default) the journal refuses a sign-in unless Authelia says it checked a
+  second factor (the ID token's `amr` claim). Keep `authorization_policy:
+  two_factor` on the client.
+- **Passwords, passkeys and the authenticator app still work**, and are still
+  used to confirm it's you before sensitive changes.
+- The journal uses the authorization code flow with PKCE, checks the ID
+  token's signature, issuer, audience, expiry and nonce, and keeps only the
+  provider's account id (plus the username, encrypted) for each connection.
+  If a sign-in fails, the sign-in page says why, such as an address missing from
+  `APP_ORIGINS` or from the client's `redirect_uris`.
 
 ### Updating
 

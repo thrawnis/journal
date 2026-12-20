@@ -80,6 +80,7 @@ Envelope AES-256-GCM (`Auth/EncryptionService.cs`):
   - plus 10 recovery codes.
 - Sensitive changes need a fresh identity check (reauth token).
 - `Registration:Mode` is `first-only` (default), `open` or `closed`.
+- Single sign-on (OpenID Connect, e.g. Authelia; `Oidc:*` from `OIDC_*`, off unless issuer, client id and secret are set): `Auth/OidcClient.cs` (hand-rolled authorization code + PKCE S256, client_secret_basic; discovery cached 1 h and its issuer checked; ID token validated with `JsonWebTokenHandler`: issuer, audience, lifetime, signature, nonce; `HadSecondFactor` reads `amr`) and `Controllers/SsoController.cs` (`/api/auth/sso`). `begin`/`link` (link needs a reauth token) put the flow in `IMemoryCache` under the `journal_sso` cookie (SameSite=Lax, Path=/api/auth/sso, 10 min, since `journal_signin`/`journal_refresh` are Strict and aren't sent on the provider's cross-site redirect) and return the provider URL; redirect URI = request origin (must be in `APP_ORIGINS`) + `/api/auth/sso/callback`. The callback only records the outcome and redirects to `/sso` (`pages/auth/SsoReturn.tsx`), whose same-site `POST finish` issues tokens (one-time). `SsoLogin` (Issuer + Subject unique, plain: opaque provider ids; `NameEncrypted` with `Purpose.SsoName`; cascade with the user). Never match or create accounts from SSO claims; `Oidc:RequireMfa` (default true) refuses sign-ins whose `amr` shows no second factor. Tests use `FakeOidc` in `TestApp`.
 - Rate-limited. Forwarded headers are trusted only from private networks.
 
 ### Entries

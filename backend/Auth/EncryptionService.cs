@@ -166,4 +166,5 @@ public static class Purpose
     public const string TagName = "tag.name";
     public const string SavedSearches = "user.saved-searches";
     public const string ReminderEmail = "user.reminder-email";
+    public const string SsoName = "user.sso-name";
 }

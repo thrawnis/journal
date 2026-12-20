@@ -141,6 +141,17 @@ builder.Services.AddSession(o =>
 // ── Passkeys: the relying party is worked out per request from APP_ORIGINS ──
 builder.Services.AddSingleton<PasskeyRelyingParty>();
 
+// ── Single sign-on (OpenID Connect, e.g. Authelia): off unless OIDC_* are set ──
+builder.Services.Configure<OidcOptions>(config.GetSection("Oidc"));
+builder.Services.PostConfigure<OidcOptions>(o =>
+{
+    // Blank settings from docker-compose mean "use the default".
+    if (string.IsNullOrWhiteSpace(o.Name)) o.Name = new OidcOptions().Name;
+    if (string.IsNullOrWhiteSpace(o.Scopes)) o.Scopes = new OidcOptions().Scopes;
+});
+builder.Services.AddSingleton<OidcClient>();
+builder.Services.AddHttpClient(OidcClient.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(20));
+
 // ── App services ──────────────────────────────────────────────────────────────
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddSingleton(UrlEncoder.Default);

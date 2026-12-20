@@ -18,6 +18,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
     /// </summary>
     public int[] HiddenJournalIds { get; set; } = [];
     public DbSet<UserPasskeyCredential> PasskeyCredentials => Set<UserPasskeyCredential>();
+    public DbSet<SsoLogin> SsoLogins => Set<SsoLogin>();
     public DbSet<ReauthToken> ReauthTokens => Set<ReauthToken>();
     public DbSet<AuditEvent> AuditEvents => Set<AuditEvent>();
     public DbSet<JournalEntry> Entries => Set<JournalEntry>();
@@ -87,6 +88,13 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
         {
             e.HasIndex(c => c.CredentialId).IsUnique();
             e.HasOne(c => c.User).WithMany(u => u.PasskeyCredentials).HasForeignKey(c => c.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<SsoLogin>(e =>
+        {
+            e.HasIndex(l => new { l.Issuer, l.Subject }).IsUnique();
+            e.HasIndex(l => l.UserId);
+            e.HasOne<ApplicationUser>().WithMany().HasForeignKey(l => l.UserId).OnDelete(DeleteBehavior.Cascade);
         });
 
         b.Entity<ReauthToken>(e =>

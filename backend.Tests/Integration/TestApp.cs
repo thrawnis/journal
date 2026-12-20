@@ -21,6 +21,7 @@ public class TestApp : WebApplicationFactory<Program>, IAsyncLifetime
     private readonly PostgreSqlContainer _db = new PostgreSqlBuilder().WithImage("postgres:16-alpine").Build();
     public FakeAi Ai { get; } = new();
     public FakeEmail Email { get; } = new();
+    public FakeOidc Oidc { get; } = new();
     public string RegistrationMode { get; set; } = "open";
 
     public async Task InitializeAsync() => await _db.StartAsync();
@@ -38,12 +39,17 @@ public class TestApp : WebApplicationFactory<Program>, IAsyncLifetime
         builder.UseSetting("RateLimiting:EmailPerMinute", "100000");
         builder.UseSetting("App:Url", "https://journal.test");
         // Reached through two proxies at different domains (say, Nginx Proxy Manager and a Cloudflare Tunnel), plus a LAN address.
+        builder.UseSetting("Oidc:Issuer", FakeOidc.Issuer);
+        builder.UseSetting("Oidc:ClientId", FakeOidc.ClientId);
+        builder.UseSetting("Oidc:ClientSecret", FakeOidc.ClientSecret);
+        builder.UseSetting("Oidc:Name", "Authelia");
         builder.UseSetting("Passkeys:Origins", "https://journal.example.com, https://diary.example.net/, http://192.168.1.20:3014");
         builder.ConfigureServices(s =>
         {
             s.RemoveAll<IAiClient>();
             s.AddSingleton<IAiClient>(Ai);
             // Background AI runs are driven by the tests themselves.
+            s.AddHttpClient(OidcClient.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => new FakeOidcHandler(Oidc));
             s.RemoveAll<IEmailSender>();
             s.AddSingleton<IEmailSender>(Email);
             var bg = s.Where(d => d.ImplementationType == typeof(AiBackgroundService) || d.ImplementationType == typeof(ReminderService)).ToList();
@@ -232,4 +238,68 @@ public class FakeEmail : IEmailSender
     /// <summary>The 6-digit code in the newest confirmation email to this address.</summary>
     public string CodeFor(string address) =>
         System.Text.RegularExpressions.Regex.Match(To(address).Last(m => m.Subject.Contains("confirmation code")).Text, @"\b\d{6}\b").Value;
+}
+
+/// <summary>A pretend Authelia: discovery, keys, and a token endpoint that signs ID tokens with whatever the test sets.</summary>
+public class FakeOidc
+{
+    public const string Issuer = "https://auth.test", ClientId = "journal", ClientSecret = "s3cret pass/word";
+    public readonly System.Security.Cryptography.RSA Rsa = System.Security.Cryptography.RSA.Create(2048);
+    public string KeyId { get; } = "key-1";
+    // What the next ID token says.
+    public string Subject { get; set; } = "";
+    public string Nonce { get; set; } = "";
+    public string[] Amr { get; set; } = ["pwd", "otp", "mfa"];
+    public string? PreferredUsername { get; set; } = "alice";
+    public string? Audience { get; set; }
+    /// <summary>The PKCE challenge the authorize URL sent: the code exchange must prove it.</summary>
+    public string Challenge { get; set; } = "";
+    public List<Dictionary<string, string>> TokenRequests { get; } = [];
+
+    public string Jwks()
+    {
+        var p = Rsa.ExportParameters(false);
+        static string B(byte[] b) => Convert.ToBase64String(b).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+        return JsonSerializer.Serialize(new { keys = new[] { new { kty = "RSA", use = "sig", alg = "RS256", kid = KeyId, n = B(p.Modulus!), e = B(p.Exponent!) } } });
+    }
+
+    public string IdToken()
+    {
+        var claims = new Dictionary<string, object> { ["sub"] = Subject, ["nonce"] = Nonce, ["amr"] = Amr };
+        if (PreferredUsername is not null) claims["preferred_username"] = PreferredUsername;
+        return new Microsoft.IdentityModel.JsonWebTokens.JsonWebTokenHandler().CreateToken(new Microsoft.IdentityModel.Tokens.SecurityTokenDescriptor
+        {
+            Issuer = Issuer, Audience = Audience ?? ClientId, Claims = claims, IssuedAt = DateTime.UtcNow, Expires = DateTime.UtcNow.AddMinutes(5),
+            SigningCredentials = new Microsoft.IdentityModel.Tokens.SigningCredentials(
+                new Microsoft.IdentityModel.Tokens.RsaSecurityKey(Rsa) { KeyId = KeyId }, Microsoft.IdentityModel.Tokens.SecurityAlgorithms.RsaSha256),
+        });
+    }
+}
+
+public class FakeOidcHandler(FakeOidc idp) : HttpMessageHandler
+{
+    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+    {
+        static HttpResponseMessage Json(string body, System.Net.HttpStatusCode status = System.Net.HttpStatusCode.OK) =>
+            new(status) { Content = new StringContent(body, System.Text.Encoding.UTF8, "application/json") };
+        var url = request.RequestUri!.ToString();
+        if (url == FakeOidc.Issuer + "/.well-known/openid-configuration")
+            return Json(JsonSerializer.Serialize(new
+            {
+                issuer = FakeOidc.Issuer, authorization_endpoint = FakeOidc.Issuer + "/api/oidc/authorization",
+                token_endpoint = FakeOidc.Issuer + "/api/oidc/token", jwks_uri = FakeOidc.Issuer + "/jwks.json",
+            }));
+        if (url == FakeOidc.Issuer + "/jwks.json") return Json(idp.Jwks());
+        if (url == FakeOidc.Issuer + "/api/oidc/token")
+        {
+            var form = (await request.Content!.ReadAsStringAsync(ct)).Split('&').Select(kv => kv.Split('='))
+                .ToDictionary(kv => Uri.UnescapeDataString(kv[0]), kv => Uri.UnescapeDataString(kv[1].Replace('+', ' ')));
+            lock (idp.TokenRequests) idp.TokenRequests.Add(form);
+            var basic = Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes($"{Uri.EscapeDataString(FakeOidc.ClientId)}:{Uri.EscapeDataString(FakeOidc.ClientSecret)}"));
+            if (request.Headers.Authorization?.ToString() != "Basic " + basic) return Json("{\"error\":\"invalid_client\"}", System.Net.HttpStatusCode.Unauthorized);
+            if (OidcClient.Challenge(form.GetValueOrDefault("code_verifier") ?? "") != idp.Challenge) return Json("{\"error\":\"invalid_grant\"}", System.Net.HttpStatusCode.BadRequest);
+            return Json(JsonSerializer.Serialize(new { access_token = "at", token_type = "bearer", id_token = idp.IdToken() }));
+        }
+        return new HttpResponseMessage(System.Net.HttpStatusCode.NotFound);
+    }
 }

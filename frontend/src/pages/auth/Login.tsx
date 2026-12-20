@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { authApi, type LoginResult, type MfaMethods } from '../../api/auth';
+import { authApi, goTo, ssoApi, type LoginResult, type MfaMethods } from '../../api/auth';
 import { errorMessage } from '../../api/client';
 import type { Tokens } from '../../api/types';
 import { useAuth } from '../../contexts/auth';
@@ -23,10 +23,11 @@ export default function Login() {
   const [busy, setBusy] = useState(false);
   const [mfa, setMfa] = useState<{ userId: string; methods: MfaMethods } | null>(null);
   const [registrationOpen, setRegistrationOpen] = useState(false);
+  const [sso, setSso] = useState<{ name: string } | null>(null);
   const notice = (location.state as { notice?: string } | null)?.notice;
   const passkeys = usePasskeys();
 
-  useEffect(() => { authApi.config().then(c => setRegistrationOpen(c.registrationOpen)).catch(() => undefined); }, []);
+  useEffect(() => { authApi.config().then(c => { setRegistrationOpen(c.registrationOpen); setSso(c.sso ?? null); }).catch(() => undefined); }, []);
 
   const done = async (t: Tokens) => { await signedIn(t); navigate(from, { replace: true }); };
 
@@ -52,14 +53,26 @@ export default function Login() {
     } finally { setBusy(false); }
   };
 
+  const ssoSignIn = async () => {
+    setBusy(true); setError(undefined);
+    try {
+      goTo.url(await ssoApi.begin(remember));
+    } catch (err) {
+      setError(errorMessage(err, "Single sign-on couldn't be started."));
+      setBusy(false);
+    }
+  };
+
   if (mfa) return <SecondStep userId={mfa.userId} methods={mfa.methods} onDone={done} onBack={() => { setMfa(null); setPassword(''); }} />;
 
   return (
     <AuthShell title="Journal" subtitle="Sign in to your journal">
       {notice && <p className="notice" role="status">{notice}</p>}
-      {passkeys.available && (
+      {(passkeys.available || sso) && (
         <>
-          <button type="button" className="btn btn-primary btn-block" onClick={() => void passkeySignIn()} disabled={busy}>Sign in with a passkey</button>
+          {passkeys.available && <button type="button" className="btn btn-primary btn-block" onClick={() => void passkeySignIn()} disabled={busy}>Sign in with a passkey</button>}
+          {sso && <button type="button" className={`btn btn-block ${passkeys.available ? '' : 'btn-primary'}`} style={passkeys.available ? { marginTop: 8 } : undefined}
+            onClick={() => void ssoSignIn()} disabled={busy}>Sign in with {sso.name}</button>}
           <div className={styles.divider}>or</div>
         </>
       )}
@@ -78,7 +91,7 @@ export default function Login() {
           <span>Keep me signed in on this device</span>
         </label>
         {error && <p className="error-text" role="alert">{error}</p>}
-        <button type="submit" className={`btn btn-block ${passkeys.available ? '' : 'btn-primary'}`} style={{ marginTop: 12 }} disabled={busy || !userName || !password}>
+        <button type="submit" className={`btn btn-block ${passkeys.available || sso ? '' : 'btn-primary'}`} style={{ marginTop: 12 }} disabled={busy || !userName || !password}>
           {busy ? 'Signing in…' : 'Sign in with password'}
         </button>
       </form>

@@ -22,9 +22,14 @@ flexibility, ease of use.**
 - Passkeys are supported, both as the second factor and for passwordless sign-in.
 - Fallback: username and password plus TOTP (each code works only once). Recovery codes are provided.
 - A second factor is required for every account.
+- Optional single sign-on through an OpenID Connect provider (Authelia, configured in `.env`):
+  - an account is used only once its owner connects it in Settings → Security, after confirming identity; never matched by email or username, and no accounts are created by sign-on;
+  - the provider's own second step counts, and by default a sign-in is refused unless the provider reports one (`amr`);
+  - passwords, passkeys and the authenticator app keep working; connections can be removed (after confirming identity).
 - Sensitive changes require confirming identity again:
   - password and second-factor changes;
   - recovery codes;
+  - connecting or disconnecting single sign-on;
   - deleting the account.
 - Accounts can see and end their sessions, sign out everywhere, and view recent security activity.
 - Registration defaults to first account only.

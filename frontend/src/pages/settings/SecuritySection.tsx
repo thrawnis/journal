@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import { QRCodeSVG } from 'qrcode.react';
-import { authApi } from '../../api/auth';
+import { authApi, goTo, ssoApi, type SsoLink } from '../../api/auth';
 import { settingsApi } from '../../api/journal';
 import { errorMessage } from '../../api/client';
 import type { ActivityItem, MfaStatus, SessionInfo } from '../../api/types';
@@ -23,6 +24,7 @@ const events: Record<string, string> = {
   ENTRY_DELETED: 'Deleted a day', AI_ON: 'Turned AI on', AI_OFF: 'Turned AI off', AI_DATA_DELETED: 'Deleted AI data',
   REMINDERS_ON: 'Turned reminders on', REMINDERS_OFF: 'Turned reminders off', REMINDERS_UNSUBSCRIBED: 'Turned reminders off from an email',
   REMINDER_EMAIL_SET: 'Reminder email address added', REMINDER_EMAIL_VERIFIED: 'Reminder email address confirmed', REMINDER_EMAIL_REMOVED: 'Reminder email address removed',
+  SSO_LINKED: 'Single sign-on connected', SSO_UNLINKED: 'Single sign-on disconnected',
   REGISTER: 'Account created', LOCKED_OUT: 'Locked after too many attempts', ADMIN_RESET: 'Reset by the server owner',
 };
 
@@ -35,10 +37,13 @@ export default function SecuritySection() {
   const [codes, setCodes] = useState<string[] | null>(null);
   const [totpSetup, setTotpSetup] = useState<{ sharedKey: string; authenticatorUri: string } | null>(null);
   const [pwOpen, setPwOpen] = useState(false);
+  const [sso, setSso] = useState<{ name: string; links: SsoLink[] } | null>(null);
+  const notice = (useLocation().state as { notice?: string } | null)?.notice;
 
   const load = useCallback(() => {
     authApi.mfaStatus().then(setMfa).catch(() => undefined);
     authApi.sessions().then(setSessions).catch(() => undefined);
+    ssoApi.get().then(s => setSso(s.configured ? s : null)).catch(() => undefined);
   }, []);
   useEffect(load, [load]);
 
@@ -52,6 +57,21 @@ export default function SecuritySection() {
       await authApi.passkeyAddComplete(await createPasskey(options), defaultPasskeyName());
       load();
     } catch (err) { await alertDialog(passkeyErrorMessage(err)); }
+  };
+
+  const connectSso = async () => {
+    if (!sso) return;
+    const token = await requestReauth(`Connecting ${sso.name} changes how you can sign in.`);
+    if (!token) return;
+    try { goTo.url(await ssoApi.link(token)); } catch (err) { await fail(err, "Single sign-on couldn't be started."); }
+  };
+
+  const disconnectSso = async (l: SsoLink) => {
+    if (!sso) return;
+    if (!(await confirmDialog(`Disconnect ${l.name ? `"${l.name}"` : `this ${sso.name} account`}?\n\nYou won't be able to sign in with it any more.`, { confirmLabel: 'Disconnect', danger: true }))) return;
+    const token = await requestReauth(`Disconnecting ${sso.name} changes how you can sign in.`);
+    if (!token) return;
+    try { await ssoApi.remove(l.id, token); load(); } catch (err) { await fail(err, "It couldn't be disconnected."); }
   };
 
   const renamePasskey = async (id: number, name: string | null) => {
@@ -102,6 +122,7 @@ export default function SecuritySection() {
   return (
     <section id="security" className={`card ${styles.section}`}>
       <h2>Security</h2>
+      {notice && <p className="notice" role="status">{notice}</p>}
       <p className={styles.lead}>Signing in takes your password (or a passkey alone) plus a second step.</p>
 
       <h3>Passkeys</h3>
@@ -130,6 +151,26 @@ export default function SecuritySection() {
       <p className="muted" style={{ margin: '0 0 8px' }}>{mfa ? `${mfa.recoveryCodesLeft} left.` : ''} Each one signs you in once without your passkey or app.</p>
       {mfa && mfa.recoveryCodesLeft <= 3 && <p className="notice notice-warn">You're running low. Make new codes.</p>}
       <button type="button" className="btn btn-small" onClick={() => void newCodes()}>Make new codes</button>
+
+      {sso && (
+        <>
+          <h3>Single sign-on</h3>
+          <p className="muted" style={{ margin: '0 0 8px' }}>
+            Sign in with your {sso.name} account. {sso.name} checks your password and second step, so the journal doesn't ask for its own.
+          </p>
+          {sso.links.length > 0 && (
+            <ul className={styles.list}>
+              {sso.links.map(l => (
+                <li key={l.id}>
+                  <div className={styles.itemMain}><strong>{l.name ?? `${sso.name} account`}</strong><small>Connected {dateTime(l.createdAt)}{l.lastUsedAt ? ` · used ${timeAgo(l.lastUsedAt)}` : ''}</small></div>
+                  <button type="button" className="btn btn-small btn-ghost" style={{ color: 'var(--danger)' }} onClick={() => void disconnectSso(l)}>Disconnect</button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <button type="button" className="btn btn-small" onClick={() => void connectSso()}>{sso.links.length ? `Connect another ${sso.name} account` : `Connect ${sso.name}`}</button>
+        </>
+      )}
 
       <h3>Password</h3>
       <button type="button" className="btn btn-small" onClick={() => setPwOpen(true)}>Change password</button>

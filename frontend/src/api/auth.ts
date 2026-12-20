@@ -11,7 +11,7 @@ type Json = Record<string, unknown>;
 
 export const authApi = {
   /** origin: the address this page is open at, so the server can say whether passkeys work here. */
-  config: (origin?: string) => api.get<{ registrationOpen: boolean; passkeysAvailable?: boolean; passkeyProblem?: string | null }>(
+  config: (origin?: string) => api.get<{ registrationOpen: boolean; passkeysAvailable?: boolean; passkeyProblem?: string | null; sso?: { name: string } | null }>(
     '/auth/config', { params: origin ? { origin } : undefined }).then(r => r.data),
   register: (userName: string, password: string, timeZoneId: string) =>
     api.post<{ userId: string; requiresMfaSetup: true }>('/auth/register', { userName, password, timeZoneId }).then(r => r.data),
@@ -59,3 +59,22 @@ export const authApi = {
   regenerateRecoveryCodes: (reauthToken: string) =>
     api.post<{ recoveryCodes: string[] }>('/auth/mfa/recovery/regenerate', { reauthToken }).then(r => r.data.recoveryCodes),
 };
+
+export interface SsoLink { id: number; name: string | null; createdAt: string; lastUsedAt: string | null }
+export type SsoFinish = { mode: 'signin'; tokens: Tokens } | { mode: 'link' };
+
+/**
+ * Single sign-on through an OpenID Connect provider (e.g. Authelia). begin/link
+ * return the provider's address to open; the provider sends the browser back to
+ * /api/auth/sso/callback, which forwards to the /sso page, which calls finish.
+ */
+export const ssoApi = {
+  get: () => api.get<{ configured: boolean; name: string; links: SsoLink[] }>('/auth/sso').then(r => r.data),
+  begin: (rememberMe: boolean) => api.post<{ url: string }>('/auth/sso/begin', { rememberMe }).then(r => r.data.url),
+  link: (reauthToken: string) => api.post<{ url: string }>('/auth/sso/link', { reauthToken }).then(r => r.data.url),
+  finish: () => api.post<SsoFinish>('/auth/sso/finish').then(r => r.data),
+  remove: (id: number, reauthToken: string) => api.post(`/auth/sso/${id}/remove`, { reauthToken }),
+};
+
+/** Leaves the app for the sign-in provider (a function so tests can replace it). */
+export const goTo = { url: (url: string) => { window.location.assign(url); } };

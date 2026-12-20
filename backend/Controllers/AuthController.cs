@@ -52,6 +52,7 @@ public partial class AuthController(
     IConfiguration config,
     IMemoryCache cache,
     PasskeyRelyingParty relyingParty,
+    OidcClient oidc,
     ILogger<AuthController> log) : ApiControllerBase
 {
     private const string MfaUserKey = "mfaUserId", RememberKey = "rememberMe";
@@ -76,7 +77,11 @@ public partial class AuthController(
     public async Task<IActionResult> GetConfig([FromQuery] string? origin = null)
     {
         relyingParty.Resolve(origin ?? PasskeyRelyingParty.RequestOrigin(Request), out var problem);
-        return Ok(new { registrationOpen = await RegistrationOpenAsync(), passkeysAvailable = problem is null, passkeyProblem = problem });
+        return Ok(new
+        {
+            registrationOpen = await RegistrationOpenAsync(), passkeysAvailable = problem is null, passkeyProblem = problem,
+            sso = oidc.Options.IsConfigured ? new { name = oidc.Options.Name } : null,
+        });
     }
 
     // ── Registration ─────────────────────────────────────────────────────────

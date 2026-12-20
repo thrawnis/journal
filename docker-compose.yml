@@ -79,6 +79,12 @@ services:
       Passkeys__RpId: ${PASSKEY_RP_ID:-}
       # first-only (default: only the first account can be created) | open | closed
       Registration__Mode: ${REGISTRATION_MODE:-first-only}
+      # Single sign-on through an OpenID Connect provider such as Authelia (off while OIDC_ISSUER is blank)
+      Oidc__Issuer: ${OIDC_ISSUER:-}
+      Oidc__ClientId: ${OIDC_CLIENT_ID:-}
+      Oidc__ClientSecret: ${OIDC_CLIENT_SECRET:-}
+      Oidc__Name: ${OIDC_NAME:-}
+      Oidc__RequireMfa: ${OIDC_REQUIRE_MFA:-true}
       App__Name: ${APP_NAME:-Journal}
       # Address used for links in emails (defaults to the first APP_ORIGINS entry)
       App__Url: ${APP_URL:-}
