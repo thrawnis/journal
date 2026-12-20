@@ -11,13 +11,13 @@
   padding: 0 max(16px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left));
 }
 .brand { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 1.125rem; color: var(--text); text-decoration: none; }
-.topNav { display: flex; gap: 4px; margin-left: 16px; }
-.topLink {
-  display: flex; align-items: center; gap: 6px; padding: 8px 14px; border-radius: 999px; color: var(--muted);
-  text-decoration: none; font-weight: 600; font-size: 0.9375rem;
+.actions { margin-left: auto; display: flex; align-items: center; gap: 4px; min-width: 0; }
+.iconBtn {
+  flex: none; width: 38px; height: 38px; display: inline-flex; align-items: center; justify-content: center; border: none; border-radius: 50%;
+  background: transparent; color: var(--muted); cursor: pointer; text-decoration: none;
 }
-.topLink:hover { background: var(--surface-2); color: var(--text); }
-.topLink.active { background: var(--accent-soft); color: var(--accent); }
+.iconBtn:hover { background: var(--surface-2); color: var(--text); }
+.iconBtn.active { background: var(--accent-soft); color: var(--accent); }
 .main {
   flex: 1; width: 100%; max-width: var(--shell-width); margin: 0 auto; outline: none;
   padding: 20px max(16px, env(safe-area-inset-right)) 48px max(16px, env(safe-area-inset-left));
@@ -25,8 +25,10 @@
 .tabbar { display: none; }
 
 @media (max-width: 720px) {
-  .topNav { display: none; }
   .topInner { height: 48px; justify-content: center; position: relative; }
+  /* The top bar centers the name of the app; "+" and the account menu sit at its right edge (the rest are in the tab bar). */
+  .actions { position: absolute; right: max(12px, env(safe-area-inset-right)); top: 50%; transform: translateY(-50%); gap: 2px; }
+  .wideOnly { display: none; }
   .main { padding-top: 12px; padding-bottom: calc(var(--tabbar-height) + env(safe-area-inset-bottom) + 24px); }
   .tabbar {
     display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 60;

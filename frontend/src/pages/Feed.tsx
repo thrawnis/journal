@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { entriesApi } from '../api/journal';
 import { errorMessage } from '../api/client';
 import type { Entry, FeedPage } from '../api/types';
@@ -8,7 +8,6 @@ import { useToday } from '../hooks/useToday';
 import { usePageTitle } from '../hooks/usePageTitle';
 import { buildFeed, gapText, mergeEntries } from '../utils/feed';
 import { tagStore } from '../utils/tagStore';
-import { isJournal } from '../utils/journals';
 import { moodStore } from '../utils/moodStore';
 import { NO_FILTER, describeFilter, filterKey, isFiltered, parseFilter, withFilter } from '../utils/feedFilter';
 import JournalSwitcher from '../components/JournalSwitcher';
@@ -18,12 +17,11 @@ import FeedFilters from '../components/FeedFilters';
 import { addDays, shortDate } from '../utils/dates';
 import DayCard from '../components/DayCard';
 import CalendarDialog from '../components/CalendarDialog';
-import PeriodDialog from '../components/PeriodDialog';
 import FeedCalendar from '../components/FeedCalendar';
 import { useMediaQuery } from '../hooks/useMediaQuery';
 import { type CalendarMarks, type SeenCard, visibleCards, withDay } from '../utils/feedCalendar';
 import type { Precision } from '../api/types';
-import { entryName, entryPath, feedPath, parseAnchor, periodLabel } from '../utils/period';
+import { entryName, feedPath, parseAnchor, periodLabel } from '../utils/period';
 import { previewOf } from '../utils/preview';
 import Icon from '../components/Icon';
 import styles from './Feed.module.css';
@@ -47,8 +45,6 @@ function Feed() {
   const { settings } = useAuth();
   const today = useToday();
   const [params, setParams] = useSearchParams();
-  const navigate = useNavigate();
-  const [creating, setCreating] = useState(false);
   // Read once: the page is remounted when the filter changes (see FeedPage).
   const [filter] = useState(() => parseFilter(params));
   const filtered = isFiltered(filter);
@@ -300,7 +296,6 @@ function Feed() {
             <JournalSwitcher value={filter.journal} onChange={journal => { setParams(withFilter(params, { ...filter, journal })); window.scrollTo(0, 0); }} />
             <FeedFilters filter={filter} aiOn={aiOn} onChange={f => { setParams(withFilter(params, f)); window.scrollTo(0, 0); }} />
             <PrivateToggle />
-            <button type="button" className="btn" onClick={() => setCreating(true)}><Icon name="plus" size={18} /> New entry</button>
             <button type="button" className="btn" onClick={() => setCalendar(true)} aria-label="Go to a day" title="Go to a day"><Icon name="calendar" size={18} /> <span className={styles.wideOnly}>Go to a day</span></button>
             <Link className="btn" to="/periods" aria-label="Ranges, months & years" title="Entries for a range of days, a month or a year"><Icon name="list" size={18} /> <span className={styles.wideOnly}>Ranges &amp; months</span></Link>
             {aiOn && <Link className="btn" to="/people" title="The people and places your journal mentions"><Icon name="user" size={18} /> People &amp; places</Link>}
@@ -353,10 +348,6 @@ function Feed() {
           {!loading && !hasMore && entries.length === 0 && filtered && <span className="muted">Nothing matches these filters.</span>}
         </div>
 
-        {creating && (
-          <PeriodDialog defaultDate={today} journal={tags.find(t => t.id === filter.journal && isJournal(t))} onClose={() => setCreating(false)}
-            onSaved={e => { setCreating(false); navigate(e.precision === 'day' ? `/day/${e.date}?edit=${e.id}` : `${entryPath(e)}?edit=1`); }} />
-        )}
         {calendar && (
           <CalendarDialog today={today} weekStartsOn={settings?.weekStartsOn ?? 0} onClose={() => setCalendar(false)}
             onPick={d => { setCalendar(false); goTo('day', d); }} />

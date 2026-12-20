@@ -5,6 +5,7 @@ import { Route, Routes } from 'react-router-dom';
 import { entriesApi } from '../api/journal';
 import type { Entry } from '../api/types';
 import FeedPage from '../pages/Feed';
+import Layout from '../components/Layout';
 import Day from '../pages/Day';
 import Periods from '../pages/Periods';
 import FeedCalendar from '../components/FeedCalendar';
@@ -101,12 +102,18 @@ describe('making entries', () => {
     expect(await screen.findByRole('heading', { name: 'Coast' })).toBeInTheDocument();
   });
 
-  it('the journal\'s New entry opens a day\'s new entry ready to write', async () => {
+  const withLayout = (path = '/') => renderApp(
+    <Routes><Route element={<Layout />}><Route path="/" element={<FeedPage />} /><Route path="/periods" element={<Periods />} /><Route path="*" element={<p>elsewhere</p>} /></Route></Routes>,
+    { path });
+
+  it('the top bar\'s "+" opens a day\'s new entry ready to write', async () => {
     const user = userEvent.setup();
     vi.mocked(entriesApi.feed).mockResolvedValue({ entries: [], hasMore: false });
     vi.mocked(entriesApi.create).mockResolvedValue(makeEntry('2026-06-02', '', 0, { id: 'new' }));
-    const { router } = renderApp(<FeedPage />);
-    await user.click(screen.getByRole('button', { name: 'New entry' }));
+    const { router } = withLayout();
+    // The feed itself no longer has its own button.
+    expect(screen.getAllByRole('button', { name: 'New entry' })).toHaveLength(1);
+    await user.click(within(screen.getAllByRole('banner')[0]).getByRole('button', { name: 'New entry' }));
     const dialog = screen.getByRole('dialog');
     expect(within(dialog).getByLabelText('A day')).toBeChecked();
     expect(within(dialog).queryByLabelText('Title (optional)')).not.toBeInTheDocument();   // days have no title
@@ -115,6 +122,20 @@ describe('making entries', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Create' }));
     expect(entriesApi.create).toHaveBeenCalledWith('2026-06-02', '');
     await waitFor(() => expect(router.state.location.pathname + router.state.location.search).toBe('/day/2026-06-02?edit=new'));
+  });
+
+  it('the top bar has icons for Settings, Ask AI and Search, and the app\'s name leads home', async () => {
+    const user = userEvent.setup();
+    vi.mocked(entriesApi.periods).mockResolvedValue([]);
+    const { router } = withLayout('/periods');
+    const bar = within(screen.getByRole('banner'));
+    expect(bar.queryByRole('link', { name: 'Journal' })).not.toBeInTheDocument();
+    const names = bar.getAllByRole('link').map(l => l.getAttribute('aria-label'));
+    expect(names).toEqual(['Journal home', 'Settings', 'Ask AI', 'Search']);
+    await user.click(bar.getByRole('link', { name: 'Search' }));
+    expect(router.state.location.pathname).toBe('/search');
+    await user.click(bar.getByRole('link', { name: 'Journal home' }));
+    expect(router.state.location.pathname).toBe('/');
   });
 });
 
