@@ -5,8 +5,9 @@
  * photos or anything else behind sign-in is ever stored by it; those always go to the server.
  *
  * Pages: network first (so a deploy shows up on the next load), the kept shell when the server
- * can't be reached. Build files: kept copy first. A new version waits until the app asks it to
- * take over (the "Update available" prompt), so an open page never loses the files it was built with.
+ * can't be reached. Build files: kept copy first. A new version takes over as soon as it has its
+ * files: pages already load fresh from the network, so there's nothing to wait for. An open page
+ * built from the old version that can't find one of its files reloads (utils/pwa.ts).
  */
 /* global VERSION, PRECACHE */
 const CACHE = `app-${VERSION}`;
@@ -15,7 +16,9 @@ const PAGE_TIMEOUT_MS = 4000;
 const precached = new Set(PRECACHE);
 
 self.addEventListener('install', event => {
-  event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(PRECACHE.map(path => new Request(path, { cache: 'reload' })))));
+  event.waitUntil(caches.open(CACHE)
+    .then(cache => cache.addAll(PRECACHE.map(path => new Request(path, { cache: 'reload' }))))
+    .then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', event => {
@@ -24,10 +27,6 @@ self.addEventListener('activate', event => {
     await Promise.all(names.filter(n => n.startsWith('app-') && n !== CACHE).map(n => caches.delete(n)));
     await self.clients.claim();
   })());
-});
-
-self.addEventListener('message', event => {
-  if (event.data === 'activate-update') self.skipWaiting();
 });
 
 /** 'page' | 'file' | null (null: leave the request alone, straight to the network). */

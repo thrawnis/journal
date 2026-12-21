@@ -5,7 +5,6 @@ import { useAuth } from './contexts/auth';
 import Layout from './components/Layout';
 import DialogHost from './components/DialogHost';
 import ReauthHost from './components/ReauthHost';
-import UpdatePrompt from './components/UpdatePrompt';
 import Offline from './components/Offline';
 import Login from './pages/auth/Login';
 import Feed from './pages/Feed';
@@ -60,7 +59,6 @@ function Root() {
       <Suspense fallback={<Splash />}><Outlet /></Suspense>
       <DialogHost />
       <ReauthHost />
-      <UpdatePrompt />
     </>
   );
 }

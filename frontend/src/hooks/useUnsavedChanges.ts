@@ -4,7 +4,17 @@ import { confirmDialog } from '../utils/dialogs';
 
 const MSG = 'You have unsaved changes. Leave anyway?';
 
+let dirtyForms = 0;
+/** Whether any form on the page has changes that would be lost by a reload. */
+export const anyDirtyForm = () => dirtyForms > 0;
+
 export function useUnsavedChanges(isDirty: boolean) {
+  useEffect(() => {
+    if (!isDirty) return;
+    dirtyForms++;
+    return () => { dirtyForms--; };
+  }, [isDirty]);
+
   // Block in-app navigation (sidebar links, back button, navigate() calls)
   const blocker = useBlocker(isDirty);
 

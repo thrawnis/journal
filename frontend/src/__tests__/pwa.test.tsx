@@ -9,9 +9,8 @@ import { AuthProvider } from '../contexts/AuthContext';
 import { useAuth } from '../contexts/auth';
 import Offline from '../components/Offline';
 import InstallHint from '../components/InstallHint';
-import UpdatePrompt from '../components/UpdatePrompt';
-import DialogHost from '../components/DialogHost';
-import { appUpdate, installPrivacyCover, isIos, watchRegistration } from '../utils/pwa';
+import { AWAY_BEFORE_RELOAD_MS, appUpdate, installPrivacyCover, isIos, recoverFromMissingFile } from '../utils/pwa';
+import { askStore, clearAskHistory } from '../utils/askStore';
 import { unsaved } from '../utils/unsaved';
 
 vi.mock('../api/client', async orig => ({ ...(await orig<typeof import('../api/client')>()), refreshTokens: vi.fn() }));
@@ -90,11 +89,13 @@ describe('service worker', () => {
     expect(w.fetchMock).not.toHaveBeenCalled();
   });
 
-  it('takes over only when the app asks, and then drops older versions', async () => {
+  it('takes over as soon as its files are kept, with no notice to wait for, and drops older versions', async () => {
     const w = loadWorker();
-    expect(w.self.skipWaiting).not.toHaveBeenCalled();
-    w.handlers.message({ data: 'activate-update' });
+    let installed: Promise<unknown> = Promise.resolve();
+    w.handlers.install({ waitUntil: (p: Promise<unknown>) => { installed = p; } });
+    await installed;
     expect(w.self.skipWaiting).toHaveBeenCalled();
+    expect(w.handlers.message).toBeUndefined();
     let done: Promise<unknown> = Promise.resolve();
     w.handlers.activate({ waitUntil: (p: Promise<unknown>) => { done = p; } });
     await done;
@@ -167,45 +168,47 @@ describe('add to home screen hint', () => {
   });
 });
 
-describe('update prompt', () => {
-  const postMessage = vi.fn();
-  beforeEach(() => {
+describe('moving to a new version', () => {
+  const reload = vi.fn();
+  beforeEach(() => { unsaved.clear(); clearAskHistory(); appUpdate.reset(); reload.mockReset(); sessionStorage.clear(); });
+
+  it('never reloads when there is no new version, or after only a short time away', () => {
+    expect(appUpdate.returned(AWAY_BEFORE_RELOAD_MS * 10, reload)).toBe(false);
+    appUpdate.markStale();
+    expect(appUpdate.returned(60_000, reload)).toBe(false);
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it('reloads into the new version on coming back after a while', () => {
+    appUpdate.markStale();
+    expect(appUpdate.returned(AWAY_BEFORE_RELOAD_MS, reload)).toBe(true);
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it("doesn't reload over unsaved writing or an Ask conversation", () => {
+    appUpdate.markStale();
+    unsaved.add({ dirty: true, state: 'pending', flush: async () => {} });
+    expect(appUpdate.returned(AWAY_BEFORE_RELOAD_MS, reload)).toBe(false);
     unsaved.clear();
-    appUpdate.reset();
-    postMessage.mockReset();
-    Object.defineProperty(navigator, 'serviceWorker', {
-      value: { controller: {}, addEventListener: vi.fn() }, configurable: true,
-    });
-  });
-  afterEach(() => { Object.defineProperty(navigator, 'serviceWorker', { value: undefined, configurable: true }); });
-
-  const offerUpdate = () => watchRegistration({ waiting: { postMessage }, addEventListener: vi.fn() } as unknown as ServiceWorkerRegistration);
-
-  it('offers a reload when a new version is waiting, and switches only when asked', async () => {
-    render(<UpdatePrompt />);
-    expect(screen.queryByText('A new version is ready.')).not.toBeInTheDocument();
-    offerUpdate();
-    expect(await screen.findByText('A new version is ready.')).toBeInTheDocument();
-    expect(postMessage).not.toHaveBeenCalled();
-    await userEvent.click(screen.getByRole('button', { name: 'Reload' }));
-    await waitFor(() => expect(postMessage).toHaveBeenCalledWith('activate-update'));
+    askStore.add('What did I do in June?');
+    expect(appUpdate.returned(AWAY_BEFORE_RELOAD_MS, reload)).toBe(false);
+    expect(reload).not.toHaveBeenCalled();
   });
 
-  it("saves open edits first, and doesn't reload while they can't be saved", async () => {
+  it('reloads when a file of the old version is gone, after saving, and only once a minute', async () => {
     const flush = vi.fn(async () => {});
-    unsaved.add({ dirty: true, state: 'error', flush });
-    render(<><UpdatePrompt /><DialogHost /></>);
-    offerUpdate();
-    await userEvent.click(await screen.findByRole('button', { name: 'Reload' }));
-    expect(await screen.findByText(/couldn't be saved yet/)).toBeInTheDocument();
+    unsaved.add({ dirty: false, state: 'saved', flush });
+    expect(recoverFromMissingFile(reload)).toBe(true);
+    await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
     expect(flush).toHaveBeenCalled();
-    expect(postMessage).not.toHaveBeenCalled();
+    expect(recoverFromMissingFile(reload)).toBe(false);
   });
 
-  it("doesn't offer anything on the first install", () => {
-    Object.defineProperty(navigator, 'serviceWorker', { value: { controller: null, addEventListener: vi.fn() }, configurable: true });
-    offerUpdate();
-    expect(appUpdate.available()).toBe(false);
+  it("doesn't reload for a missing file while writing can't be saved", async () => {
+    unsaved.add({ dirty: true, state: 'error', flush: async () => {} });
+    expect(recoverFromMissingFile(reload)).toBe(true);
+    await new Promise(r => setTimeout(r, 0));
+    expect(reload).not.toHaveBeenCalled();
   });
 });
 

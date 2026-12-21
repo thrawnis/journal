@@ -14,6 +14,12 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    date: '2026-12-21',
+    items: [
+      'No more "A new version is ready" messages. Updates now happen quietly: the next time you open the app, or when you come back to it after a few minutes away. It never reloads while you have unsaved writing or an Ask AI conversation open.',
+    ],
+  },
+  {
     date: '2026-12-20',
     items: [
       'Single sign-on: if the server owner sets it up (for example with Authelia), you can sign in with that account instead. Connect it once under Settings → Security, and then use the new "Sign in with …" button on the sign-in page. Your password, passkeys and authenticator app keep working as before.',

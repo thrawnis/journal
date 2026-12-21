@@ -123,7 +123,7 @@ flexibility, ease of use.**
     - full home-screen icons (180 px apple-touch-icon, a maskable 512 px icon), status bar matching light/dark, text boxes at least 16px on iOS so tapping one doesn't zoom;
     - a service worker that keeps only the app's own build files (HTML shell, scripts, styles, icons) so the app opens without a connection. It never handles `/api`, so no journal text, photos or other signed-in data is ever stored by it;
     - when the server can't be reached at start-up (no connection, or 502/503/504 from a proxy in front of it), a "Can't reach the server" screen with Try again (and again by itself when the device is back online), instead of the sign-in page. A lost connection never signs the person out; only the server saying the session is over does;
-    - after a deploy, "A new version is ready — Reload". It never reloads by itself; Reload saves open edits first and doesn't reload if they can't be saved. The previous version keeps working until then;
+    - after a deploy, the app moves to the new version quietly, with no notice: the next time it's opened or reloaded, or when it comes back after 5 minutes in the background with nothing unsaved and no Ask conversation open, or (after saving open edits) when the old version can't find one of its files. It never reloads over unsaved work;
     - while signed in, the page is covered with a plain screen when it goes to the background (best effort: iOS may take its app-switcher snapshot first);
     - in Safari on an iPhone/iPad (not from the home screen), a dismissible hint on how to add it to the home screen (only the dismissal is remembered on the device);
   - dark mode, font sizes, keyboard shortcuts;
