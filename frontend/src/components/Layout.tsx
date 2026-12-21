@@ -13,7 +13,6 @@ const tabs = [
   { to: '/', label: 'Journal', icon: 'journal', end: true },
   { to: '/search', label: 'Search', icon: 'search' },
   { to: '/ask', label: 'Ask AI', icon: 'ask' },
-  { to: '/settings', label: 'Settings', icon: 'settings' },
 ];
 // Wider screens: the name of the app leads home, and the rest are icons at the right (Settings is in the account menu).
 const icons = [

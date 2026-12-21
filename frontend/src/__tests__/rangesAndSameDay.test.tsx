@@ -133,6 +133,9 @@ describe('making entries', () => {
     const names = bar.getAllByRole('link').map(l => l.getAttribute('aria-label'));
     expect(names).toEqual(['Journal home', 'Ask AI', 'Search']);
     expect(bar.getByRole('button', { name: /Account/i })).toBeInTheDocument();
+    // The phone tab bar has no Settings either: it's in the account menu.
+    const tabbar = screen.getAllByRole('navigation', { name: 'Main' }).at(-1)!;
+    expect(within(tabbar).getAllByRole('link').map(l => l.textContent)).toEqual(['Journal', 'Search', 'Ask AI']);
     await user.click(bar.getByRole('link', { name: 'Search' }));
     expect(router.state.location.pathname).toBe('/search');
     await user.click(bar.getByRole('link', { name: 'Journal home' }));
