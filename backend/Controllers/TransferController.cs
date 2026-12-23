@@ -15,19 +15,21 @@ namespace Journal.Controllers;
 [Authorize]
 [Route("api")]
 public class TransferController(AppDbContext db, EntryService entries, TagService tags, ImportService importer, BusyTracker busy, AuditService audit,
-    IAiClient ai, AiImportJobs aiJobs, PhotoService photos) : ApiControllerBase
+    IAiClient ai, AiImportJobs aiJobs, PhotoService photos, VoiceNoteService voices) : ApiControllerBase
 {
     /// <summary>
     /// An entry as the import review screen shows it (and sends back, edited, as a JSON import). <c>Date</c> is the first
     /// day of its period; <c>Note</c> says why it should be checked (only part of a date, or a range of dates, was given).
     /// </summary>
     public record ParsedDay(string Date, string Content, List<string> Tags, string? Summary, int Words, string Precision, string? Title, string? Note,
-        bool Starred = false, int? Mood = null, List<JournalRef>? Journals = null, string? End = null, List<string>? Photos = null, bool Blurred = false);
+        bool Starred = false, int? Mood = null, List<JournalRef>? Journals = null, string? End = null, List<string>? Photos = null, bool Blurred = false,
+        List<JsonVoiceNote>? VoiceNotes = null);
     private static List<ParsedDay> Days(IEnumerable<ImportedEntry> entries) => entries
         .Select(e => new ParsedDay(e.Date.ToString("yyyy-MM-dd"), EntryService.Normalize(e.Markdown), e.Tags, e.Summary, MarkdownText.WordCount(e.Markdown),
             e.Precision.ToString().ToLowerInvariant(), e.Title, e.Note, e.Starred, e.Mood, e.Journals,
             e.Period.Precision == DatePrecision.Range ? e.Period.End.ToString("yyyy-MM-dd") : null,
-            e.Photos is { Count: > 0 } ps ? ps.Select(p => new ExportPhoto(p.Image, PhotoService.Sniff(p.Image) ?? "image/jpeg").DataUrl).ToList() : null, e.Blurred))
+            e.Photos is { Count: > 0 } ps ? ps.Select(p => new ExportPhoto(p.Image, PhotoService.Sniff(p.Image) ?? "image/jpeg").DataUrl).ToList() : null, e.Blurred,
+            e.VoiceNotes is { Count: > 0 } vs ? vs.Select(v => new JsonVoiceNote(new ExportVoiceNote(v.Audio, VoiceNoteService.Sniff(v.Audio)!).DataUrl, v.Seconds > 0 ? v.Seconds : null)).ToList() : null))
         .ToList();
 
     /// <summary>An example file in the structure the importer reads.</summary>
@@ -130,7 +132,7 @@ public class TransferController(AppDbContext db, EntryService entries, TagServic
         format = format.ToLowerInvariant() switch { "markdown" => "md", "word" => "docx", var f => f };
         if (format is not ("md" or "txt" or "docx" or "zip" or "json")) return Problem400("Choose md, txt, docx, zip or json.");
         var q = db.Entries.AsNoTracking().Include(e => e.Tags).Include(e => e.Ai)
-            .Where(e => e.UserId == UserId && (e.ContentEncrypted != "" || e.Starred || e.Photos.Any() || (e.Precision != DatePrecision.Day && (e.TitleEncrypted != "" || e.Tags.Any()))));
+            .Where(e => e.UserId == UserId && (e.ContentEncrypted != "" || e.Starred || e.Photos.Any() || e.VoiceNotes.Any() || (e.Precision != DatePrecision.Day && (e.TitleEncrypted != "" || e.Tags.Any()))));
         // Range, month and year entries are included in any date range they overlap.
         DateOnly? fromDate = null, toDate = null;
         if (!string.IsNullOrEmpty(from)) { if (!EntriesController.TryDate(from, out var f)) return Problem400("Dates look like 2026-12-02."); q = q.Where(e => e.PeriodEnd >= f); fromDate = f; }
@@ -145,6 +147,11 @@ public class TransferController(AppDbContext db, EntryService entries, TagServic
             ? (await db.EntryPhotos.AsNoTracking().Where(p => p.UserId == UserId && ids.Contains(p.EntryId)).Select(p => p.EntryId).ToListAsync())
                 .GroupBy(id => id).ToDictionary(g => g.Key, g => g.Select(_ => new ExportPhoto([], "image/jpeg")).ToList())
             : await photos.PicturesAsync(UserId, key, ids);
+        // Recordings go in Markdown, the zip and JSON; plain text and Word only say how many there were.
+        var recordings = format is "txt" or "docx"
+            ? (await db.EntryVoiceNotes.AsNoTracking().Where(v => v.UserId == UserId && ids.Contains(v.EntryId)).Select(v => v.EntryId).ToListAsync())
+                .GroupBy(id => id).ToDictionary(g => g.Key, g => g.Select(_ => new ExportVoiceNote([], "audio/webm")).ToList())
+            : await voices.RecordingsAsync(UserId, key, ids);
         // Journals are listed apart from tags (and always exported: they're how the journal is organized).
         var items = list.Select(e => new ExportEntry(e.EntryDate, entries.Decrypt(key, e),
             e.Tags.Where(t => !names.Journals.ContainsKey(t.TagId)).Select(t => names.GetValueOrDefault(t.TagId)).OfType<string>()
@@ -152,7 +159,7 @@ public class TransferController(AppDbContext db, EntryService entries, TagServic
             EntryService.CurrentSummary(key, e, e.Ai), e.CreatedAt, e.UpdatedAt,
             e.Precision, e.Precision == DatePrecision.Day ? null : EntryService.DecryptTitle(key, e), e.Starred, null,
             e.Tags.Where(t => names.Journals.ContainsKey(t.TagId)).Select(t => new JournalRef(names[t.TagId], names.Journals[t.TagId]))
-                .OrderBy(j => j.Name, StringComparer.OrdinalIgnoreCase).ToList(), e.PeriodEnd, pictures.GetValueOrDefault(e.Id), e.Blurred)).ToList();
+                .OrderBy(j => j.Name, StringComparer.OrdinalIgnoreCase).ToList(), e.PeriodEnd, pictures.GetValueOrDefault(e.Id), e.Blurred, recordings.GetValueOrDefault(e.Id))).ToList();
         var days = journal is null ? null : items.Where(x => x.Precision == DatePrecision.Day).Select(x => x.Date).ToHashSet();
         items = WithRatings(items, (await entries.MoodsAsync(UserId)).Where(m => (fromDate is null || m.Key >= fromDate) && (toDate is null || m.Key <= toDate)
             && (days is null || days.Contains(m.Key))));   // with a journal, only its days' ratings

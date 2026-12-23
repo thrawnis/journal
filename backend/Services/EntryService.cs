@@ -101,7 +101,7 @@ public class EntryService(AppDbContext db, EncryptionService encryption, TagServ
         e.ContentEncrypted.Length > 0 && ai?.ProcessedHash != e.ContentHash,
         ai?.ProcessedAt, ai?.Error,
         e.Precision.ToString().ToLowerInvariant(), Period.Of(e).Key, e.Precision == DatePrecision.Day ? null : DecryptTitle(key, e),
-        e.Starred, PhotoService.Dtos(e.Photos), e.Blurred, Blur.Current(key, e, ai));
+        e.Starred, PhotoService.Dtos(e.Photos), e.Blurred, Blur.Current(key, e, ai), VoiceNoteService.Dtos(e.VoiceNotes));
 
     /// <summary>Blurs (or stops blurring) a whole entry. Like starring, not an edit: the version doesn't change.</summary>
     public async Task<JournalEntry?> SetBlurredAsync(string userId, EntryRef r, bool blurred)

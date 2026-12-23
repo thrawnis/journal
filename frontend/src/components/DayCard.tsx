@@ -18,6 +18,8 @@ import MarkdownView from './MarkdownView';
 import TagEditor from './TagEditor';
 import StartHelp from './StartHelp';
 import PhotoGallery, { AddPhotos } from './PhotoGallery';
+import VoiceNotes, { RecordVoice } from './VoiceNotes';
+import { dictationMode } from '../utils/dictation';
 import RevisionsDialog from './RevisionsDialog';
 import PeriodDialog from './PeriodDialog';
 import { entryName, entryPath, isPeriodEntry, labelOf, rangeEnd } from '../utils/period';
@@ -186,6 +188,14 @@ export default function DayCard({ date, entry, today, onEntryChange, startEditin
     setTyped(true);
     setEditorKey(k => k + 1);
     setEditing(true);
+  };
+  // A voice note's words, added at the end of the entry: the editor opens with them, saved like typing.
+  const appendText = async (text: string) => {
+    if (blurredWhole && !blurShown && !(await revealBlurred())) return;
+    const s = saverRef.current;
+    if (s) await s.flush();
+    const base = (s ? s.text : entryRef.current?.content ?? '').trimEnd();
+    insert(base ? `${base}\n\n${text}` : text, false);
   };
 
   // Blurred text hidden again (timed out, "Blur again"): a blurred entry being edited closes, saved, so it's blurred again.
@@ -444,7 +454,7 @@ export default function DayCard({ date, entry, today, onEntryChange, startEditin
         {editing
           ? <Suspense fallback={<p className="muted"><span className="spinner" /> Opening the editor…</p>}>
             {empty && !typed && <StartHelp onInsert={insert} isDay={!isPeriod} />}
-            <Editor key={editorKey} initial={inserted?.text ?? content} newLineAtEnd={inserted?.prompt} mode={mode} onModeChange={changeMode} autoFocus
+            <Editor key={editorKey} initial={inserted?.text ?? content} newLineAtEnd={inserted?.prompt} mode={mode} onModeChange={changeMode} autoFocus dictation={dictationMode(settings)}
               label={`Journal entry for ${name}`}
               placeholder={isToday ? 'How was today?' : isPeriod ? 'What do you remember?' : 'What happened this day?'}
               onChange={md => { saverRef.current?.update(md); setTyped(md.trim().length > 0); }}
@@ -463,6 +473,7 @@ export default function DayCard({ date, entry, today, onEntryChange, startEditin
       {/* Always shown, so a day can be tagged before (or without) writing in it. */}
       <footer className={styles.foot}>
         <PhotoGallery entry={entry} onChange={onTags} blurred={blurredWhole} />
+        <VoiceNotes entry={entry} onChange={onTags} onAddText={t => void appendText(t)} blurred={blurredWhole && !blurShown} />
         <div className={styles.actions}>
         {showMood && (
           <div className={styles.mood} role="group" aria-label={`How was ${isToday ? 'today' : 'this day'}?`}>
@@ -478,6 +489,7 @@ export default function DayCard({ date, entry, today, onEntryChange, startEditin
         )}
         <TagEditor date={key} tags={entry?.tags ?? []} onChange={onTags}>
           <AddPhotos entryKey={key} count={entry?.photos?.length ?? 0} onChange={onTags} />
+          <RecordVoice entryKey={key} count={entry?.voiceNotes?.length ?? 0} onChange={onTags} />
         </TagEditor>
         </div>
         {entry?.summary && (

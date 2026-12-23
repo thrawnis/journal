@@ -5,6 +5,8 @@ import { Selection } from '@tiptap/pm/state';
 import { editorExtensions, richEditorKeeps } from './editorExtensions';
 import { alertDialog, promptDialog } from '../utils/dialogs';
 import { hasMarks, wrapInMarks } from '../utils/blurText';
+import { joinDictated, type DictationMode } from '../utils/dictation';
+import Dictate from './Dictate';
 import Icon from './Icon';
 import styles from './Editor.module.css';
 
@@ -24,6 +26,8 @@ interface Props {
   onReveal?: () => void;
   /** Start on a new, empty paragraph after the text (after inserting a prompt, so writing doesn't continue inside it). */
   newLineAtEnd?: boolean;
+  /** Offer dictation (the microphone in the toolbar), and how. */
+  dictation?: DictationMode;
 }
 
 /**
@@ -59,7 +63,7 @@ export default function Editor(props: Props) {
   );
 }
 
-function RichEditor({ initial, onChange, onBlur, autoFocus, placeholder, onModeChange, onLossy, label, blurHidden, onReveal, newLineAtEnd }: Props & { onLossy: () => void }) {
+function RichEditor({ initial, onChange, onBlur, autoFocus, placeholder, onModeChange, onLossy, label, blurHidden, onReveal, newLineAtEnd, dictation }: Props & { onLossy: () => void }) {
   const baseline = useRef<string | null>(null);
   const editor = useEditor({
     extensions: editorExtensions(placeholder ?? ''),
@@ -104,13 +108,13 @@ function RichEditor({ initial, onChange, onBlur, autoFocus, placeholder, onModeC
 
   return (
     <>
-      {editor && <Toolbar editor={editor} onMarkdown={() => onModeChange('markdown')} blurHidden={!!blurHidden} onReveal={onReveal} />}
+      {editor && <Toolbar editor={editor} onMarkdown={() => onModeChange('markdown')} blurHidden={!!blurHidden} onReveal={onReveal} dictation={dictation} />}
       <EditorContent editor={editor} />
     </>
   );
 }
 
-function MarkdownEditor({ initial, onChange, onBlur, autoFocus, placeholder, onModeChange, richAllowed, label, blurHidden, onReveal, newLineAtEnd }: Props & { richAllowed: boolean }) {
+function MarkdownEditor({ initial, onChange, onBlur, autoFocus, placeholder, onModeChange, richAllowed, label, blurHidden, onReveal, newLineAtEnd, dictation }: Props & { richAllowed: boolean }) {
   const ref = useRef<HTMLTextAreaElement>(null);
   const [value, setValue] = useState(newLineAtEnd && initial.trim() ? `${initial.trimEnd()}\n\n` : initial);
   // Markdown shows blurred parts as plain text, so they must be shown first.
@@ -132,6 +136,18 @@ function MarkdownEditor({ initial, onChange, onBlur, autoFocus, placeholder, onM
     requestAnimationFrame(() => { t.focus(); t.setSelectionRange(r.start, r.end); });
   };
 
+  // Dictated words go where the cursor is.
+  const dictated = (words: string) => {
+    const t = ref.current;
+    const at = t ? t.selectionStart : value.length, end = t ? t.selectionEnd : value.length;
+    const add = joinDictated(value.slice(0, at), words);
+    if (!add) return;
+    const next = value.slice(0, at) + add + value.slice(end);
+    setValue(next);
+    onChange(next);
+    requestAnimationFrame(() => { t?.focus(); t?.setSelectionRange(at + add.length, at + add.length); });
+  };
+
   if (covered) {
     return (
       <div className={styles.covered}>
@@ -147,6 +163,7 @@ function MarkdownEditor({ initial, onChange, onBlur, autoFocus, placeholder, onM
       <div className={styles.toolbar} role="toolbar" aria-label="Formatting">
         <span className={styles.modeLabel}>Markdown</span>
         <span className="spacer" />
+        {dictation && <span onMouseDown={e => e.preventDefault()}><Dictate mode={dictation} onText={dictated} /></span>}
         <button type="button" className={styles.tool} aria-label="Blur" title="Blur the selection (hidden until you confirm it's you)"
           onMouseDown={e => e.preventDefault()} onClick={blur}>
           <Icon name="blur" size={18} />
@@ -174,7 +191,7 @@ function focusDom(editor: TiptapEditor) {
   if (!editor.view.hasFocus()) editor.view.dom.focus({ preventScroll: true });
 }
 
-function Toolbar({ editor, onMarkdown, blurHidden, onReveal }: { editor: TiptapEditor; onMarkdown: () => void; blurHidden: boolean; onReveal?: () => void }) {
+function Toolbar({ editor, onMarkdown, blurHidden, onReveal, dictation }: { editor: TiptapEditor; onMarkdown: () => void; blurHidden: boolean; onReveal?: () => void; dictation?: DictationMode }) {
   const s = useEditorState({
     editor,
     selector: ({ editor: e }) => ({
@@ -219,6 +236,12 @@ function Toolbar({ editor, onMarkdown, blurHidden, onReveal }: { editor: TiptapE
       <button type="button" className={styles.tool} aria-label="Undo" title="Undo" disabled={!s.canUndo} onClick={() => chain().undo().run()}><Icon name="undo" size={18} /></button>
       <button type="button" className={styles.tool} aria-label="Redo" title="Redo" disabled={!s.canRedo} onClick={() => chain().redo().run()}><Icon name="redo" size={18} /></button>
       <span className="spacer" />
+      {dictation && <Dictate mode={dictation} onText={words => {
+        if (editor.isDestroyed) return;
+        const { from } = editor.state.selection;
+        const add = joinDictated(editor.state.doc.textBetween(Math.max(0, from - 1), from, '\n'), words);
+        if (add) chain().insertContent({ type: 'text', text: add }).run();
+      }} />}
       <button type="button" className={styles.tool} aria-label="Edit as Markdown" title="Edit as Markdown" onClick={onMarkdown}>
         <Icon name="markdown" size={18} />
       </button>

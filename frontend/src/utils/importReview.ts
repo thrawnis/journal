@@ -36,6 +36,8 @@ export interface ReviewDay {
   note: string | null;
   /** The entry's photos, as data URLs (in memory only), with a small preview once made. */
   photos?: ReviewPhoto[];
+  /** Its voice notes, as data URLs (in memory only). */
+  voiceNotes?: { audio: string; seconds?: number | null }[];
 }
 
 export interface ReviewPhoto { image: string; thumb?: string }
@@ -60,6 +62,7 @@ function readRows(parsed: ParsedImport): ReviewDay[] {
     journalColors: Object.fromEntries((d.journals ?? []).map(j => [fold(j.name), j.color])),
     summary: d.summary, starred: !!d.starred, blurred: !!d.blurred, mood: d.mood ?? null, include: true, note: d.note ?? null,
     ...(d.photos?.length ? { photos: d.photos.map(image => ({ image })) } : {}),
+    ...(d.voiceNotes?.length ? { voiceNotes: d.voiceNotes } : {}),
   }));
   if (parsed.undated?.trim()) {
     rows.unshift({ key: nextKey++, date: '', end: '', precision: 'day', title: '', content: parsed.undated, tags: '', journals: '', include: false,
@@ -111,7 +114,7 @@ export function rowProblem(d: ReviewDay): string | undefined {
     if (!validPeriod('range', d.date, d.end)) return 'Choose the first and the last day; the last must come after the first.';
   } else if (!validPeriod(d.precision, d.date)) return 'Enter a year between 1800 and 2299.';
   const hasTitle = d.precision !== 'day' && normalizeTitle(d.title).length > 0;
-  if (!d.content.trim() && tagList(d.tags).length === 0 && tagList(d.journals).length === 0 && !hasTitle && !d.starred && !(d.precision === 'day' && d.mood) && !d.photos?.length) return 'This entry is empty. Add text or tags, or leave it out.';
+  if (!d.content.trim() && tagList(d.tags).length === 0 && tagList(d.journals).length === 0 && !hasTitle && !d.starred && !(d.precision === 'day' && d.mood) && !d.photos?.length && !d.voiceNotes?.length) return 'This entry is empty. Add text or tags, or leave it out.';
   return undefined;
 }
 
@@ -134,7 +137,7 @@ export function repeats(days: ReviewDay[]): Map<number, number> {
     // Spacing and line breaks don't make an entry different.
     const text = normalizeMarkdown(d.content).replace(/\s+/g, ' ').trim();
     if (!text || !d.date) continue;
-    const k = `${reviewKey(d)}\n${(d.photos ?? []).map(p => p.image.length).join(',')}\n${text}`;
+    const k = `${reviewKey(d)}\n${(d.photos ?? []).map(p => p.image.length).join(',')}\n${(d.voiceNotes ?? []).map(v => v.audio.length).join(',')}\n${text}`;
     const first = seen.get(k);
     if (first === undefined) seen.set(k, d.key); else out.set(d.key, first);
   }
@@ -178,6 +181,7 @@ export function toImportFile(days: ReviewDay[], which: (d: ReviewDay) => boolean
       ...(d.blurred ? { blurred: true } : {}),
       ...(d.precision === 'day' && d.mood ? { mood: d.mood } : {}),
       ...(d.photos?.length ? { photos: d.photos.map(p => ({ image: p.image, ...(p.thumb ? { thumb: p.thumb } : {}) })) } : {}),
+      ...(d.voiceNotes?.length ? { voiceNotes: d.voiceNotes.map(v => ({ audio: v.audio, ...(v.seconds ? { seconds: v.seconds } : {}) })) } : {}),
       ref: String(d.key),
     };
   });
@@ -194,10 +198,10 @@ export const markAllChecked = (days: ReviewDay[]) => days.map(d => (d.note ? { .
 export const flaggedToMonths = (days: ReviewDay[]) =>
   days.map(d => (d.note && d.precision !== 'month' ? { ...d, ...precisionPatch(d, 'month') } : d));
 
-/** Whether an entry has nothing to import: no text, tags, journals, title, star, rating or photos. */
+/** Whether an entry has nothing to import: no text, tags, journals, title, star, rating, photos or voice notes. */
 export const isEmptyRow = (d: ReviewDay) =>
   !d.content.trim() && tagList(d.tags).length === 0 && tagList(d.journals).length === 0 && !(d.precision !== 'day' && normalizeTitle(d.title)) && !d.starred && !(d.precision === 'day' && d.mood)
-  && !d.photos?.length;
+  && !d.photos?.length && !d.voiceNotes?.length;
 
 /** Empty entries left out. */
 export const leaveOutEmpty = (days: ReviewDay[]) => days.map(d => (d.include && isEmptyRow(d) ? { ...d, include: false } : d));

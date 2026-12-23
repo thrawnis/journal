@@ -17,8 +17,8 @@ public enum ImportConflict { Separate, Append, Replace, Skip }
 /// What the import does with one entry. <c>Date</c> is the day, or "2019-06-01/2019-06-05", "2019-06" or "2019" for a range,
 /// month or year entry (with its title). <c>Ref</c> is the review screen's name for it, when it gave one.
 /// </summary>
-public record ImportDay(string Date, int Words, string Action, int Tags, string Preview, string Precision = "day", string? Title = null, string? Ref = null, int Photos = 0);
-public record ImportResult(int Created, int Appended, int Replaced, int Skipped, int Unchanged, List<ImportDay> Days, List<string> Warnings, bool DryRun, int Photos = 0, int Templates = 0);
+public record ImportDay(string Date, int Words, string Action, int Tags, string Preview, string Precision = "day", string? Title = null, string? Ref = null, int Photos = 0, int VoiceNotes = 0);
+public record ImportResult(int Created, int Appended, int Replaced, int Skipped, int Unchanged, List<ImportDay> Days, List<string> Warnings, bool DryRun, int Photos = 0, int Templates = 0, int VoiceNotes = 0);
 
 /// <summary>
 /// Applies parsed import entries to the journal. Each is matched to an entry
@@ -31,7 +31,7 @@ public record ImportResult(int Created, int Appended, int Replaced, int Skipped,
 /// belong to days and only fill in a day that has none. A dry run reports
 /// exactly what a real run would do.
 /// </summary>
-public class ImportService(AppDbContext db, EntryService entries, TagService tags, PhotoService photoService)
+public class ImportService(AppDbContext db, EntryService entries, TagService tags, PhotoService photoService, VoiceNoteService voiceService)
 {
     public async Task<ImportResult> ApplyAsync(string userId, ImportParseResult parsed, ImportConflict conflict, bool dryRun)
     {
@@ -59,11 +59,29 @@ public class ImportService(AppDbContext db, EntryService entries, TagService tag
             }
             return usable;
         }).ToList();
+        // Voice notes, the same way.
+        var hadVoice = (await db.EntryVoiceNotes.AsNoTracking().Where(v => poolIds.Contains(v.EntryId)).Select(v => new { v.EntryId, v.Hash }).ToListAsync())
+            .GroupBy(v => v.EntryId).ToDictionary(g => g.Key, g => g.Select(v => v.Hash).ToHashSet());
+        var incomingVoice = parsed.Entries.Select(item =>
+        {
+            var usable = new List<(VoiceUpload upload, string hash)>();
+            foreach (var v in item.VoiceNotes ?? [])
+            {
+                var upload = new VoiceUpload(v.Audio, v.Seconds);
+                if (VoiceNoteService.Problem(upload) is { } why) { warnings.Add($"{item.Period.Label}: a voice note was skipped ({why.TrimEnd('.').ToLowerInvariant()})."); continue; }
+                var hash = VoiceNoteService.Fingerprint(key, v.Audio);
+                if (usable.All(u => u.hash != hash)) usable.Add((upload, hash));
+            }
+            return usable;
+        }).ToList();
+        // An entry holding all of an imported entry's photos and voice notes (it has some).
         bool HasPhotos(int i, Guid entryId) =>
-            incomingPhotos[i].Count > 0 && had.TryGetValue(entryId, out var hs) && incomingPhotos[i].All(p => hs.Contains(p.hash));
+            incomingPhotos[i].Count + incomingVoice[i].Count > 0
+            && incomingPhotos[i].All(p => had.TryGetValue(entryId, out var hs) && hs.Contains(p.hash))
+            && incomingVoice[i].All(v => hadVoice.TryGetValue(entryId, out var hs) && hs.Contains(v.hash));
 
         var rated = (await entries.MoodsAsync(userId, parsed.Entries.Where(e => e.Mood is not null).Select(e => e.Date))).Keys.ToHashSet();
-        int created = 0, appended = 0, replaced = 0, skipped = 0, unchanged = 0, photosAdded = 0;
+        int created = 0, appended = 0, replaced = 0, skipped = 0, unchanged = 0, photosAdded = 0, voiceAdded = 0;
         var days = new List<ImportDay>();
 
         bool Fits(ImportedEntry item, JournalEntry e, string titleKey)
@@ -111,21 +129,23 @@ public class ImportService(AppDbContext db, EntryService entries, TagService tag
             string? newText;
             // Photos the entry doesn't have yet (all of them, for a new entry).
             var newPhotos = incomingPhotos[n].Where(p => current is null || !had.TryGetValue(current.Id, out var hs) || !hs.Contains(p.hash)).ToList();
-            var marks = item.Starred || item.Blurred || item.Journals is { Count: > 0 } || incomingPhotos[n].Count > 0;
+            var newVoice = incomingVoice[n].Where(v => current is null || !hadVoice.TryGetValue(current.Id, out var hs) || !hs.Contains(v.hash)).ToList();
+            var marks = item.Starred || item.Blurred || item.Journals is { Count: > 0 } || incomingPhotos[n].Count > 0 || incomingVoice[n].Count > 0;
             var nothing = incoming.Length == 0 && item.Tags.Count == 0 && !marks && (period.IsDay || title.Length == 0 || current is not null);
             if (nothing && newRating) { action = "rated"; newText = null; appended++; }
             else if (nothing) { action = "empty"; newText = null; skipped++; }
             else if (current is null || (currentText.Length == 0 && incoming.Length > 0)) { action = "create"; newText = incoming; created++; }
-            else if ((incoming.Length == 0 || holds) && newPhotos.Count > 0 && conflict != ImportConflict.Skip) { action = "photos"; newText = null; appended++; }
+            else if ((incoming.Length == 0 || holds) && newPhotos.Count + newVoice.Count > 0 && conflict != ImportConflict.Skip) { action = "photos"; newText = null; appended++; }
             else if (incoming.Length == 0 || holds) { action = "unchanged"; newText = null; unchanged++; }
             else if (conflict == ImportConflict.Skip) { action = "skip"; newText = null; skipped++; }
             else if (conflict == ImportConflict.Replace) { action = "replace"; newText = incoming; replaced++; }
             else { action = "append"; newText = currentText.TrimEnd() + "\n\n" + incoming; appended++; }
-            if (action is "skip" or "unchanged" or "empty" or "rated") newPhotos.Clear();
+            if (action is "skip" or "unchanged" or "empty" or "rated") { newPhotos.Clear(); newVoice.Clear(); }
             photosAdded += newPhotos.Count;
+            voiceAdded += newVoice.Count;
 
             days.Add(new ImportDay(period.Key, MarkdownText.WordCount(incoming), action, item.Tags.Count, Preview(incoming),
-                item.Precision.ToString().ToLowerInvariant(), title.Length > 0 ? title : null, item.Ref, newPhotos.Count));
+                item.Precision.ToString().ToLowerInvariant(), title.Length > 0 ? title : null, item.Ref, newPhotos.Count, newVoice.Count));
             if (dryRun) continue;
             if (newRating) await entries.SetMoodAsync(userId, period.Start, mood, onlyIfUnrated: true);
             if (action is "empty" or "rated") continue;
@@ -156,10 +176,15 @@ public class ImportService(AppDbContext db, EntryService entries, TagService tag
                 photoService.Attach(key, userId, holder, newPhotos.Select(p => p.upload), last + 1);
                 await db.SaveChangesAsync();
             }
+            if (newVoice.Count > 0 && await target.In(db.Entries, userId).FirstOrDefaultAsync() is { } voiceHolder)
+            {
+                voiceService.Attach(key, userId, voiceHolder, newVoice.Select(v => v.upload));
+                await db.SaveChangesAsync();
+            }
             db.ChangeTracker.Clear();
         }
         var templatesAdded = await ImportTemplatesAsync(userId, key, parsed.Templates, dryRun);
-        return new ImportResult(created, appended, replaced, skipped, unchanged, days, warnings, dryRun, photosAdded, templatesAdded);
+        return new ImportResult(created, appended, replaced, skipped, unchanged, days, warnings, dryRun, photosAdded, templatesAdded, voiceAdded);
     }
 
     private async Task AddTagsAndSummaryAsync(string userId, UserKey key, ImportedEntry item, EntryRef target)

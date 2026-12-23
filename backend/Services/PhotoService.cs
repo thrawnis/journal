@@ -107,15 +107,21 @@ public class PhotoService(AppDbContext db, EntryService entries)
     public Task LoadAsync(JournalEntry entry) => LoadAsync(db, entry);
 
     /// <summary>
-    /// Fills in an entry's photo listing (no pictures). A tracked entry's photos are loaded through the change
+    /// Fills in an entry's photo and voice-note listings (no pictures or recordings). A tracked entry's photos are loaded through the change
     /// tracker: swapping in a list of untracked copies would make the next save treat its photos as removed.
     /// </summary>
     public static async Task LoadAsync(AppDbContext db, JournalEntry entry)
     {
         if (db.Entry(entry).State == EntityState.Detached)
+        {
             entry.Photos = await db.EntryPhotos.AsNoTracking().Where(p => p.EntryId == entry.Id).ToListAsync();
+            entry.VoiceNotes = await db.EntryVoiceNotes.AsNoTracking().Where(n => n.EntryId == entry.Id).ToListAsync();
+        }
         else
+        {
             await db.Entry(entry).Collection(e => e.Photos).Query().LoadAsync();
+            await db.Entry(entry).Collection(e => e.VoiceNotes).Query().LoadAsync();
+        }
     }
 
     /// <summary>A photo's picture (or preview) and its type, decrypted; null unless it's in one of the user's entries outside the Trash.</summary>

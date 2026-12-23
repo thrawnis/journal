@@ -73,5 +73,6 @@ public class JournalEntry
     public ICollection<EntryTag> Tags { get; set; } = [];
     /// <summary>The entry's photos (their listing only; the pictures are loaded one at a time).</summary>
     public ICollection<EntryPhoto> Photos { get; set; } = [];
+    public ICollection<EntryVoiceNote> VoiceNotes { get; set; } = [];
     public ICollection<EntryRevision> Revisions { get; set; } = [];
 }

@@ -89,6 +89,30 @@ export const photosApi = {
   order: (entryId: string, ids: string[]) => api.put<Entry>(`/entries/${entryId}/photos/order`, { ids }).then(r => r.data),
 };
 
+export const voiceApi = {
+  /** Keeps a recording with an entry (by id, or a day's date: its first entry, made if there's none). Returns the entry. */
+  add: (key: string, audio: Blob, seconds: number) => {
+    const form = new FormData();
+    form.append('audio', audio, `voice${audioExtension(audio.type)}`);
+    form.append('seconds', String(Math.round(seconds)));
+    return api.post<Entry>(`/entries/${key}/voice`, form).then(r => r.data);
+  },
+  /** The recording (the token is in memory, so it's fetched rather than linked). */
+  get: (id: string) => api.get<Blob>(`/voice/${id}`, { responseType: 'blob' }).then(r => r.data),
+  remove: (id: string) => api.delete<Entry>(`/voice/${id}`).then(r => r.data),
+  /** A kept voice note's words (not stored). */
+  transcribe: (id: string) => api.post<{ text: string }>(`/voice/${id}/transcribe`).then(r => r.data.text),
+  /** Dictation: a recording's words (the recording isn't kept). */
+  dictate: (audio: Blob) => {
+    const form = new FormData();
+    form.append('audio', audio, `dictation${audioExtension(audio.type)}`);
+    return api.post<{ text: string }>('/ai/transcribe', form).then(r => r.data.text);
+  },
+};
+
+const audioExtension = (type: string) =>
+  type.includes('mp4') ? '.m4a' : type.includes('ogg') ? '.ogg' : type.includes('mpeg') ? '.mp3' : type.includes('wav') ? '.wav' : '.webm';
+
 export const trashApi = {
   list: () => api.get<TrashedEntry[]>('/trash').then(r => r.data),
   /** Puts an entry back; `merged` when its day had been written in again, so the text was added to it. */

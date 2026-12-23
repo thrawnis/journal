@@ -39,7 +39,12 @@ export interface Entry {
   blurred?: boolean;
   /** What the AI suggests blurring, made from the text as it is now; null when there's nothing (or it was turned down). */
   blurSuggestion?: BlurSuggestion | null;
+  /** Voice notes kept with the entry, oldest first (each recording is fetched when it's played). */
+  voiceNotes?: VoiceNote[];
 }
+
+/** A voice note: its recording is at /api/voice/{id}; `seconds` is 0 when its length isn't known. */
+export interface VoiceNote { id: string; seconds: number; contentType: string }
 
 export type BlurTopic = 'health' | 'sexual' | 'mental' | 'other';
 export interface BlurSuggestion { whole: boolean; parts: { quote: string; topic: BlurTopic }[] }
@@ -101,6 +106,8 @@ export interface Settings {
   /** Writing goals (0 = none): days a week, words a day. */
   goalDaysPerWeek?: number;
   goalWordsPerDay?: number;
+  /** The server can turn speech into text (voice notes, dictation), for people who turned AI on. */
+  transcribeConfigured?: boolean;
 }
 
 /** One of the person's writing templates (Markdown). */
@@ -157,6 +164,8 @@ export interface ParsedDay {
   /** The entry's photos, as data URLs ("data:image/jpeg;base64,…"). */
   photos?: string[] | null;
   blurred?: boolean;
+  /** Its voice notes, as data URLs ("data:audio/webm;base64,…"). */
+  voiceNotes?: { audio: string; seconds?: number | null }[] | null;
 }
 export interface ParsedImport { days: ParsedDay[]; warnings: string[]; undated: string | null; templates?: { name: string; content: string }[] | null }
 export type AiImportStatus =
@@ -165,13 +174,15 @@ export type AiImportStatus =
   | ({ status: 'done' } & ParsedImport);
 
 /** <c>date</c> is the day, or "2019-06-01/2019-06-05", "2019-06" or "2019" for a range, month or year entry (with its title). */
-export interface ImportDay { date: string; words: number; action: string; tags: number; preview: string; photos?: number; precision?: Precision; title?: string | null; ref?: string | null }
+export interface ImportDay { date: string; words: number; action: string; tags: number; preview: string; photos?: number; voiceNotes?: number; precision?: Precision; title?: string | null; ref?: string | null }
 export interface ImportResult {
   created: number; appended: number; replaced: number; skipped: number; unchanged: number;
   /** Photos added. */
   photos?: number;
   /** Writing templates added (from a JSON export). */
   templates?: number;
+  /** Voice notes added. */
+  voiceNotes?: number;
   days: ImportDay[]; warnings: string[]; dryRun: boolean;
 }
 
@@ -226,5 +237,5 @@ export interface BackupHealth { state: 'unknown' | 'ok' | 'failing' | 'stale'; l
 export type RegistrationMode = 'first-only' | 'open' | 'closed';
 export interface AdminOverview {
   accounts: AdminAccount[]; backup: BackupHealth; backupAlerts: boolean; email: boolean;
-  ai: { configured: boolean; embeddings: boolean; users: number }; sso: boolean; registration: RegistrationMode;
+  ai: { configured: boolean; embeddings: boolean; transcribe?: boolean; users: number }; sso: boolean; registration: RegistrationMode;
 }

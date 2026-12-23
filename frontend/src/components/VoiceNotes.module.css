@@ -1,0 +1,19 @@
+.addBtn {
+  display: inline-flex; align-items: center; gap: 4px; min-height: 30px; padding: 2px 6px; border-radius: 999px;
+  border: 1px dashed transparent; background: transparent; color: var(--muted); cursor: pointer; font-size: 0.8125rem;
+}
+.addBtn:hover:not(:disabled) { color: var(--accent); border-color: var(--accent); }
+.addBtn:disabled { cursor: progress; }
+.recording { display: inline-flex; align-items: center; gap: 8px; font-size: 0.875rem; font-variant-numeric: tabular-nums; }
+.dot { width: 10px; height: 10px; border-radius: 50%; background: var(--danger, #d33); animation: pulse 1.2s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: 0.3; } }
+@media (prefers-reduced-motion: reduce) { .dot { animation: none; } }
+.list { list-style: none; margin: 6px 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.note { display: flex; flex-direction: column; gap: 6px; }
+.row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; color: var(--muted); }
+.player { height: 36px; max-width: min(100%, 320px); }
+.remove { border: none; background: transparent; color: var(--muted); cursor: pointer; padding: 4px; border-radius: 6px; display: inline-flex; }
+.remove:hover { color: var(--danger, #d33); background: var(--hover, rgb(0 0 0 / 0.05)); }
+.transcript { border-left: 3px solid var(--accent); padding: 6px 10px; background: var(--surface-2, transparent); border-radius: 4px; }
+.transcript p { margin: 0 0 6px; white-space: pre-wrap; }
+.transcriptActions { display: flex; gap: 8px; flex-wrap: wrap; }

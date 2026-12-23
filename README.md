@@ -311,6 +311,20 @@ For a cloud service, where the size can't be asked, set `AI_MAX_CONTEXT_CHARS`
 for a 128k-token model). If a request still turns out too long, Ask retries
 in smaller parts on its own.
 
+### Voice notes and dictation
+
+Anyone can record voice notes on an entry (kept encrypted, like photos). To turn
+speech into text (a voice note's words, and the editor's microphone), set
+`AI_TRANSCRIBE_MODEL` to an OpenAI-compatible `/audio/transcriptions` model:
+`whisper-1` on OpenAI, or a local Whisper server such as
+[Speaches](https://github.com/speaches-ai/speaches) or LocalAI. Ollama can't
+transcribe, so give the transcription server's own address and key with
+`AI_TRANSCRIBE_BASE_URL` and `AI_TRANSCRIBE_API_KEY` if it isn't
+`AI_BASE_URL`. Like all AI, it's used only for people who turned AI on;
+recordings sent for text aren't kept by the app. Without it, the editor's
+microphone uses the browser's own speech recognition where there is one, after
+telling the person that their browser may send what they say to its maker.
+
 AI is off for each person until they turn it on in **Settings → AI**. There they
 can choose summaries, automatic tags and Ask separately, and delete all AI data.
 Tags the AI suggested and the person removed are never suggested again.

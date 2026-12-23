@@ -14,6 +14,10 @@ public class AiOptions
     public string? Model { get; set; }
     public string? EmbeddingModel { get; set; }
     public int TimeoutSeconds { get; set; } = 180;
+    /// <summary>Speech to text (voice notes, dictation): an OpenAI-compatible /audio/transcriptions model, on its own server when that's set.</summary>
+    public string? TranscribeModel { get; set; }
+    public string? TranscribeBaseUrl { get; set; }
+    public string? TranscribeApiKey { get; set; }
     /// <summary>
     /// How much journal text one request to the model may carry. 0 = automatic: from the context size the server says
     /// it uses (Ollama: <c>/api/ps</c>, <c>/api/show</c>; llama.cpp: <c>/props</c>), else <see cref="DefaultContextChars"/>.

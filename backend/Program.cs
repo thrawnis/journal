@@ -182,6 +182,8 @@ builder.Services.AddHostedService<AiBackgroundService>();
 builder.Services.AddHostedService<MaintenanceService>();
 builder.Services.AddSingleton<BackupMonitor>();
 builder.Services.AddScoped<ServerSettings>();
+builder.Services.AddScoped<VoiceNoteService>();
+builder.Services.AddSingleton<ITranscriber, Transcriber>();
 builder.Services.AddScoped<Journal.Services.Ai.AiPrompts>();
 builder.Services.AddHostedService<BackupMonitorService>();
 builder.Services.AddSingleton<Journal.Services.Email.IEmailSender, Journal.Services.Email.SmtpEmailSender>();

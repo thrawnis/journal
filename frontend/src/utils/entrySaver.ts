@@ -61,6 +61,8 @@ export class EntrySaver {
 
   get state() { return this.stateValue; }
   get currentVersion() { return this.version; }
+  /** The newest text it was given (saved or not). */
+  get text() { return this.latest; }
   /** True while something typed hasn't reached the server. */
   get dirty() { return normalizeMarkdown(this.latest) !== this.savedText; }
 

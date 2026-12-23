@@ -21,6 +21,7 @@ public class TestApp : WebApplicationFactory<Program>, IAsyncLifetime
     private readonly PostgreSqlContainer _db = new PostgreSqlBuilder().WithImage("postgres:16-alpine").Build();
     public FakeAi Ai { get; } = new();
     public FakeEmail Email { get; } = new();
+    public FakeTranscriber Transcriber { get; } = new();
     public FakeOidc Oidc { get; } = new();
     public string RegistrationMode { get; set; } = "open";
 
@@ -48,6 +49,8 @@ public class TestApp : WebApplicationFactory<Program>, IAsyncLifetime
         {
             s.RemoveAll<IAiClient>();
             s.AddSingleton<IAiClient>(Ai);
+            s.RemoveAll<ITranscriber>();
+            s.AddSingleton<ITranscriber>(Transcriber);
             // Background AI runs are driven by the tests themselves.
             s.AddHttpClient(OidcClient.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => new FakeOidcHandler(Oidc));
             s.RemoveAll<IEmailSender>();
@@ -303,5 +306,18 @@ public class FakeOidcHandler(FakeOidc idp) : HttpMessageHandler
             return Json(JsonSerializer.Serialize(new { access_token = "at", token_type = "bearer", id_token = idp.IdToken() }));
         }
         return new HttpResponseMessage(System.Net.HttpStatusCode.NotFound);
+    }
+}
+
+/// <summary>Speech to text in tests: answers with <see cref="Text"/> and remembers what it was sent.</summary>
+public class FakeTranscriber : ITranscriber
+{
+    public bool IsConfigured { get; set; } = true;
+    public string Text { get; set; } = "words from the recording";
+    public int Calls;
+    public Task<string> TranscribeAsync(byte[] audio, string contentType, CancellationToken ct = default)
+    {
+        Interlocked.Increment(ref Calls);
+        return Task.FromResult(Text);
     }
 }

@@ -9,7 +9,7 @@ namespace Journal.Services.Formats;
 
 public record ExportEntry(DateOnly Date, string Markdown, IReadOnlyList<string> Tags, string? Summary, DateTime CreatedAt, DateTime UpdatedAt,
     DatePrecision Precision = DatePrecision.Day, string? Title = null, bool Starred = false, int? Mood = null, IReadOnlyList<JournalRef>? Journals = null,
-    DateOnly? End = null, IReadOnlyList<ExportPhoto>? Photos = null, bool Blurred = false)
+    DateOnly? End = null, IReadOnlyList<ExportPhoto>? Photos = null, bool Blurred = false, IReadOnlyList<ExportVoiceNote>? VoiceNotes = null)
 {
     public Period Period => new(Date, Precision, Precision == DatePrecision.Range ? End : null);
 }
@@ -61,6 +61,7 @@ public static class JournalExport
             sb.Append(e.Markdown.Trim()).Append('\n');
             // Photos go in the file itself, each on a line of its own, so it imports back with them.
             foreach (var p in e.Photos ?? []) sb.Append('\n').Append(PhotoLines.Line(p.DataUrl)).Append('\n');
+            foreach (var v in e.VoiceNotes ?? []) sb.Append('\n').Append(VoiceLines.Line(v.DataUrl, v.Seconds)).Append('\n');
         }
         return sb.ToString();
     }
@@ -78,13 +79,15 @@ public static class JournalExport
             // Plain text can't hold pictures: say so (the importer skips this line).
             if (e.Photos is { Count: > 0 } ps)
                 sb.Append('\n').Append($"Photos: {ps.Count} (not in plain-text exports; export as zip, Word or JSON to keep them)").Append('\n');
+            if (e.VoiceNotes is { Count: > 0 } vs) sb.Append('\n').Append(VoiceLines.Note(vs.Count)).Append('\n');
         }
         return sb.ToString();
     }
 
     public static byte[] Docx(IReadOnlyList<ExportEntry> entries, ExportOptions o) =>
         DocxWriter.Write("Journal", Subtitle(entries),
-            entries.Select(e => new DocxSection(Heading(e, markdown: false), MetaLines(e, o), e.Markdown, e.Photos)));
+            entries.Select(e => new DocxSection(Heading(e, markdown: false), MetaLines(e, o),
+                e.VoiceNotes is { Count: > 0 } vs ? e.Markdown.TrimEnd() + "\n\n" + VoiceLines.Note(vs.Count) + "\n" : e.Markdown, e.Photos)));
 
     /// <summary>
     /// One Markdown file per entry with YAML front matter — works with Obsidian
@@ -112,6 +115,7 @@ public static class JournalExport
                 var file = zip.CreateEntry(name + ".md", CompressionLevel.Optimal);
                 // Photos: files in a photos folder beside the entry, linked from it (so other apps show them too).
                 var photos = (e.Photos ?? []).Select((p, i) => (p, file: $"{Path.GetFileName(name)}-{i + 1}{p.Extension}")).ToList();
+                var voices = (e.VoiceNotes ?? []).Select((v, i) => (v, file: $"{Path.GetFileName(name)}-{i + 1}{v.Extension}")).ToList();
                 using (var w = new StreamWriter(file.Open(), new UTF8Encoding(false)))
                 {
                     w.Write("---\n");
@@ -127,6 +131,12 @@ public static class JournalExport
                     w.Write(e.Markdown.Trim());
                     w.Write('\n');
                     foreach (var (_, f) in photos) w.Write("\n" + PhotoLines.Line("photos/" + f) + "\n");
+                    foreach (var (v, f) in voices) w.Write("\n" + VoiceLines.Line("voice/" + f, v.Seconds) + "\n");
+                }
+                foreach (var (v, f) in voices)
+                {
+                    using var vs = zip.CreateEntry($"{e.Date:yyyy}/voice/{f}", CompressionLevel.NoCompression).Open();
+                    vs.Write(v.Bytes);
                 }
                 foreach (var (p, f) in photos)
                 {
@@ -160,7 +170,8 @@ public static class JournalExport
                 e.Period.IsDay || string.IsNullOrWhiteSpace(e.Title) ? null : e.Title.Trim(),
                 e.Starred ? true : null, e.Mood, e.Journals is { Count: > 0 } js ? js.ToList() : null,
                 Photos: e.Photos is { Count: > 0 } ps ? ps.Select(p => new JsonPhoto(p.DataUrl)).ToList() : null,
-                Blurred: e.Blurred ? true : null)).ToList(),
+                Blurred: e.Blurred ? true : null,
+                VoiceNotes: e.VoiceNotes is { Count: > 0 } vs ? vs.Select(v => new JsonVoiceNote(v.DataUrl, v.Seconds > 0 ? v.Seconds : null)).ToList() : null)).ToList(),
             templates is { Count: > 0 } ts ? ts.ToList() : null),
             new JsonSerializerOptions { WriteIndented = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
                 DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull });
@@ -174,12 +185,16 @@ public record JsonExport(string Format, int Version, DateTime ExportedAt, List<J
 /// <summary>One entry in the JSON export. <c>Date</c> is "2026-06-01" for a day, or "2026-06-01/2026-06-05", "2026-06" or "2026" for a range, month or year entry (which can have a title).
 /// <c>Ref</c> is only sent by the import review screen, to match what the import does to its rows (never exported).</summary>
 public record JsonExportEntry(string Date, string Content, List<string>? Tags, string? Summary, DateTime? CreatedAt, DateTime? UpdatedAt, string? Title = null,
-    bool? Starred = null, int? Mood = null, List<JournalRef>? Journals = null, string? Ref = null, List<JsonPhoto>? Photos = null, bool? Blurred = null);
+    bool? Starred = null, int? Mood = null, List<JournalRef>? Journals = null, string? Ref = null, List<JsonPhoto>? Photos = null, bool? Blurred = null,
+    List<JsonVoiceNote>? VoiceNotes = null);
 
 public record JsonTemplate(string Name, string Content);
 
 /// <summary>A photo in the JSON export: the picture as a data URL ("data:image/jpeg;base64,…"). The import review screen also sends a preview.</summary>
 public record JsonPhoto(string Image, string? Thumb = null);
+
+/// <summary>A voice note in the JSON export: the recording as a data URL ("data:audio/webm;base64,…") and its length in seconds.</summary>
+public record JsonVoiceNote(string Audio, int? Seconds = null);
 
 /// <summary>A journal an entry is in: its name, and (in JSON) its color.</summary>
 public record JournalRef(string Name, string? Color = null);

@@ -469,6 +469,61 @@ namespace Journal.Migrations
                     b.ToTable("EntryTemplates");
                 });
 
+            modelBuilder.Entity("Journal.Models.EntryVoiceNote", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Bytes")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("EntryId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Hash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<int>("Seconds")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId");
+
+                    b.HasIndex("EntryId", "CreatedAt");
+
+                    b.ToTable("EntryVoiceNotes");
+                });
+
+            modelBuilder.Entity("Journal.Models.EntryVoiceNoteData", b =>
+                {
+                    b.Property<Guid>("VoiceNoteId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("AudioEncrypted")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("VoiceNoteId");
+
+                    b.ToTable("EntryVoiceNoteData", (string)null);
+                });
+
             modelBuilder.Entity("Journal.Models.JournalEntry", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1021,6 +1076,32 @@ namespace Journal.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Journal.Models.EntryVoiceNote", b =>
+                {
+                    b.HasOne("Journal.Models.JournalEntry", "Entry")
+                        .WithMany("VoiceNotes")
+                        .HasForeignKey("EntryId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Journal.Models.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Entry");
+                });
+
+            modelBuilder.Entity("Journal.Models.EntryVoiceNoteData", b =>
+                {
+                    b.HasOne("Journal.Models.EntryVoiceNote", null)
+                        .WithOne("Data")
+                        .HasForeignKey("Journal.Models.EntryVoiceNoteData", "VoiceNoteId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Journal.Models.JournalEntry", b =>
                 {
                     b.HasOne("Journal.Models.ApplicationUser", "User")
@@ -1154,6 +1235,12 @@ namespace Journal.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Journal.Models.EntryVoiceNote", b =>
+                {
+                    b.Navigation("Data")
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Journal.Models.JournalEntry", b =>
                 {
                     b.Navigation("Ai");
@@ -1163,6 +1250,8 @@ namespace Journal.Migrations
                     b.Navigation("Revisions");
 
                     b.Navigation("Tags");
+
+                    b.Navigation("VoiceNotes");
                 });
 
             modelBuilder.Entity("Journal.Models.Tag", b =>

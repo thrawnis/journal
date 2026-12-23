@@ -8,6 +8,7 @@ import type { Settings, Tokens } from '../api/types';
 import { unsaved } from '../utils/unsaved';
 import { clearAskHistory } from '../utils/askStore';
 import { photoCache } from '../utils/photoCache';
+import { voiceCache } from '../utils/voiceCache';
 import { blurReveal } from '../utils/blur';
 import { privateJournals } from '../utils/privateJournals';
 import { dialogStore } from '../utils/dialogs';
@@ -39,6 +40,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setSettings(null);
     clearAskHistory();
     photoCache.clear();
+    voiceCache.clear();
     privateJournals.clear();
     blurReveal.hide();
     dialogStore.clearAll();

@@ -30,6 +30,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
     public DbSet<EntryAiData> EntryAiData => Set<EntryAiData>();
     public DbSet<DayRating> DayRatings => Set<DayRating>();
     public DbSet<EntryPhoto> EntryPhotos => Set<EntryPhoto>();
+    public DbSet<EntryVoiceNote> EntryVoiceNotes => Set<EntryVoiceNote>();
+    public DbSet<EntryVoiceNoteData> EntryVoiceNoteData => Set<EntryVoiceNoteData>();
     public DbSet<EntryPhotoData> EntryPhotoData => Set<EntryPhotoData>();
 
     /// <summary>Keeps each entry's PeriodEnd in step with its date and precision, wherever it's written.</summary>
@@ -137,6 +139,16 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
             e.HasIndex(a => a.UserId);
         });
 
+        // Voice notes, like photos: with their entry, the recording in a table of its own.
+        b.Entity<EntryVoiceNote>(e =>
+        {
+            e.HasOne(n => n.Entry).WithMany(x => x.VoiceNotes).HasForeignKey(n => n.EntryId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<ApplicationUser>().WithMany().HasForeignKey(n => n.UserId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(n => n.Data).WithOne().HasForeignKey<EntryVoiceNoteData>(d => d.VoiceNoteId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(n => new { n.EntryId, n.CreatedAt });
+            e.HasIndex(n => n.UserId);
+        });
+
         // Photos go with their entry; the pictures live in a table of their own, so listing them stays light.
         b.Entity<EntryPhoto>(e =>
         {
@@ -147,6 +159,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
             e.HasIndex(p => p.UserId);
         });
         b.Entity<EntryPhotoData>(e => e.ToTable("EntryPhotoData"));
+        b.Entity<EntryVoiceNoteData>(e => e.ToTable("EntryVoiceNoteData"));
         b.Entity<PrivateUnlock>(e =>
         {
             e.HasOne<ApplicationUser>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);

@@ -20,7 +20,7 @@ namespace Journal.Controllers;
 [Authorize(Roles = Roles.Admin)]
 [Route("api/admin")]
 public class AdminController(AppDbContext db, UserManager<ApplicationUser> users, AuthSessions sessions, AuditService audit,
-    BackupMonitor backups, IEmailSender email, IAiClient ai, OidcClient oidc, ServerSettings server) : ApiControllerBase
+    BackupMonitor backups, IEmailSender email, IAiClient ai, ITranscriber transcriber, OidcClient oidc, ServerSettings server) : ApiControllerBase
 {
     public record AdminUser(string Id, string UserName, string Role, DateTime CreatedAt, DateTime? LastActiveAt, int Passkeys, bool Totp,
         bool SecondFactor, bool Locked, bool Sso, int Entries, bool You);
@@ -56,7 +56,7 @@ public class AdminController(AppDbContext db, UserManager<ApplicationUser> users
             backup = backups.Check(DateTimeOffset.UtcNow),
             backupAlerts = backups.AlertEmail is not null,
             email = email.IsConfigured,
-            ai = new { configured = ai.IsConfigured, embeddings = ai.EmbeddingsConfigured, users = list.Count(u => u.AiEnabled) },
+            ai = new { configured = ai.IsConfigured, embeddings = ai.EmbeddingsConfigured, transcribe = transcriber.IsConfigured, users = list.Count(u => u.AiEnabled) },
             sso = oidc.Options.IsConfigured,
             registration = await server.RegistrationModeAsync(),
         });

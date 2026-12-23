@@ -8,10 +8,11 @@ public record EntryDto(
     DateTime CreatedAt, DateTime UpdatedAt,
     List<TagDto> Tags, string? Summary, bool AiStale, DateTime? AiProcessedAt, string? AiError,
     string Precision, string Period, string? Title, bool Starred = false, List<PhotoDto>? Photos = null,
-    bool Blurred = false, BlurSuggestion? BlurSuggestion = null);
+    bool Blurred = false, BlurSuggestion? BlurSuggestion = null, List<VoiceNoteDto>? VoiceNotes = null);
 
 /// <summary>A photo in an entry's gallery (the picture itself is fetched by id).</summary>
 public record PhotoDto(Guid Id, int Width, int Height);
+public record VoiceNoteDto(Guid Id, int Seconds, string ContentType);
 
 public record CreateEntryRequest(string Period, string? Title, string? Content);
 public record SetPeriodRequest(string Period, string? Title);

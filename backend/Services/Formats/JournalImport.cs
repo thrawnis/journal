@@ -15,7 +15,8 @@ namespace Journal.Services.Formats;
 /// </summary>
 public record ImportedEntry(DateOnly Date, string Markdown, List<string> Tags, string? Summary,
     DatePrecision Precision = DatePrecision.Day, string? Title = null, string? Note = null, bool Starred = false, int? Mood = null,
-    List<JournalRef>? Journals = null, DateOnly? End = null, string? Ref = null, List<ImportedPhoto>? Photos = null, bool Blurred = false)
+    List<JournalRef>? Journals = null, DateOnly? End = null, string? Ref = null, List<ImportedPhoto>? Photos = null, bool Blurred = false,
+    List<ImportedVoiceNote>? VoiceNotes = null)
 {
     public Period Period => Precision == DatePrecision.Range && End is { } end ? new(Date, Precision, end) : new(Date, Precision == DatePrecision.Range ? DatePrecision.Day : Precision);
 }
@@ -60,10 +61,18 @@ public static partial class JournalImport
         for (var i = before; i < entries.Count; i++)
         {
             var e = entries[i];
+            // Plain text and Word say how many voice notes there were, in a line that isn't writing.
+            e = e with { Markdown = VoiceLines.WithoutNote(e.Markdown) };
             if (ext is ".txt" or ".text") { entries[i] = e with { Markdown = PhotosNote().Replace(e.Markdown, "").TrimEnd() + (e.Markdown.Length > 0 ? "\n" : "") }; continue; }
-            // Photos written into the text (or, in a zip, files it links to) become the entry's photos.
+            // Photos and voice notes written into the text (or, in a zip, files it links to) become the entry's own.
             var (md, photos) = PhotoLines.Extract(e.Markdown, resolve is null ? null : src => resolve(fileName, src));
-            if (photos.Count > 0) entries[i] = e with { Markdown = md, Photos = [.. e.Photos ?? [], .. photos] };
+            var (md2, voices) = VoiceLines.Extract(md, resolve is null ? null : src => resolve(fileName, src));
+            entries[i] = e with
+            {
+                Markdown = md2,
+                Photos = photos.Count > 0 ? [.. e.Photos ?? [], .. photos] : e.Photos,
+                VoiceNotes = voices.Count > 0 ? [.. e.VoiceNotes ?? [], .. voices] : e.VoiceNotes,
+            };
         }
     }
 
@@ -125,8 +134,8 @@ public static partial class JournalImport
             var files = zip.Entries.Where(e => e.Length > 0 && !e.FullName.EndsWith('/')
                 && !e.FullName.Split('/').Any(p => p.StartsWith('.') || p == "__MACOSX")).ToList();
             if (files.Count > MaxZipFiles) throw new ImportFormatException($"That zip has more than {MaxZipFiles:N0} files.");
-            // Pictures the entries link to ("photos/2019-06-01-1.jpg", relative to the entry's file).
-            var byPath = files.Where(f => Path.GetExtension(f.FullName).ToLowerInvariant() is ".jpg" or ".jpeg" or ".png")
+            // Pictures and recordings the entries link to ("photos/2019-06-01-1.jpg", "voice/2019-06-01-1.webm", relative to the entry's file).
+            var byPath = files.Where(f => Path.GetExtension(f.FullName).ToLowerInvariant() is ".jpg" or ".jpeg" or ".png" or ".webm" or ".ogg" or ".m4a" or ".mp3" or ".wav")
                 .GroupBy(f => f.FullName, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
             byte[]? Resolve(string from, string src)
             {
@@ -151,7 +160,7 @@ public static partial class JournalImport
                 total += f.Length;
                 if (f.Length > MaxFileBytes) { warnings.Add($"{f.FullName}: skipped (larger than 20 MB)."); continue; }
                 if (total > MaxZipBytes) throw new ImportFormatException("That zip unpacks to more than 200 MB.");
-                if (byPath.ContainsKey(f.FullName)) continue;   // pictures are read when an entry links to them
+                if (byPath.ContainsKey(f.FullName)) continue;   // pictures and recordings are read when an entry links to them
                 using var s = f.Open();
                 using var buffer = new MemoryStream();
                 s.CopyTo(buffer);
@@ -192,7 +201,9 @@ public static partial class JournalImport
                 p.Precision, title.Length > 0 ? title : null, Starred: e.Starred == true, Mood: p.IsDay ? ValidMood(e.Mood) : null,
                 Journals: CleanJournals(e.Journals), End: p.RangeEnd, Ref: e.Ref is { Length: > 0 and <= 40 } r ? r : null,
                 Photos: e.Photos?.Select(ph => PhotoLines.FromDataUrl(ph?.Image) is { } img ? new ImportedPhoto(img, PhotoLines.FromDataUrl(ph!.Thumb)) : null)
-                    .OfType<ImportedPhoto>().ToList() is { Count: > 0 } ps ? ps : null, Blurred: e.Blurred == true);
+                    .OfType<ImportedPhoto>().ToList() is { Count: > 0 } ps ? ps : null, Blurred: e.Blurred == true,
+                VoiceNotes: e.VoiceNotes?.Select(v => VoiceLines.FromDataUrl(v?.Audio) is { } audio ? new ImportedVoiceNote(audio, Math.Clamp(v!.Seconds ?? 0, 0, 86_400)) : null)
+                    .OfType<ImportedVoiceNote>().ToList() is { Count: > 0 } vs ? vs : null);
         }
     }
 

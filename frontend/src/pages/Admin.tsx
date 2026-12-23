@@ -90,7 +90,7 @@ export default function Admin() {
               <dt>AI</dt>
               <dd>
                 <Status ok={data.ai.configured}>
-                  {data.ai.configured ? `Set up${data.ai.embeddings ? ', with meaning search' : ''} · on for ${data.ai.users} ${data.ai.users === 1 ? 'account' : 'accounts'}` : 'Not set up (AI_BASE_URL, AI_MODEL)'}
+                  {data.ai.configured ? `Set up${data.ai.embeddings ? ', with meaning search' : ''}${data.ai.transcribe ? ', with speech to text' : ''} · on for ${data.ai.users} ${data.ai.users === 1 ? 'account' : 'accounts'}` : 'Not set up (AI_BASE_URL, AI_MODEL)'}
                 </Status>
                 {data.ai.configured && <button type="button" className="btn btn-small" onClick={() => void test('ai')}>Test the AI</button>}
                 {checks.ai && <span className={styles.check} role="status">{checks.ai}</span>}

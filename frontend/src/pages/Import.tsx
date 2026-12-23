@@ -33,7 +33,7 @@ type Step =
 /** What the import will do with an included row, from the server's dry run. */
 const actionText: Record<string, string> = {
   create: 'New entry', append: 'Added to the end of an existing entry', replace: 'Replaces an existing entry', skip: 'Skipped: an entry is already there',
-  unchanged: 'Already in your journal', rated: "Adds the day's rating", empty: 'Nothing to import', photos: 'Adds photos to an existing entry',
+  unchanged: 'Already in your journal', rated: "Adds the day's rating", empty: 'Nothing to import', photos: 'Adds photos or voice notes to an existing entry',
 };
 const reasonText: Record<LeftOutReason, string> = {
   empty: 'Empty', repeat: 'Repeats an entry above', inJournal: 'Already in your journal',
@@ -231,7 +231,7 @@ export default function Import() {
       <div className={styles.page}>
         <section className={`card ${styles.card}`}>
           <h1>Import finished</h1>
-          <p>{plural(r.created, 'new entry', 'new entries')}, {r.appended} added to, {r.replaced} replaced, {r.skipped + r.unchanged} left as they were.{r.photos ? ` ${plural(r.photos, 'photo', 'photos')} added.` : ''}{r.templates ? ` ${plural(r.templates, 'template', 'templates')} added.` : ''}</p>
+          <p>{plural(r.created, 'new entry', 'new entries')}, {r.appended} added to, {r.replaced} replaced, {r.skipped + r.unchanged} left as they were.{r.photos ? ` ${plural(r.photos, 'photo', 'photos')} added.` : ''}{r.voiceNotes ? ` ${plural(r.voiceNotes, 'voice note', 'voice notes')} added.` : ''}{r.templates ? ` ${plural(r.templates, 'template', 'templates')} added.` : ''}</p>
           <div className="row">
             <Link className="btn btn-primary" to="/">Open my journal</Link>
             <button type="button" className="btn" onClick={() => setStep({ kind: 'choose' })}>Import another file</button>
