@@ -24,6 +24,8 @@ import type { Precision } from '../api/types';
 import { entryName, feedPath, parseAnchor, periodLabel } from '../utils/period';
 import { previewOf } from '../utils/preview';
 import Icon from '../components/Icon';
+import Goals from '../components/Goals';
+import type { GoalProgress } from '../utils/goals';
 import styles from './Feed.module.css';
 import BlurredText from '../components/BlurredText';
 import { isBlurred } from '../utils/blurText';
@@ -67,7 +69,7 @@ function Feed() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string>();
   const [calendar, setCalendar] = useState(false);
-  const [stats, setStats] = useState<{ entries: number; words: number; streak: number } | null>(null);
+  const [stats, setStats] = useState<{ entries: number; words: number; streak: number; goal?: GoalProgress | null } | null>(null);
   const [onThisDay, setOnThisDay] = useState<Entry[]>([]);
   const sentinel = useRef<HTMLDivElement>(null);
   const feedRef = useRef<HTMLDivElement>(null);
@@ -175,6 +177,13 @@ function Feed() {
     entriesApi.stats(today).then(setStats).catch(() => undefined);
     entriesApi.onThisDay(today).then(setOnThisDay).catch(() => undefined);
   }, [today]);
+  // The counts (and goal progress) follow what's written, a moment after each save.
+  const statsTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const refreshStats = useCallback(() => {
+    if (statsTimer.current) clearTimeout(statsTimer.current);
+    statsTimer.current = setTimeout(() => { entriesApi.stats(today).then(setStats).catch(() => undefined); }, 1500);
+  }, [today]);
+  useEffect(() => () => { if (statsTimer.current) clearTimeout(statsTimer.current); }, []);
 
   // Infinite scroll: load the next page as the end comes into view.
   useEffect(() => {
@@ -222,11 +231,12 @@ function Feed() {
     // drop it, then put it back where it now belongs.
     const old = entriesRef.current.find(x => x.id === key);
     setEntries(cur => { const rest = cur.filter(x => x.id !== key); return e ? mergeEntries(rest, [e]) : rest; });
+    refreshStats();
     if (!wideRef.current) return;
     for (const x of [old, e]) if (x?.precision === 'day') touchedDays.current.add(x.date);
     if (!old && !e) touchedDays.current.add(key);
     if ([old, e].some(x => x && x.precision !== 'day')) loadPeriodMarks();
-  }, [loadPeriodMarks]);
+  }, [loadPeriodMarks, refreshStats]);
 
   // Today's card is shown once the newest entries are loaded; the day a feed was opened at always has one.
   const items = buildFeed(entries, today, !filtered && !hasNewer, !filtered && anchor?.precision === 'day' ? anchor.start : undefined);
@@ -291,6 +301,7 @@ function Feed() {
                     {stats.streak > 1 && <> · <strong className={styles.streak}>{stats.streak}-day streak</strong></>}
                   </Link>
                 )}
+            {!filtered && stats && <Goals goal={stats.goal} />}
           </div>
           <div className="row">
             <JournalSwitcher value={filter.journal} onChange={journal => { setParams(withFilter(params, { ...filter, journal })); window.scrollTo(0, 0); }} />

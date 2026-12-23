@@ -36,6 +36,11 @@ public class ApplicationUser : IdentityUser
     /// (without signing out). 0 = off.</summary>
     public int AppLockMinutes { get; set; }
 
+    /// <summary>Writing goal: days a week to write (0 = none, 1–7).</summary>
+    public int GoalDaysPerWeek { get; set; }
+    /// <summary>Writing goal: words a day (0 = none).</summary>
+    public int GoalWordsPerDay { get; set; }
+
     /// <summary>The template offered first on a blank day: an <see cref="EntryTemplate"/> id, or a built-in's name ("gratitude"). Null = none.</summary>
     [System.ComponentModel.DataAnnotations.MaxLength(64)]
     public string? DefaultTemplate { get; set; }

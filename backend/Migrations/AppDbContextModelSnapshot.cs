@@ -81,6 +81,12 @@ namespace Journal.Migrations
                         .HasMaxLength(10)
                         .HasColumnType("character varying(10)");
 
+                    b.Property<int>("GoalDaysPerWeek")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("GoalWordsPerDay")
+                        .HasColumnType("integer");
+
                     b.Property<bool>("LockoutEnabled")
                         .HasColumnType("boolean");
 

@@ -98,6 +98,9 @@ export interface Settings {
   appLockMinutes: number;
   /** The template offered first on a blank day: a built-in's id or one of the person's own; null = none. */
   defaultTemplate?: string | null;
+  /** Writing goals (0 = none): days a week, words a day. */
+  goalDaysPerWeek?: number;
+  goalWordsPerDay?: number;
 }
 
 /** One of the person's writing templates (Markdown). */

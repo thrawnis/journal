@@ -436,12 +436,15 @@ public class EntriesController(AppDbContext db, EntryService entries, TagService
         var streak = 0;
         var day = set.Contains(t) ? t : t.AddDays(-1);   // today not written yet doesn't break the streak
         while (set.Contains(day)) { streak++; day = day.AddDays(-1); }
+        var goals = await db.Users.AsNoTracking().Where(u => u.Id == UserId).Select(u => new { u.WeekStartsOn, u.GoalDaysPerWeek, u.GoalWordsPerDay }).FirstAsync();
+        var goal = WritingGoals.Progress(dates.Select(x => (x.EntryDate, x.WordCount)), t, goals.WeekStartsOn, goals.GoalDaysPerWeek, goals.GoalWordsPerDay);
         return Ok(new
         {
             entries = set.Count,   // days written
             words = all.Sum(x => x.WordCount),
             streak,
             first = dates.Count == 0 ? null : dates.Min(x => x.EntryDate).ToString("yyyy-MM-dd"),
+            goal,
         });
     }
 }

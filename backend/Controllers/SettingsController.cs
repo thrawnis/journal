@@ -12,10 +12,12 @@ namespace Journal.Controllers;
 
 public record SettingsDto(string UserName, string Role, string Theme, string FontSize, string PageWidth, int WeekStartsOn, string? TimeZoneId,
     bool AiEnabled, bool AiAutoSummary, bool AiAutoTags, bool AiSearch, bool AiServerConfigured, bool AiSemanticSearch, DateTime CreatedAt, bool MoodEnabled,
-    bool AiBlurSuggest = true, List<string>? AiBlurTopics = null, int AppLockMinutes = 0, string? DefaultTemplate = null);
+    bool AiBlurSuggest = true, List<string>? AiBlurTopics = null, int AppLockMinutes = 0, string? DefaultTemplate = null,
+    int GoalDaysPerWeek = 0, int GoalWordsPerDay = 0);
 public record UpdateSettingsRequest(string? Theme, string? FontSize, string? PageWidth, int? WeekStartsOn, string? TimeZoneId,
     bool? AiEnabled, bool? AiAutoSummary, bool? AiAutoTags, bool? AiSearch, bool? MoodEnabled = null,
-    bool? AiBlurSuggest = null, List<string>? AiBlurTopics = null, string? DefaultTemplate = null);
+    bool? AiBlurSuggest = null, List<string>? AiBlurTopics = null, string? DefaultTemplate = null,
+    int? GoalDaysPerWeek = null, int? GoalWordsPerDay = null);
 public record DeleteAccountRequest(string? ReauthToken, string? ConfirmUserName);
 
 [ApiController]
@@ -27,7 +29,7 @@ public class SettingsController(AppDbContext db, UserManager<ApplicationUser> us
         u.UserName!, await sessions.RoleOf(u), u.Theme, u.FontSize, u.PageWidth, u.WeekStartsOn, u.TimeZoneId,
         u.AiEnabled, u.AiAutoSummary, u.AiAutoTags, u.AiSearch, ai.IsConfigured, ai.EmbeddingsConfigured, u.CreatedAt, u.MoodEnabled,
         u.AiBlurSuggest, Blur.TopicNames.Where(t => ((BlurTopics)u.AiBlurTopics).HasFlag(t.Value)).Select(t => t.Key).ToList(),
-        u.AppLockMinutes, u.DefaultTemplate);
+        u.AppLockMinutes, u.DefaultTemplate, u.GoalDaysPerWeek, u.GoalWordsPerDay);
 
     [HttpGet("settings")]
     public async Task<IActionResult> Get() => Ok(await DtoAsync(await db.Users.FirstAsync(u => u.Id == UserId)));
@@ -52,6 +54,8 @@ public class SettingsController(AppDbContext db, UserManager<ApplicationUser> us
         if (r.AiSearch is not null) { u.AiSearch = r.AiSearch.Value; if (!u.AiSearch) aiAsks.RemoveAllFor(u.Id); }
         if (r.MoodEnabled is not null) u.MoodEnabled = r.MoodEnabled.Value;
         if (r.AiBlurSuggest is not null) u.AiBlurSuggest = r.AiBlurSuggest.Value;
+        if (r.GoalDaysPerWeek is not null) { if (r.GoalDaysPerWeek is < 0 or > 7) return Problem400("Choose 0 to 7 days a week."); u.GoalDaysPerWeek = r.GoalDaysPerWeek.Value; }
+        if (r.GoalWordsPerDay is not null) { if (r.GoalWordsPerDay is < 0 or > 10_000) return Problem400("Choose up to 10,000 words a day."); u.GoalWordsPerDay = r.GoalWordsPerDay.Value; }
         if (r.DefaultTemplate is not null)
         {
             // "" = none; a built-in's name; or one of this person's own templates.

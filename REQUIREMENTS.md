@@ -15,6 +15,10 @@ flexibility, ease of use.**
   - Restoring is documented.
   - Alerts: with `BACKUP_ALERT_EMAIL` and SMTP set, the server owner is emailed once when a backup fails or none has finished for over a day (30 h), and once more when they work again. No journal text.
 
+## Writing goals
+- Optional (Settings → Appearance & writing): days a week (1–7) and words a day (50–1,000).
+- The top of the journal shows progress ("2 of 4 days this week", "120 of 250 words today", a check once met) and runs ("3 weeks in a row", "5 days in a row"); it updates a moment after each save. This week and today never break a run before they're over.
+
 ## Templates and prompts
 - A blank entry offers "Use a template" (the person's own, then the app's: daily review, gratitude, three good things, morning pages, weekly review, travel day) and "Need an idea?" (a writing prompt; "Write about this" puts it in as a quote). Picking one is an ordinary edit, saved like typing; the help goes once writing starts.
 - Settings → Templates: make, edit and delete templates (name + Markdown, encrypted with the account's key; names unique per account), start from one of the app's, and choose one to offer first on a blank day ("Start with …").

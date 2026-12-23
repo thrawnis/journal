@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { getEditorMode, setEditorMode } from '../../utils/preferences';
 import { useSettingsUpdate } from './useSettingsUpdate';
 import Toggle from './Toggle';
+import { DAYS_PER_WEEK, WORDS_PER_DAY } from '../../utils/goals';
 import styles from './Settings.module.css';
 
 export default function AppearanceSection() {
@@ -45,6 +46,22 @@ export default function AppearanceSection() {
           <select id="mode" className="select" value={mode} onChange={e => { const m = e.target.value === 'markdown' ? 'markdown' : 'rich'; setMode(m); setEditorMode(m); }}>
             <option value="rich">Formatted (bold, lists… as you type)</option>
             <option value="markdown">Markdown text</option>
+          </select>
+        </div>
+      </div>
+      <h3>Writing goals</h3>
+      <p className="hint" style={{ marginTop: 0 }}>Optional. Your progress shows at the top of your journal, and in a row of weeks or days when you keep it up.</p>
+      <div className={styles.grid}>
+        <div>
+          <label className="label" htmlFor="goal-days">Days a week</label>
+          <select id="goal-days" className="select" value={settings.goalDaysPerWeek ?? 0} onChange={e => void update({ goalDaysPerWeek: Number(e.target.value) })}>
+            {DAYS_PER_WEEK.map(n => <option key={n} value={n}>{n === 0 ? 'No goal' : n === 7 ? 'Every day' : `${n} ${n === 1 ? 'day' : 'days'} a week`}</option>)}
+          </select>
+        </div>
+        <div>
+          <label className="label" htmlFor="goal-words">Words a day</label>
+          <select id="goal-words" className="select" value={settings.goalWordsPerDay ?? 0} onChange={e => void update({ goalWordsPerDay: Number(e.target.value) })}>
+            {[...new Set([...WORDS_PER_DAY, settings.goalWordsPerDay ?? 0])].sort((a, b) => a - b).map(n => <option key={n} value={n}>{n === 0 ? 'No goal' : `${n.toLocaleString()} words`}</option>)}
           </select>
         </div>
       </div>

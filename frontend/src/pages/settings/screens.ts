@@ -3,7 +3,7 @@ export interface SettingsScreenInfo { id: string; title: string; icon: string; b
 
 export const SETTINGS_SCREENS: SettingsScreenInfo[] = [
   { id: 'profile', title: 'Profile', icon: 'user', blurb: 'Your account, time zone and week; sign out', hash: 'account' },
-  { id: 'appearance', title: 'Appearance & writing', icon: 'palette', blurb: 'Theme, text size, page width, editor, day ratings', hash: 'appearance' },
+  { id: 'appearance', title: 'Appearance & writing', icon: 'palette', blurb: 'Theme, text size, page width, editor, writing goals, day ratings', hash: 'appearance' },
   { id: 'reminders', title: 'Reminders', icon: 'bell', blurb: 'An email when you missed a day', hash: 'reminders' },
   { id: 'ai', title: 'AI', icon: 'sparkle', blurb: 'Summaries, suggested tags and Ask AI', hash: 'ai' },
   { id: 'transfer', title: 'Import & export', icon: 'download', blurb: 'Download your journal or bring writing in', hash: 'transfer' },

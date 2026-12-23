@@ -5,6 +5,7 @@ export type ImportConflict = 'separate' | 'append' | 'replace' | 'skip';
 import type {
   ActivityItem, AiImportStatus, PrivateStatus, AiStatus, AskProgress, AskResponse, AskTurn, Entry, FeedPage, ImportResult, ParsedImport, ReminderStatus, Revision, SavedSearch, SearchResponse, Settings, TagSummary, TrashedEntry, FeedFilter, Backlink, PersonOrPlace, TagKind, JournalColor, Review, Template,
 } from './types';
+import type { GoalProgress } from '../utils/goals';
 
 /** The feed's tags filter: its tags, plus the journal chosen in the switcher (a journal is a tag). */
 const feedTags = (filter?: Partial<FeedFilter>) => {
@@ -66,7 +67,7 @@ export const entriesApi = {
   periodDates: () => api.get<{ period: string; precision: 'range' | 'month' | 'year'; count: number }[]>('/entries/period-dates').then(r => r.data),
   dates: () => api.get<{ date: string; words: number }[]>('/entries/dates').then(r => r.data),
   onThisDay: (date: string) => api.get<Entry[]>('/entries/on-this-day', { params: { date } }).then(r => r.data),
-  stats: (today: string) => api.get<{ entries: number; words: number; streak: number; first: string | null }>('/entries/stats', { params: { today } }).then(r => r.data),
+  stats: (today: string) => api.get<{ entries: number; words: number; streak: number; first: string | null; goal?: GoalProgress | null }>('/entries/stats', { params: { today } }).then(r => r.data),
 };
 
 /** Deleted entries, kept for 30 days. */
@@ -208,7 +209,7 @@ export const aiApi = {
 
 export const settingsApi = {
   get: () => api.get<Settings>('/settings').then(r => r.data),
-  update: (s: Partial<Pick<Settings, 'theme' | 'fontSize' | 'pageWidth' | 'weekStartsOn' | 'timeZoneId' | 'aiEnabled' | 'aiAutoSummary' | 'aiAutoTags' | 'aiSearch' | 'moodEnabled' | 'aiBlurSuggest' | 'aiBlurTopics' | 'defaultTemplate'>>) =>
+  update: (s: Partial<Pick<Settings, 'theme' | 'fontSize' | 'pageWidth' | 'weekStartsOn' | 'timeZoneId' | 'aiEnabled' | 'aiAutoSummary' | 'aiAutoTags' | 'aiSearch' | 'moodEnabled' | 'aiBlurSuggest' | 'aiBlurTopics' | 'defaultTemplate' | 'goalDaysPerWeek' | 'goalWordsPerDay'>>) =>
     api.put<Settings>('/settings', s).then(r => r.data),
   activity: () => api.get<ActivityItem[]>('/activity').then(r => r.data),
   deleteAccount: (reauthToken: string, confirmUserName: string) => api.post('/account/delete', { reauthToken, confirmUserName }),
