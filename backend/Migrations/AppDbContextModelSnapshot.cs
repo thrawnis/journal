@@ -48,6 +48,9 @@ namespace Journal.Migrations
                     b.Property<bool>("AiSearch")
                         .HasColumnType("boolean");
 
+                    b.Property<int>("AppLockMinutes")
+                        .HasColumnType("integer");
+
                     b.Property<string>("ConcurrencyStamp")
                         .IsConcurrencyToken()
                         .HasColumnType("text");
@@ -555,6 +558,9 @@ namespace Journal.Migrations
                         .HasColumnType("integer");
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("ActiveAt")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");

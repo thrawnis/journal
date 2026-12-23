@@ -2,8 +2,14 @@ import { createContext, useContext } from 'react';
 import type { Settings, Tokens } from '../api/types';
 
 export interface AuthState {
-  /** offline: the server couldn't be reached when the app started (see retry). */
-  status: 'loading' | 'signedOut' | 'signedIn' | 'offline';
+  /** offline: the server couldn't be reached when the app started (see retry). locked: the app lock was on when it started. */
+  status: 'loading' | 'signedOut' | 'signedIn' | 'offline' | 'locked';
+  /** The app lock closed the app while it was open: the lock screen covers it, and the page underneath keeps its place. */
+  locked: boolean;
+  /** Locks the app now (open writing is saved first). */
+  lock: () => Promise<void>;
+  /** The lock screen got fresh tokens. */
+  unlocked: (t: Tokens) => Promise<void>;
   userName: string | null;
   role: string | null;
   settings: Settings | null;

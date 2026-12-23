@@ -6,6 +6,7 @@ import Layout from './components/Layout';
 import DialogHost from './components/DialogHost';
 import ReauthHost from './components/ReauthHost';
 import Offline from './components/Offline';
+import LockScreen from './components/LockScreen';
 import Login from './pages/auth/Login';
 import Feed from './pages/Feed';
 import Day from './pages/Day';
@@ -39,6 +40,7 @@ function RequireAuth({ children }: { children: ReactNode }) {
   if (status === 'loading') return <Splash />;
   if (status === 'offline') return <Offline onRetry={retry} />;
   if (status === 'signedOut') return <Navigate to="/login" replace state={{ from: location.pathname + location.search + location.hash }} />;
+  if (status === 'locked') return <LockScreen />;
   return <>{children}</>;
 }
 
@@ -46,19 +48,23 @@ function SignedOutOnly({ children }: { children: ReactNode }) {
   const { status, retry } = useAuth();
   if (status === 'loading') return <Splash />;
   if (status === 'offline') return <Offline onRetry={retry} />;
-  if (status === 'signedIn') return <Navigate to="/" replace />;
+  if (status === 'signedIn' || status === 'locked') return <Navigate to="/" replace />;
   return <>{children}</>;
 }
 
 function Root() {
-  const { settings, status } = useAuth();
+  const { settings, status, locked } = useAuth();
   useEffect(() => { applyAppearance(settings?.theme, settings?.fontSize, settings?.pageWidth); }, [settings?.theme, settings?.fontSize, settings?.pageWidth]);
   useEffect(() => { if (status === 'signedOut') { tagStore.clear(); moodStore.clear(); } }, [status]);
   return (
     <>
-      <Suspense fallback={<Splash />}><Outlet /></Suspense>
-      <DialogHost />
-      <ReauthHost />
+      {/* Locked: the page stays underneath as it was (so nothing being written is lost), out of reach until unlocked. */}
+      <div inert={locked} aria-hidden={locked || undefined}>
+        <Suspense fallback={<Splash />}><Outlet /></Suspense>
+        <DialogHost />
+        <ReauthHost />
+      </div>
+      {locked && <LockScreen />}
     </>
   );
 }

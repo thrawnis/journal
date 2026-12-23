@@ -31,6 +31,7 @@ flexibility, ease of use.**
   - recovery codes;
   - connecting or disconnecting single sign-on;
   - deleting the account.
+- Optional app lock (Settings → Security; off by default): after 1, 5, 15, 30 or 60 minutes away (the app in the background, or no taps, typing or scrolling), the app asks for a passkey, authenticator code or password before showing anything. It doesn't sign out: what was being written is saved and kept, and the lock screen can sign out instead. The server enforces it too, so a reload or a new tab is locked as well. Turning it on, off or changing it needs a fresh identity check.
 - Accounts can see and end their sessions, sign out everywhere, and view recent security activity.
 - Registration defaults to first account only.
 - No journal text is kept in browser storage, page titles or URLs (search queries excepted). No third-party requests.

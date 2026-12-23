@@ -34,4 +34,8 @@ public class RefreshToken
     public string? Device { get; set; }
 
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+
+    /// <summary>When the person last used the app on this sign-in (carried from token to token). With an app lock, a refresh
+    /// after more than <see cref="ApplicationUser.AppLockMinutes"/> of no use is refused until they confirm it's them.</summary>
+    public DateTime ActiveAt { get; set; } = DateTime.UtcNow;
 }

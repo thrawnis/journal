@@ -28,6 +28,7 @@ public record ReauthRequest(string? ReauthToken);
 public record ReauthCodeRequest(string? ReauthToken, string Code);
 public record ChangePasswordRequest(string CurrentPassword, string NewPassword);
 public record ConfirmIdentityRequest(string? Password, string? TotpCode, string? AssertionResponseJson);
+public record AppLockRequest(int Minutes, string? ReauthToken);
 
 /// <summary>
 /// Sign-up and sign-in. Password + a second factor (passkey by default, or an
@@ -363,7 +364,91 @@ public partial class AuthController(
     public async Task<IActionResult> Refresh()
     {
         var (outcome, tokens) = await sessions.RefreshAsync(HttpContext);
+        return outcome switch
+        {
+            AuthSessions.RefreshOutcome.Ok => Ok(tokens),
+            AuthSessions.RefreshOutcome.Locked => StatusCode(423, new { message = "Journal is locked. Confirm it's you to open it.", code = "locked" }),
+            _ => Unauthorized(new { message = "Please sign in." }),
+        };
+    }
+
+    // ── App lock ─────────────────────────────────────────────────────────────
+
+    /// <summary>The app is being used (sent at most once a minute while the person is active), so the lock's clock starts again.</summary>
+    [HttpPost("active")]
+    [Authorize]
+    [DisableRateLimiting]
+    public async Task<IActionResult> Active()
+    {
+        var family = User.FindFirst(JwtService.FamilyClaim)?.Value;
+        var user = await users.FindByIdAsync(UserId);
+        if (user is null || family is null) return Unauthorized();
+        await sessions.MarkActiveAsync(user, family);
+        return NoContent();
+    }
+
+    /// <summary>For the lock screen: who is signed in here, and how they can confirm it's them. Uses the sign-in cookie, not a token.</summary>
+    [HttpPost("unlock/methods")]
+    public async Task<IActionResult> UnlockMethods()
+    {
+        var current = await sessions.CurrentAsync(HttpContext);
+        if (current is null) return Unauthorized(new { message = "Please sign in." });
+        var user = current.User;
+        return Ok(new { userName = user.UserName, passkey = await db.PasskeyCredentials.AnyAsync(c => c.UserId == user.Id), totp = user.TotpEnrolled });
+    }
+
+    [HttpPost("unlock/passkey")]
+    public async Task<IActionResult> UnlockPasskeyBegin()
+    {
+        var current = await sessions.CurrentAsync(HttpContext);
+        if (current is null) return Unauthorized(new { message = "Please sign in." });
+        if (!await db.PasskeyCredentials.AnyAsync(c => c.UserId == current.UserId)) return Problem400("No passkey is set up.");
+        var options = await passkeys.BeginAuthenticationAsync(current.User);
+        HttpContext.Session.SetString($"unlockOptions:{current.UserId}", options);
+        return Content(options, "application/json");
+    }
+
+    /// <summary>Signs out from the lock screen (no access token there): ends the sign-in the cookie belongs to.</summary>
+    [HttpPost("unlock/sign-out")]
+    public async Task<IActionResult> UnlockSignOut()
+    {
+        var current = await sessions.CurrentAsync(HttpContext);
+        if (current is null) { HttpContext.Response.Cookies.Delete(AuthSessions.Cookie); return NoContent(); }
+        await sessions.RevokeCurrentAsync(HttpContext, current.UserId);
+        await audit.LogAsync(current.UserId, "SIGN_OUT");
+        return NoContent();
+    }
+
+    /// <summary>Opens a locked app: a passkey, authenticator code or password for the account signed in here, then fresh tokens.</summary>
+    [HttpPost("unlock")]
+    public async Task<IActionResult> Unlock(ConfirmIdentityRequest request)
+    {
+        var current = await sessions.CurrentAsync(HttpContext);
+        if (current is null) return Unauthorized(new { message = "Please sign in." });
+        var failed = await CheckIdentityAsync(current.User, request, $"unlockOptions:{current.UserId}");
+        if (failed is not null) return failed;
+        await sessions.UnlockAsync(current);
+        var (outcome, tokens) = await sessions.RefreshAsync(HttpContext);
         return outcome == AuthSessions.RefreshOutcome.Ok ? Ok(tokens) : Unauthorized(new { message = "Please sign in." });
+    }
+
+    /// <summary>Turns the app lock on or off, or changes how long away locks it. Needs a fresh identity check.</summary>
+    [HttpPut("app-lock")]
+    [Authorize]
+    public async Task<IActionResult> SetAppLock(AppLockRequest request)
+    {
+        if (!AuthSessions.AppLockChoices.Contains(request.Minutes)) return Problem400("Choose one of the offered times.");
+        var user = await users.FindByIdAsync(UserId);
+        if (user is null) return Unauthorized();
+        if (!await sessions.ConsumeReauthAsync(user.Id, request.ReauthToken)) return Unauthorized(new { message = "Please confirm it's you first." });
+        user.AppLockMinutes = request.Minutes;
+        await users.UpdateAsync(user);
+        // Starting now: the sign-in being used isn't locked by time that passed before the lock was on.
+        var family = User.FindFirst(JwtService.FamilyClaim)?.Value;
+        if (family is not null) await db.RefreshTokens.Where(r => r.UserId == user.Id && r.FamilyId == family && !r.IsRevoked)
+            .ExecuteUpdateAsync(s => s.SetProperty(r => r.ActiveAt, DateTime.UtcNow));
+        await audit.LogAsync(user.Id, request.Minutes > 0 ? "APP_LOCK_ON" : "APP_LOCK_OFF", request.Minutes > 0 ? $"{request.Minutes} min" : null);
+        return Ok(new { appLockMinutes = user.AppLockMinutes });
     }
 
     [HttpPost("logout")]
@@ -452,6 +537,14 @@ public partial class AuthController(
     {
         var user = await users.FindByIdAsync(UserId);
         if (user is null) return Unauthorized();
+        var failed = await CheckIdentityAsync(user, request, $"reauthOptions:{user.Id}");
+        if (failed is not null) return failed;
+        return Ok(new { reauthToken = await sessions.NewReauthTokenAsync(user.Id) });
+    }
+
+    /// <summary>Checks a password, authenticator code or passkey (begun under <paramref name="passkeyKey"/>): null when it matched.</summary>
+    private async Task<IActionResult?> CheckIdentityAsync(ApplicationUser user, ConfirmIdentityRequest request, string passkeyKey)
+    {
         if (await users.IsLockedOutAsync(user)) return LockedOut();
         var ok = false;
         if (!string.IsNullOrEmpty(request.Password))
@@ -467,9 +560,8 @@ public partial class AuthController(
         }
         else if (!string.IsNullOrEmpty(request.AssertionResponseJson))
         {
-            var key = $"reauthOptions:{user.Id}";
-            var options = HttpContext.Session.GetString(key);
-            HttpContext.Session.Remove(key);
+            var options = HttpContext.Session.GetString(passkeyKey);
+            HttpContext.Session.Remove(passkeyKey);
             if (options is not null)
             {
                 try { await passkeys.CompleteAuthenticationAsync(user, request.AssertionResponseJson, options); await db.SaveChangesAsync(); ok = true; }
@@ -477,7 +569,7 @@ public partial class AuthController(
             }
         }
         if (!ok) return Unauthorized(new { message = "That didn't match. Please try again." });
-        return Ok(new { reauthToken = await sessions.NewReauthTokenAsync(user.Id) });
+        return null;
     }
 
     // ── Security settings (signed in; changes need a fresh identity check) ────
@@ -490,7 +582,7 @@ public partial class AuthController(
         if (user is null) return Unauthorized();
         var keys = await db.PasskeyCredentials.Where(c => c.UserId == user.Id).OrderBy(c => c.CreatedAt)
             .Select(c => new { id = c.Id, name = c.DeviceName, createdAt = c.CreatedAt, lastUsedAt = c.LastUsedAt }).ToListAsync();
-        return Ok(new { mfaEnrolled = user.MfaEnrolled, totpEnrolled = user.TotpEnrolled, recoveryCodesLeft = await users.CountRecoveryCodesAsync(user), passkeys = keys });
+        return Ok(new { mfaEnrolled = user.MfaEnrolled, totpEnrolled = user.TotpEnrolled, recoveryCodesLeft = await users.CountRecoveryCodesAsync(user), passkeys = keys, appLockMinutes = user.AppLockMinutes });
     }
 
     [HttpPost("passkeys/add/begin")]

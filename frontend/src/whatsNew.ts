@@ -14,6 +14,12 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    date: '2026-12-23',
+    items: [
+      'App lock: in Settings → Security, choose "Lock the app" after a few minutes away. When you come back, the app asks for your passkey, authenticator code or password before showing anything. You stay signed in, and anything you were writing is kept.',
+    ],
+  },
+  {
     date: '2026-12-21',
     items: [
       'No more "A new version is ready" messages. Updates now happen quietly: the next time you open the app, or when you come back to it after a few minutes away. It never reloads while you have unsaved writing or an Ask AI conversation open.',

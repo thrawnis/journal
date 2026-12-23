@@ -43,8 +43,13 @@ export function isUnreachable(err: unknown): boolean {
   return e.response.status === 502 || e.response.status === 503 || e.response.status === 504;
 }
 
+/** The app lock is on and the person has been away: the sign-in stands, but needs them to confirm it's them (423). */
+export const isLocked = (err: unknown) => (err as { response?: { status?: number } } | undefined)?.response?.status === 423;
+
 let onSignedOut: () => void = () => {};
 export function setSignedOutHandler(f: () => void) { onSignedOut = f; }
+let onLocked: () => void = () => {};
+export function setLockedHandler(f: () => void) { onLocked = f; }
 
 api.interceptors.response.use(undefined, async (error: AxiosError) => {
   const original = error.config as (InternalAxiosRequestConfig & { _retried?: boolean }) | undefined;
@@ -57,7 +62,8 @@ api.interceptors.response.use(undefined, async (error: AxiosError) => {
       return api(original);
     } catch (refreshError) {
       // Signed out only when the server says so: a lost connection keeps the session for when it's back.
-      if (!isUnreachable(refreshError)) {
+      if (isLocked(refreshError)) onLocked();
+      else if (!isUnreachable(refreshError)) {
         setTokens(null);
         onSignedOut();
       }

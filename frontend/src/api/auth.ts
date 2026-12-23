@@ -46,6 +46,16 @@ export const authApi = {
   confirmWithPasskey: (assertionResponseJson: string) =>
     api.post<{ reauthToken: string }>('/auth/confirm-identity', { assertionResponseJson }).then(r => r.data.reauthToken),
 
+  // App lock. The lock screen has no access token: these use the sign-in cookie.
+  active: () => api.post('/auth/active'),
+  unlockMethods: () => api.post<{ userName: string; passkey: boolean; totp: boolean }>('/auth/unlock/methods').then(r => r.data),
+  unlockPasskeyBegin: () => api.post<Json>('/auth/unlock/passkey').then(r => r.data),
+  unlock: (credential: { password?: string; totpCode?: string; assertionResponseJson?: string }) =>
+    api.post<Tokens>('/auth/unlock', credential).then(r => r.data),
+  unlockSignOut: () => api.post('/auth/unlock/sign-out'),
+  setAppLock: (minutes: number, reauthToken: string) =>
+    api.put<{ appLockMinutes: number }>('/auth/app-lock', { minutes, reauthToken }).then(r => r.data.appLockMinutes),
+
   mfaStatus: () => api.get<MfaStatus>('/auth/mfa/status').then(r => r.data),
   passkeyAddBegin: (reauthToken: string) => api.post<Json>('/auth/passkeys/add/begin', { reauthToken }).then(r => r.data),
   passkeyAddComplete: (attestationResponseJson: string, deviceName: string) =>

@@ -94,6 +94,8 @@ export interface Settings {
   /** Let the AI suggest passages to blur, on these topics. */
   aiBlurSuggest: boolean;
   aiBlurTopics: BlurTopic[];
+  /** App lock: minutes away before the app asks for a passkey, code or password again (0 = off). */
+  appLockMinutes: number;
 }
 
 export type TagKind = 'topic' | 'person' | 'place' | 'journal';

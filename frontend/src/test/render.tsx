@@ -11,12 +11,13 @@ export const baseSettings: Settings = {
   userName: 'alice', role: 'User', theme: 'system', fontSize: 'medium', pageWidth: 'normal', weekStartsOn: 0, timeZoneId: 'UTC',
   aiEnabled: false, aiAutoSummary: true, aiAutoTags: true, aiSearch: true, aiServerConfigured: true, aiSemanticSearch: true,
   createdAt: '2026-01-01T00:00:00Z', moodEnabled: false, aiBlurSuggest: true, aiBlurTopics: ['health', 'sexual', 'mental', 'other'],
+  appLockMinutes: 0,
 };
 
 export function fakeAuth(patch: Partial<AuthState> = {}, settings: Partial<Settings> = {}): AuthState {
   return {
     status: 'signedIn', userName: 'alice', role: 'User', settings: { ...baseSettings, ...settings },
-    signedIn: vi.fn(async () => {}), signOut: vi.fn(async () => {}), dropSession: vi.fn(), setSettings: vi.fn(), retry: vi.fn(async () => {}),
+    signedIn: vi.fn(async () => {}), signOut: vi.fn(async () => {}), locked: false, lock: vi.fn(async () => {}), unlocked: vi.fn(async () => {}), dropSession: vi.fn(), setSettings: vi.fn(), retry: vi.fn(async () => {}),
     ...patch,
   };
 }

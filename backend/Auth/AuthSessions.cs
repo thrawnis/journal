@@ -51,7 +51,44 @@ public class AuthSessions(AppDbContext db, JwtService jwt, UserManager<Applicati
         return new TokenResponse(access, expiry, role, user.UserName!);
     }
 
-    public enum RefreshOutcome { Ok, Invalid }
+    public enum RefreshOutcome { Ok, Invalid, Locked }
+
+    /// <summary>The app-lock choices, in minutes away (0 = off).</summary>
+    public static readonly int[] AppLockChoices = [0, 1, 5, 15, 30, 60];
+
+    /// <summary>Whether a sign-in last used at <paramref name="activeAt"/> is locked now.</summary>
+    public static bool IsLocked(ApplicationUser user, DateTime activeAt, DateTime now) =>
+        user.AppLockMinutes > 0 && now - activeAt > TimeSpan.FromMinutes(user.AppLockMinutes);
+
+    /// <summary>The sign-in the refresh cookie belongs to (usable, or just rotated within the grace window), with its user.</summary>
+    public async Task<RefreshToken?> CurrentAsync(HttpContext http)
+    {
+        var value = http.Request.Cookies[Cookie];
+        if (string.IsNullOrEmpty(value)) return null;
+        var hash = Hashing.Sha256(value);
+        var stored = await db.RefreshTokens.Include(r => r.User).FirstOrDefaultAsync(r => r.TokenHash == hash);
+        if (stored is null || stored.ExpiresAt < DateTime.UtcNow) return null;
+        if (stored.IsRevoked && DateTime.UtcNow - (stored.RevokedAt ?? DateTime.MinValue) > Grace) return null;
+        return stored;
+    }
+
+    /// <summary>The person is using the app on this sign-in. Never wakes a sign-in that's already locked.</summary>
+    public async Task MarkActiveAsync(ApplicationUser user, string family)
+    {
+        var now = DateTime.UtcNow;
+        var since = user.AppLockMinutes > 0 ? now.AddMinutes(-user.AppLockMinutes) : DateTime.MinValue;
+        await db.RefreshTokens.Where(r => r.UserId == user.Id && r.FamilyId == family && !r.IsRevoked && r.ActiveAt >= since)
+            .ExecuteUpdateAsync(s => s.SetProperty(r => r.ActiveAt, now));
+    }
+
+    /// <summary>The person confirmed it's them on a locked sign-in: it's in use again (the caller refreshes next).</summary>
+    public async Task UnlockAsync(RefreshToken current)
+    {
+        var now = DateTime.UtcNow;
+        await db.RefreshTokens.Where(r => r.UserId == current.UserId && r.FamilyId == current.FamilyId)
+            .ExecuteUpdateAsync(s => s.SetProperty(r => r.ActiveAt, now));
+        current.ActiveAt = now;
+    }
 
     public async Task<(RefreshOutcome, TokenResponse?)> RefreshAsync(HttpContext http)
     {
@@ -60,6 +97,13 @@ public class AuthSessions(AppDbContext db, JwtService jwt, UserManager<Applicati
         var hash = Hashing.Sha256(value);
         var stored = await db.RefreshTokens.Include(r => r.User).FirstOrDefaultAsync(r => r.TokenHash == hash);
         if (stored is null || stored.ExpiresAt < DateTime.UtcNow) return (RefreshOutcome.Invalid, null);
+
+        if (IsLocked(stored.User, stored.ActiveAt, DateTime.UtcNow) && !(stored.IsRevoked && DateTime.UtcNow - (stored.RevokedAt ?? DateTime.MinValue) > Grace))
+        {
+            // Locked: nothing rotates (the sign-in stays), and private journals hide again.
+            await db.PrivateUnlocks.Where(u => u.UserId == stored.UserId && u.FamilyId == stored.FamilyId).ExecuteDeleteAsync();
+            return (RefreshOutcome.Locked, null);
+        }
 
         if (stored.IsRevoked)
         {
@@ -89,7 +133,7 @@ public class AuthSessions(AppDbContext db, JwtService jwt, UserManager<Applicati
         db.RefreshTokens.Add(new RefreshToken
         {
             UserId = user.Id, TokenHash = Hashing.Sha256(next), ExpiresAt = expires, FamilyId = stored.FamilyId,
-            Persistent = stored.Persistent, Device = stored.Device,
+            Persistent = stored.Persistent, Device = stored.Device, ActiveAt = stored.ActiveAt,
         });
         var cutoff = DateTime.UtcNow.AddDays(-7);
         db.RefreshTokens.RemoveRange(db.RefreshTokens.Where(r => r.UserId == user.Id && (r.ExpiresAt < cutoff || (r.IsRevoked && r.RevokedAt < cutoff))));

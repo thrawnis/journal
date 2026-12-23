@@ -1,0 +1,3 @@
+/* Covers the whole app, above everything (dialogs included), with the page's own background. */
+.cover { position: fixed; inset: 0; z-index: 1000; overflow-y: auto; background: var(--bg); }
+.links { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; margin-top: 14px; }

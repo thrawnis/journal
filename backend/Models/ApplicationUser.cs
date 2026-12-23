@@ -32,6 +32,10 @@ public class ApplicationUser : IdentityUser
     /// <summary>Show the 1–5 rating on each day (off until the person turns it on).</summary>
     public bool MoodEnabled { get; set; }
 
+    /// <summary>App lock: after this many minutes away, the app asks for a passkey, code or password before showing anything
+    /// (without signing out). 0 = off.</summary>
+    public int AppLockMinutes { get; set; }
+
     /// <summary>Saved searches (names and filters, as JSON), encrypted with the user's key (<see cref="Auth.Purpose.SavedSearches"/>).</summary>
     public string? SavedSearchesEncrypted { get; set; }
     /// <summary>First day shown in date pickers: 0 = Sunday, 1 = Monday.</summary>

@@ -24,12 +24,17 @@ const events: Record<string, string> = {
   ENTRY_DELETED: 'Deleted a day', AI_ON: 'Turned AI on', AI_OFF: 'Turned AI off', AI_DATA_DELETED: 'Deleted AI data',
   REMINDERS_ON: 'Turned reminders on', REMINDERS_OFF: 'Turned reminders off', REMINDERS_UNSUBSCRIBED: 'Turned reminders off from an email',
   REMINDER_EMAIL_SET: 'Reminder email address added', REMINDER_EMAIL_VERIFIED: 'Reminder email address confirmed', REMINDER_EMAIL_REMOVED: 'Reminder email address removed',
+  APP_LOCK_ON: 'App lock turned on', APP_LOCK_OFF: 'App lock turned off',
   SSO_LINKED: 'Single sign-on connected', SSO_UNLINKED: 'Single sign-on disconnected',
   REGISTER: 'Account created', LOCKED_OUT: 'Locked after too many attempts', ADMIN_RESET: 'Reset by the server owner',
 };
 
+const APP_LOCK_CHOICES: [number, string][] = [
+  [0, 'Never'], [1, 'After 1 minute away'], [5, 'After 5 minutes away'], [15, 'After 15 minutes away'], [30, 'After 30 minutes away'], [60, 'After 1 hour away'],
+];
+
 export default function SecuritySection() {
-  const { dropSession } = useAuth();
+  const { dropSession, settings, setSettings } = useAuth();
   const [mfa, setMfa] = useState<MfaStatus | null>(null);
   const passkeys = usePasskeys();
   const [sessions, setSessions] = useState<SessionInfo[]>([]);
@@ -57,6 +62,15 @@ export default function SecuritySection() {
       await authApi.passkeyAddComplete(await createPasskey(options), defaultPasskeyName());
       load();
     } catch (err) { await alertDialog(passkeyErrorMessage(err)); }
+  };
+
+  const setAppLock = async (minutes: number) => {
+    const token = await requestReauth(minutes ? 'The app lock changes when the app asks for you again.' : 'Turning off the app lock makes the app easier to open for anyone holding your device.');
+    if (!token) return;
+    try {
+      const m = await authApi.setAppLock(minutes, token);
+      if (settings) setSettings({ ...settings, appLockMinutes: m });
+    } catch (err) { await fail(err, "The app lock couldn't be changed."); }
   };
 
   const connectSso = async () => {
@@ -171,6 +185,18 @@ export default function SecuritySection() {
           <button type="button" className="btn btn-small" onClick={() => void connectSso()}>{sso.links.length ? `Connect another ${sso.name} account` : `Connect ${sso.name}`}</button>
         </>
       )}
+
+      <h3>App lock</h3>
+      <p className="muted" style={{ margin: '0 0 8px' }}>
+        After time away, the app asks for your passkey, code or password before showing anything. You stay signed in, and anything you were writing is kept.
+      </p>
+      <div className="field" style={{ maxWidth: 320 }}>
+        <label className="label" htmlFor="app-lock">Lock the app</label>
+        <select id="app-lock" className="input" value={settings?.appLockMinutes ?? 0} onChange={e => void setAppLock(Number(e.target.value))}>
+          {APP_LOCK_CHOICES.map(([m, label]) => <option key={m} value={m}>{label}</option>)}
+        </select>
+        <p className="hint">Time away means the app in the background, or no taps, typing or scrolling.</p>
+      </div>
 
       <h3>Password</h3>
       <button type="button" className="btn btn-small" onClick={() => setPwOpen(true)}>Change password</button>
