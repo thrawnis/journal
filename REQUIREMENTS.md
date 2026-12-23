@@ -13,6 +13,7 @@ flexibility, ease of use.**
   - Encrypted, and verified before they count.
   - Missed runs are caught up.
   - Restoring is documented.
+  - Alerts: with `BACKUP_ALERT_EMAIL` and SMTP set, the server owner is emailed once when a backup fails or none has finished for over a day (30 h), and once more when they work again. No journal text.
 
 ## Security & privacy
 - Everything is encrypted at the account level and at the server level:

@@ -14,7 +14,9 @@
 # passphrase and the same ENCRYPTION_KEY, so keep a copy of .env somewhere safe
 # (not next to the backups).
 #
-# Backups always live in /backups (mount a host folder there).
+# Backups always live in /backups (mount a host folder there). The outcome of each
+# attempt also goes to /status (last-success.json, last-failure.json), which the
+# app reads to email the server owner when backups fail or stop.
 set -eu
 
 BACKUP_KEEP="${BACKUP_KEEP:-7}"
@@ -24,18 +26,30 @@ PASSFILE=/backups/.passphrase.tmp
 
 log() { echo "$(date '+%Y-%m-%d %H:%M:%S %Z') $*"; }
 
+STATUS_DIR=/status
+# JSON string contents: drop quotes, backslashes and control characters.
+json_text() { printf '%s' "$1" | tr -d '"\\' | tr -d '\000-\037'; }
+write_status() {   # write_status <file> <json>
+  [ -d "$STATUS_DIR" ] && [ -w "$STATUS_DIR" ] || return 0
+  printf '%s\n' "$2" > "$STATUS_DIR/$1.tmp" && chmod 644 "$STATUS_DIR/$1.tmp" && mv "$STATUS_DIR/$1.tmp" "$STATUS_DIR/$1"
+}
+record_failure() {
+  log "ERROR: $1"
+  write_status last-failure.json "$(printf '{"at":"%s","error":"%s"}' "$(date -Iseconds)" "$(json_text "$1")")"
+}
+
 check_config() {
   if [ -z "${BACKUP_PASSPHRASE:-}" ]; then
-    log "ERROR: BACKUP_PASSPHRASE is not set. Backups are never written unencrypted; set it in .env."
+    record_failure "BACKUP_PASSPHRASE is not set. Backups are never written unencrypted; set it in .env."
     return 1
   fi
   if [ "${#BACKUP_PASSPHRASE}" -lt 16 ]; then
-    log "ERROR: BACKUP_PASSPHRASE must be at least 16 characters."
+    record_failure "BACKUP_PASSPHRASE must be at least 16 characters."
     return 1
   fi
-  case "$BACKUP_KEEP" in ''|*[!0-9]*|0) log "ERROR: BACKUP_KEEP must be a whole number of at least 1."; return 1 ;; esac
+  case "$BACKUP_KEEP" in ''|*[!0-9]*|0) record_failure "BACKUP_KEEP must be a whole number of at least 1."; return 1 ;; esac
   if [ ! -d /backups ] || [ ! -w /backups ]; then
-    log "ERROR: /backups is missing or not writable."
+    record_failure "/backups is missing or not writable."
     return 1
   fi
 }
@@ -60,14 +74,14 @@ backup_once() {
           --passphrase-file "$PASSFILE" --pinentry-mode loopback -o "/backups/$name.partial"
   if [ -e /backups/.dump-failed ]; then
     rm -f /backups/.dump-failed
-    log "ERROR: pg_dump failed; keeping the previous backups"
+    record_failure "pg_dump failed; the previous backups are kept."
     cleanup; trap - EXIT INT TERM
     return 1
   fi
   # Verify: decrypt and read the dump's table of contents.
   if ! gpg --batch --quiet --decrypt --passphrase-file "$PASSFILE" --pinentry-mode loopback "/backups/$name.partial" \
       | pg_restore --list > /dev/null; then
-    log "ERROR: the backup could not be verified; keeping the previous backups"
+    record_failure "The backup could not be verified; the previous backups are kept."
     cleanup; trap - EXIT INT TERM
     return 1
   fi
@@ -76,7 +90,9 @@ backup_once() {
   cleanup; trap - EXIT INT TERM
   size="$(du -h "/backups/$name" | cut -f1)"
   log "Backup verified ($size)"
-  printf '{"file":"%s","at":"%s","size":"%s"}\n' "$name" "$(date -Iseconds)" "$size" > /backups/last-backup.json
+  status="$(printf '{"file":"%s","at":"%s","size":"%s"}' "$name" "$(date -Iseconds)" "$size")"
+  printf '%s\n' "$status" > /backups/last-backup.json
+  write_status last-success.json "$status"
   prune
 }
 

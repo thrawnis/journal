@@ -254,6 +254,11 @@ docker compose logs db-backup                     # see what happened
 cat data/backups/last-backup.json                 # the last good backup
 ```
 
+Set `BACKUP_ALERT_EMAIL` (with the SMTP settings) to be emailed if a backup
+fails or none has finished for over a day, and again once backups work. The
+backup container reports each attempt in `data/backup-status/`, which the app
+reads.
+
 Copy `data/backups/` somewhere off the server too, for example with a nightly
 rsync or rclone.
 

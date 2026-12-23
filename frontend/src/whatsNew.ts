@@ -17,6 +17,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     date: '2026-12-23',
     items: [
       'App lock: in Settings → Security, choose "Lock the app" after a few minutes away. When you come back, the app asks for your passkey, authenticator code or password before showing anything. You stay signed in, and anything you were writing is kept.',
+      'For whoever runs the server: set BACKUP_ALERT_EMAIL to get an email if a backup fails or stops, and another when backups work again.',
     ],
   },
   {

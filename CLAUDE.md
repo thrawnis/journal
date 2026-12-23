@@ -139,6 +139,7 @@ Envelope AES-256-GCM (`Auth/EncryptionService.cs`):
 - `backup/backup.sh`: a pg_dump encrypted with GnuPG AES-256 (`BACKUP_PASSPHRASE`), taken daily at 02:00 `BACKUP_TZ`.
 - Each dump is verified by decrypting it and running `pg_restore --list` before it's renamed into place. The newest 7 are kept, and the job catches up if the last one is more than 26 h old.
 - `restore.sh` restores in a single transaction.
+- Alerts: `backup.sh` also writes `last-success.json`/`last-failure.json` to `/status` (`./data/backup-status`, mounted read-only in the api at `Backup:StatusPath` = /app/backup-status). `Services/BackupMonitor.cs` (`BackupMonitorService`, every 30 min) reads them (`Check`: ok / failing / stale after 30 h / unknown) and emails `Backup:AlertEmail` (`BACKUP_ALERT_EMAIL`) once per problem (`ProblemKey`, remembered in `backup-alert.txt` in the keys folder; repeated failures are one problem until a success) and once when fixed.
 - **Never write a backup unencrypted.**
 
 ### Frontend patterns

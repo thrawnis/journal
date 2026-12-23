@@ -52,7 +52,7 @@ public class TestApp : WebApplicationFactory<Program>, IAsyncLifetime
             s.AddHttpClient(OidcClient.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => new FakeOidcHandler(Oidc));
             s.RemoveAll<IEmailSender>();
             s.AddSingleton<IEmailSender>(Email);
-            var bg = s.Where(d => d.ImplementationType == typeof(AiBackgroundService) || d.ImplementationType == typeof(ReminderService)).ToList();
+            var bg = s.Where(d => d.ImplementationType == typeof(AiBackgroundService) || d.ImplementationType == typeof(ReminderService) || d.ImplementationType == typeof(Journal.Services.BackupMonitorService)).ToList();
             foreach (var d in bg) s.Remove(d);
         });
     }
