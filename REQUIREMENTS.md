@@ -15,6 +15,13 @@ flexibility, ease of use.**
   - Restoring is documented.
   - Alerts: with `BACKUP_ALERT_EMAIL` and SMTP set, the server owner is emailed once when a backup fails or none has finished for over a day (30 h), and once more when they work again. No journal text.
 
+## Admin page
+- `/admin`, in the account menu for admins only (the first account; the Admin role).
+- Server: backup status (last good backup, its size, the last error, whether alerts are on), whether email, AI and single sign-on are set up (with "Send a test email" and "Test the AI", which sends no one's writing), and who can make accounts (first-only, open, closed; overrides `REGISTRATION_MODE`).
+- Accounts: name, role, made, last used, second step (passkeys, authenticator, single sign-on), entry count, locked. Commands: unlock, reset two-step sign-in, reset password (a temporary password shown once). Never on your own account (except unlock).
+- Every change needs a fresh identity check and is logged in both accounts' activity; resets sign the person out everywhere.
+- Never shows anyone's journal content: names, dates and counts only.
+
 ## Writing goals
 - Optional (Settings → Appearance & writing): days a week (1–7) and words a day (50–1,000).
 - The top of the journal shows progress ("2 of 4 days this week", "120 of 250 words today", a check once met) and runs ("3 weeks in a row", "5 days in a row"); it updates a moment after each save. This week and today never break a run before they're over.
@@ -177,10 +184,3 @@ import, and never sent anywhere without the person choosing it.
   - The owner is warned by email (several times) before anything is released.
   - Off by default, with strict safeguards: the contact gets nothing early,
     and the release is logged.
-- **Admin page:** for the server owner, in the app instead of on the command
-  line.
-  - See accounts, the last backup's status and size, and whether email and AI
-    are set up and working.
-  - Do the admin commands: reset a second factor, unlock an account, change
-    registration mode.
-  - Never shows anyone's journal content.

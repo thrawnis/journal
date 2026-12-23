@@ -54,16 +54,15 @@ public partial class AuthController(
     IMemoryCache cache,
     PasskeyRelyingParty relyingParty,
     OidcClient oidc,
+    ServerSettings serverSettings,
     ILogger<AuthController> log) : ApiControllerBase
 {
     private const string MfaUserKey = "mfaUserId", RememberKey = "rememberMe";
 
     [GeneratedRegex(@"^[A-Za-z0-9._-]{3,32}$")] private static partial Regex UserNamePattern();
 
-    /// <summary>open | first-only (default: only the first account, who becomes admin) | closed</summary>
-    private string RegistrationMode => (config["Registration:Mode"] ?? "first-only").Trim().ToLowerInvariant();
-
-    private async Task<bool> RegistrationOpenAsync() => RegistrationMode switch
+    /// <summary>open | first-only (default: only the first account, who becomes admin) | closed; the admin page can change it.</summary>
+    private async Task<bool> RegistrationOpenAsync() => await serverSettings.RegistrationModeAsync() switch
     {
         "open" => true,
         "closed" => false,

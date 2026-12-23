@@ -6,7 +6,7 @@ import styles from './UserMenu.module.css';
 
 /** The signed-in name in the top bar: opens a menu with the profile, settings and signing out. */
 export default function UserMenu() {
-  const { userName, signOut } = useAuth();
+  const { userName, role, signOut } = useAuth();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const wrap = useRef<HTMLDivElement>(null);
@@ -45,6 +45,7 @@ export default function UserMenu() {
           <button role="menuitem" type="button" onClick={() => go('/settings/profile')}><Icon name="user" size={18} /> Profile</button>
           <button role="menuitem" type="button" onClick={() => go('/review')}><Icon name="chart" size={18} /> Review</button>
           <button role="menuitem" type="button" onClick={() => go('/settings')}><Icon name="settings" size={18} /> Settings</button>
+          {role === 'Admin' && <button role="menuitem" type="button" onClick={() => go('/admin')}><Icon name="shield" size={18} /> Admin</button>}
           <button role="menuitem" type="button" onClick={() => { setOpen(false); void signOut(); }}><Icon name="logout" size={18} /> Sign out</button>
         </div>
       )}

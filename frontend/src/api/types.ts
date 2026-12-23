@@ -216,3 +216,15 @@ export interface Review {
   averageMood: number | null;
   previous: { daysWritten: number; words: number; entries: number } | null;
 }
+
+/** The admin page: accounts (counts and dates only) and how the server is set up. */
+export interface AdminAccount {
+  id: string; userName: string; role: string; createdAt: string; lastActiveAt: string | null; passkeys: number; totp: boolean;
+  secondFactor: boolean; locked: boolean; sso: boolean; entries: number; you: boolean;
+}
+export interface BackupHealth { state: 'unknown' | 'ok' | 'failing' | 'stale'; lastSuccess: string | null; lastFile: string | null; lastSize: string | null; lastFailure: string | null; lastError: string | null }
+export type RegistrationMode = 'first-only' | 'open' | 'closed';
+export interface AdminOverview {
+  accounts: AdminAccount[]; backup: BackupHealth; backupAlerts: boolean; email: boolean;
+  ai: { configured: boolean; embeddings: boolean; users: number }; sso: boolean; registration: RegistrationMode;
+}

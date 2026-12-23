@@ -649,6 +649,25 @@ namespace Journal.Migrations
                     b.ToTable("RefreshTokens");
                 });
 
+            modelBuilder.Entity("Journal.Models.ServerSetting", b =>
+                {
+                    b.Property<string>("Key")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Value")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.HasKey("Key");
+
+                    b.ToTable("ServerSettings");
+                });
+
             modelBuilder.Entity("Journal.Models.SsoLogin", b =>
                 {
                     b.Property<int>("Id")

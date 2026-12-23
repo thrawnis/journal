@@ -20,6 +20,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
     public DbSet<UserPasskeyCredential> PasskeyCredentials => Set<UserPasskeyCredential>();
     public DbSet<SsoLogin> SsoLogins => Set<SsoLogin>();
     public DbSet<EntryTemplate> EntryTemplates => Set<EntryTemplate>();
+    public DbSet<ServerSetting> ServerSettings => Set<ServerSetting>();
     public DbSet<ReauthToken> ReauthTokens => Set<ReauthToken>();
     public DbSet<AuditEvent> AuditEvents => Set<AuditEvent>();
     public DbSet<JournalEntry> Entries => Set<JournalEntry>();
@@ -97,6 +98,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
             e.HasIndex(l => l.UserId);
             e.HasOne<ApplicationUser>().WithMany().HasForeignKey(l => l.UserId).OnDelete(DeleteBehavior.Cascade);
         });
+
+        b.Entity<ServerSetting>(e => { e.HasKey(s => s.Key); e.Property(s => s.Key).HasMaxLength(64); e.Property(s => s.Value).HasMaxLength(256); });
 
         b.Entity<EntryTemplate>(e =>
         {

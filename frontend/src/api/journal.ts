@@ -3,7 +3,7 @@ import api from './client';
 /** What to do with an imported entry that matches one already in the journal but doesn't repeat its text. */
 export type ImportConflict = 'separate' | 'append' | 'replace' | 'skip';
 import type {
-  ActivityItem, AiImportStatus, PrivateStatus, AiStatus, AskProgress, AskResponse, AskTurn, Entry, FeedPage, ImportResult, ParsedImport, ReminderStatus, Revision, SavedSearch, SearchResponse, Settings, TagSummary, TrashedEntry, FeedFilter, Backlink, PersonOrPlace, TagKind, JournalColor, Review, Template,
+  ActivityItem, AiImportStatus, PrivateStatus, AiStatus, AskProgress, AskResponse, AskTurn, Entry, FeedPage, ImportResult, ParsedImport, ReminderStatus, Revision, SavedSearch, SearchResponse, Settings, TagSummary, TrashedEntry, FeedFilter, Backlink, PersonOrPlace, TagKind, JournalColor, Review, Template, AdminOverview, RegistrationMode,
 } from './types';
 import type { GoalProgress } from '../utils/goals';
 
@@ -165,6 +165,16 @@ export const templatesApi = {
   create: (name: string, content: string) => api.post<Template>('/templates', { name, content }).then(r => r.data),
   update: (id: string, name: string, content: string) => api.put<Template>(`/templates/${id}`, { name, content }).then(r => r.data),
   remove: (id: string) => api.delete(`/templates/${id}`),
+};
+
+export const adminApi = {
+  overview: () => api.get<AdminOverview>('/admin').then(r => r.data),
+  resetMfa: (id: string, reauthToken: string) => api.post(`/admin/users/${id}/reset-mfa`, { reauthToken }),
+  resetPassword: (id: string, reauthToken: string) => api.post<{ temporaryPassword: string }>(`/admin/users/${id}/reset-password`, { reauthToken }).then(r => r.data.temporaryPassword),
+  unlock: (id: string, reauthToken: string) => api.post(`/admin/users/${id}/unlock`, { reauthToken }),
+  setRegistration: (mode: RegistrationMode, reauthToken: string) => api.put<{ registration: RegistrationMode }>('/admin/registration', { mode, reauthToken }).then(r => r.data.registration),
+  testEmail: () => api.post<{ sentTo: string }>('/admin/test-email').then(r => r.data.sentTo),
+  testAi: () => api.post<{ reply: string }>('/admin/test-ai').then(r => r.data.reply),
 };
 
 export const reviewApi = {

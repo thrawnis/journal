@@ -356,6 +356,11 @@ If email isn't configured, the Reminders section says so and nothing is sent.
 
 ## Server admin commands
 
+The first account is the admin. Its account menu has an **Admin** page with
+the accounts (names, dates and counts, never anyone's writing), backup status,
+email and AI checks, who can make accounts, and buttons to unlock an account
+or reset its second step or password. The same commands work on the server:
+
 ```bash
 docker compose exec api dotnet Journal.Api.dll users                     # list accounts
 docker compose exec api dotnet Journal.Api.dll reset-mfa <username>      # lost passkey and authenticator
