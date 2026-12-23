@@ -149,7 +149,7 @@ public static class JournalExport
         return t.Length <= 60 ? t : t[..60].TrimEnd();
     }
 
-    public static byte[] Json(IReadOnlyList<ExportEntry> entries, ExportOptions o) =>
+    public static byte[] Json(IReadOnlyList<ExportEntry> entries, ExportOptions o, IReadOnlyList<JsonTemplate>? templates = null) =>
         JsonSerializer.SerializeToUtf8Bytes(new JsonExport(
             JsonExport.FormatName, 1, DateTime.UtcNow,
             entries.Select(e => new JsonExportEntry(
@@ -160,12 +160,14 @@ public static class JournalExport
                 e.Period.IsDay || string.IsNullOrWhiteSpace(e.Title) ? null : e.Title.Trim(),
                 e.Starred ? true : null, e.Mood, e.Journals is { Count: > 0 } js ? js.ToList() : null,
                 Photos: e.Photos is { Count: > 0 } ps ? ps.Select(p => new JsonPhoto(p.DataUrl)).ToList() : null,
-                Blurred: e.Blurred ? true : null)).ToList()),
+                Blurred: e.Blurred ? true : null)).ToList(),
+            templates is { Count: > 0 } ts ? ts.ToList() : null),
             new JsonSerializerOptions { WriteIndented = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
                 DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull });
 }
 
-public record JsonExport(string Format, int Version, DateTime ExportedAt, List<JsonExportEntry> Entries)
+/// <summary>The JSON export. <c>Templates</c>: the person's writing templates (only this format keeps them).</summary>
+public record JsonExport(string Format, int Version, DateTime ExportedAt, List<JsonExportEntry> Entries, List<JsonTemplate>? Templates = null)
 {
     public const string FormatName = "journal-export";
 }
@@ -173,6 +175,8 @@ public record JsonExport(string Format, int Version, DateTime ExportedAt, List<J
 /// <c>Ref</c> is only sent by the import review screen, to match what the import does to its rows (never exported).</summary>
 public record JsonExportEntry(string Date, string Content, List<string>? Tags, string? Summary, DateTime? CreatedAt, DateTime? UpdatedAt, string? Title = null,
     bool? Starred = null, int? Mood = null, List<JournalRef>? Journals = null, string? Ref = null, List<JsonPhoto>? Photos = null, bool? Blurred = null);
+
+public record JsonTemplate(string Name, string Content);
 
 /// <summary>A photo in the JSON export: the picture as a data URL ("data:image/jpeg;base64,…"). The import review screen also sends a preview.</summary>
 public record JsonPhoto(string Image, string? Thumb = null);

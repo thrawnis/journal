@@ -167,4 +167,6 @@ public static class Purpose
     public const string SavedSearches = "user.saved-searches";
     public const string ReminderEmail = "user.reminder-email";
     public const string SsoName = "user.sso-name";
+    public const string TemplateName = "template.name";
+    public const string TemplateContent = "template.content";
 }

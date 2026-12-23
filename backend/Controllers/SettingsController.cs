@@ -12,10 +12,10 @@ namespace Journal.Controllers;
 
 public record SettingsDto(string UserName, string Role, string Theme, string FontSize, string PageWidth, int WeekStartsOn, string? TimeZoneId,
     bool AiEnabled, bool AiAutoSummary, bool AiAutoTags, bool AiSearch, bool AiServerConfigured, bool AiSemanticSearch, DateTime CreatedAt, bool MoodEnabled,
-    bool AiBlurSuggest = true, List<string>? AiBlurTopics = null, int AppLockMinutes = 0);
+    bool AiBlurSuggest = true, List<string>? AiBlurTopics = null, int AppLockMinutes = 0, string? DefaultTemplate = null);
 public record UpdateSettingsRequest(string? Theme, string? FontSize, string? PageWidth, int? WeekStartsOn, string? TimeZoneId,
     bool? AiEnabled, bool? AiAutoSummary, bool? AiAutoTags, bool? AiSearch, bool? MoodEnabled = null,
-    bool? AiBlurSuggest = null, List<string>? AiBlurTopics = null);
+    bool? AiBlurSuggest = null, List<string>? AiBlurTopics = null, string? DefaultTemplate = null);
 public record DeleteAccountRequest(string? ReauthToken, string? ConfirmUserName);
 
 [ApiController]
@@ -27,7 +27,7 @@ public class SettingsController(AppDbContext db, UserManager<ApplicationUser> us
         u.UserName!, await sessions.RoleOf(u), u.Theme, u.FontSize, u.PageWidth, u.WeekStartsOn, u.TimeZoneId,
         u.AiEnabled, u.AiAutoSummary, u.AiAutoTags, u.AiSearch, ai.IsConfigured, ai.EmbeddingsConfigured, u.CreatedAt, u.MoodEnabled,
         u.AiBlurSuggest, Blur.TopicNames.Where(t => ((BlurTopics)u.AiBlurTopics).HasFlag(t.Value)).Select(t => t.Key).ToList(),
-        u.AppLockMinutes);
+        u.AppLockMinutes, u.DefaultTemplate);
 
     [HttpGet("settings")]
     public async Task<IActionResult> Get() => Ok(await DtoAsync(await db.Users.FirstAsync(u => u.Id == UserId)));
@@ -52,6 +52,15 @@ public class SettingsController(AppDbContext db, UserManager<ApplicationUser> us
         if (r.AiSearch is not null) { u.AiSearch = r.AiSearch.Value; if (!u.AiSearch) aiAsks.RemoveAllFor(u.Id); }
         if (r.MoodEnabled is not null) u.MoodEnabled = r.MoodEnabled.Value;
         if (r.AiBlurSuggest is not null) u.AiBlurSuggest = r.AiBlurSuggest.Value;
+        if (r.DefaultTemplate is not null)
+        {
+            // "" = none; a built-in's name; or one of this person's own templates.
+            var t = r.DefaultTemplate.Trim();
+            if (t.Length > 0 && !TemplatesController.BuiltIns.Contains(t)
+                && !(Guid.TryParse(t, out var id) && await db.EntryTemplates.AnyAsync(x => x.Id == id && x.UserId == u.Id)))
+                return Problem400("Unknown template.");
+            u.DefaultTemplate = t.Length == 0 ? null : t;
+        }
         if (r.AiBlurTopics is not null)
         {
             var topics = BlurTopics.None;

@@ -12,6 +12,7 @@ import Feed from './pages/Feed';
 import Day from './pages/Day';
 import { installUnloadGuard } from './utils/unsaved';
 import { tagStore } from './utils/tagStore';
+import { templateStore } from './utils/templates';
 import { moodStore } from './utils/moodStore';
 import { applyAppearance } from './utils/appearance';
 
@@ -56,7 +57,7 @@ function SignedOutOnly({ children }: { children: ReactNode }) {
 function Root() {
   const { settings, status, locked } = useAuth();
   useEffect(() => { applyAppearance(settings?.theme, settings?.fontSize, settings?.pageWidth); }, [settings?.theme, settings?.fontSize, settings?.pageWidth]);
-  useEffect(() => { if (status === 'signedOut') { tagStore.clear(); moodStore.clear(); } }, [status]);
+  useEffect(() => { if (status === 'signedOut') { tagStore.clear(); moodStore.clear(); templateStore.clear(); } }, [status]);
   return (
     <>
       {/* Locked: the page stays underneath as it was (so nothing being written is lost), out of reach until unlocked. */}

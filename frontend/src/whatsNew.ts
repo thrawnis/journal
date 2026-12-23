@@ -18,6 +18,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     items: [
       'App lock: in Settings → Security, choose "Lock the app" after a few minutes away. When you come back, the app asks for your passkey, authenticator code or password before showing anything. You stay signed in, and anything you were writing is kept.',
       'Review: look back at a week, month or year. See how many days you wrote, your longest streak, a calendar of the days you wrote, and the tags, people and places that came up most. With AI on, it can also write a short recap. Find it in the account menu, or tap the counts at the top of your journal.',
+      'Templates and prompts: a blank day now offers templates (like a daily review or a gratitude list) and ideas for what to write about. Make your own templates in Settings → Templates, and choose one to offer first. With AI on, the ideas follow up on what you\'ve been writing about.',
       'For whoever runs the server: set BACKUP_ALERT_EMAIL to get an email if a backup fails or stops, and another when backups work again.',
     ],
   },

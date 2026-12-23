@@ -36,6 +36,10 @@ public class ApplicationUser : IdentityUser
     /// (without signing out). 0 = off.</summary>
     public int AppLockMinutes { get; set; }
 
+    /// <summary>The template offered first on a blank day: an <see cref="EntryTemplate"/> id, or a built-in's name ("gratitude"). Null = none.</summary>
+    [System.ComponentModel.DataAnnotations.MaxLength(64)]
+    public string? DefaultTemplate { get; set; }
+
     /// <summary>Saved searches (names and filters, as JSON), encrypted with the user's key (<see cref="Auth.Purpose.SavedSearches"/>).</summary>
     public string? SavedSearchesEncrypted { get; set; }
     /// <summary>First day shown in date pickers: 0 = Sunday, 1 = Monday.</summary>

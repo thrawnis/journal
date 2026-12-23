@@ -61,6 +61,10 @@ namespace Journal.Migrations
                     b.Property<int?>("DefaultJournalId")
                         .HasColumnType("integer");
 
+                    b.Property<string>("DefaultTemplate")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
                     b.Property<string>("Email")
                         .HasMaxLength(256)
                         .HasColumnType("character varying(256)");
@@ -423,6 +427,40 @@ namespace Journal.Migrations
                     b.HasIndex("TagId");
 
                     b.ToTable("EntryTags");
+                });
+
+            modelBuilder.Entity("Journal.Models.EntryTemplate", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ContentEncrypted")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("NameEncrypted")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("NameIndex")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId", "NameIndex")
+                        .IsUnique();
+
+                    b.ToTable("EntryTemplates");
                 });
 
             modelBuilder.Entity("Journal.Models.JournalEntry", b =>
@@ -947,6 +985,15 @@ namespace Journal.Migrations
                     b.Navigation("Entry");
 
                     b.Navigation("Tag");
+                });
+
+            modelBuilder.Entity("Journal.Models.EntryTemplate", b =>
+                {
+                    b.HasOne("Journal.Models.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Journal.Models.JournalEntry", b =>

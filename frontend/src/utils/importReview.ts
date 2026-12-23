@@ -167,7 +167,7 @@ export const wordCount = (s: string) => (s.match(/[\p{L}\p{N}][\p{L}\p{N}'’_-]
  * so the dry run's answer can be matched back to it. `which` picks the rows
  * (by default, the ones being imported).
  */
-export function toImportFile(days: ReviewDay[], which: (d: ReviewDay) => boolean = d => d.include): File {
+export function toImportFile(days: ReviewDay[], which: (d: ReviewDay) => boolean = d => d.include, templates?: { name: string; content: string }[] | null): File {
   const entries = days.filter(which).map(d => {
     const title = d.precision === 'day' ? '' : normalizeTitle(d.title);
     return {
@@ -181,7 +181,7 @@ export function toImportFile(days: ReviewDay[], which: (d: ReviewDay) => boolean
       ref: String(d.key),
     };
   });
-  const json = JSON.stringify({ format: 'journal-export', version: 1, exportedAt: new Date().toISOString(), entries });
+  const json = JSON.stringify({ format: 'journal-export', version: 1, exportedAt: new Date().toISOString(), entries, ...(templates?.length ? { templates } : {}) });
   return new File([json], 'reviewed-import.json', { type: 'application/json' });
 }
 

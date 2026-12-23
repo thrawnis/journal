@@ -58,7 +58,7 @@ public class TransferController(AppDbContext db, EntryService entries, TagServic
         {
             using var buffer = await BufferAsync(file);
             var parsed = JournalImport.Parse(file.FileName, buffer, fallback);
-            return Ok(new { days = Days(parsed.Entries), warnings = parsed.Warnings, undated = (string?)null });
+            return Ok(new { days = Days(parsed.Entries), warnings = parsed.Warnings, undated = (string?)null, templates = parsed.Templates });
         }
         catch (ImportFormatException ex) { return Problem400(ex.Message); }
     }
@@ -163,9 +163,14 @@ public class TransferController(AppDbContext db, EntryService entries, TagServic
             "txt" => File(System.Text.Encoding.UTF8.GetBytes(JournalExport.PlainText(items, options)), "text/plain; charset=utf-8", $"journal-{stamp}.txt"),
             "docx" => File(JournalExport.Docx(items, options), "application/vnd.openxmlformats-officedocument.wordprocessingml.document", $"journal-{stamp}.docx"),
             "zip" => File(JournalExport.Zip(items, options), "application/zip", $"journal-{stamp}.zip"),
-            _ => File(JournalExport.Json(items, options), "application/json", $"journal-{stamp}.json"),
+            _ => File(JournalExport.Json(items, options, await TemplatesAsync(key)), "application/json", $"journal-{stamp}.json"),
         };
     }
+
+    private async Task<List<JsonTemplate>> TemplatesAsync(Journal.Auth.UserKey key) =>
+        (await db.EntryTemplates.AsNoTracking().Where(t => t.UserId == UserId).ToListAsync())
+            .Select(t => new JsonTemplate(key.Decrypt(t.NameEncrypted, Journal.Auth.Purpose.TemplateName), key.Decrypt(t.ContentEncrypted, Journal.Auth.Purpose.TemplateContent)))
+            .OrderBy(t => t.Name, StringComparer.OrdinalIgnoreCase).ToList();
 
     /// <summary>
     /// Ratings belong to days: each goes on the first exported entry of its day, and a rated day
@@ -210,10 +215,11 @@ public class TransferController(AppDbContext db, EntryService entries, TagServic
             parsed = JournalImport.Parse(file.FileName, buffer, fallback);
         }
         catch (ImportFormatException ex) { return Problem400(ex.Message); }
-        if (parsed.Entries.Count == 0) return Problem400("Nothing to import was found in that file." + (parsed.Warnings.Count > 0 ? " " + parsed.Warnings[0] : ""));
+        if (parsed.Entries.Count == 0 && parsed.Templates is not { Count: > 0 }) return Problem400("Nothing to import was found in that file." + (parsed.Warnings.Count > 0 ? " " + parsed.Warnings[0] : ""));
 
         var result = await importer.ApplyAsync(UserId, parsed, mode, preview);
-        if (!preview) await audit.LogAsync(UserId, "IMPORT", $"{result.Created} new, {result.Appended} added to, {result.Replaced} replaced");
+        if (!preview) await audit.LogAsync(UserId, "IMPORT", $"{result.Created} new, {result.Appended} added to, {result.Replaced} replaced"
+            + (result.Templates > 0 ? $", {result.Templates} templates" : ""));
         return Ok(result);
     }
 }

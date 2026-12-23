@@ -162,6 +162,8 @@ public class FakeAi : IAiClient
             if (PlanReply is not null) return Task.FromResult(PlanReply);
             return Task.FromResult(user.Contains("beach") ? "{\"from\":null,\"to\":null,\"keywords\":[\"beach\",\"ocean\"]}" : "{\"keywords\":[]}");
         }
+        if (system.Contains("You suggest journaling prompts"))
+            return Task.FromResult("{\"prompts\":[\"What made you smile today?\",\"How did the hike go?\",\"What are you looking forward to?\"]}");
         if (system.Contains("You are reading part"))
         {
             Interlocked.Increment(ref NotesCalls);

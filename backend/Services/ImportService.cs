@@ -18,7 +18,7 @@ public enum ImportConflict { Separate, Append, Replace, Skip }
 /// month or year entry (with its title). <c>Ref</c> is the review screen's name for it, when it gave one.
 /// </summary>
 public record ImportDay(string Date, int Words, string Action, int Tags, string Preview, string Precision = "day", string? Title = null, string? Ref = null, int Photos = 0);
-public record ImportResult(int Created, int Appended, int Replaced, int Skipped, int Unchanged, List<ImportDay> Days, List<string> Warnings, bool DryRun, int Photos = 0);
+public record ImportResult(int Created, int Appended, int Replaced, int Skipped, int Unchanged, List<ImportDay> Days, List<string> Warnings, bool DryRun, int Photos = 0, int Templates = 0);
 
 /// <summary>
 /// Applies parsed import entries to the journal. Each is matched to an entry
@@ -158,7 +158,8 @@ public class ImportService(AppDbContext db, EntryService entries, TagService tag
             }
             db.ChangeTracker.Clear();
         }
-        return new ImportResult(created, appended, replaced, skipped, unchanged, days, warnings, dryRun, photosAdded);
+        var templatesAdded = await ImportTemplatesAsync(userId, key, parsed.Templates, dryRun);
+        return new ImportResult(created, appended, replaced, skipped, unchanged, days, warnings, dryRun, photosAdded, templatesAdded);
     }
 
     private async Task AddTagsAndSummaryAsync(string userId, UserKey key, ImportedEntry item, EntryRef target)
@@ -202,5 +203,27 @@ public class ImportService(AppDbContext db, EntryService entries, TagService tag
     {
         var plain = MarkdownText.ToPlainText(markdown).Replace('\n', ' ');
         return plain.Length <= 140 ? plain : plain[..137] + "…";
+    }
+
+    /// <summary>Adds the file's templates whose names this account doesn't have yet (up to the limit). Returns how many (would be) added.</summary>
+    private async Task<int> ImportTemplatesAsync(string userId, Journal.Auth.UserKey key, List<JsonTemplate>? templates, bool dryRun)
+    {
+        if (templates is not { Count: > 0 }) return 0;
+        var have = (await db.EntryTemplates.Where(t => t.UserId == userId).Select(t => t.NameIndex).ToListAsync()).ToHashSet();
+        var added = 0;
+        foreach (var t in templates)
+        {
+            var index = Controllers.TemplatesController.IndexOf(key, t.Name);
+            if (!have.Add(index) || have.Count > Controllers.TemplatesController.MaxTemplates) continue;
+            added++;
+            if (dryRun) continue;
+            db.EntryTemplates.Add(new EntryTemplate
+            {
+                UserId = userId, NameEncrypted = key.Encrypt(t.Name.Trim(), Journal.Auth.Purpose.TemplateName), NameIndex = index,
+                ContentEncrypted = key.Encrypt(EntryService.Normalize(t.Content), Journal.Auth.Purpose.TemplateContent),
+            });
+        }
+        if (!dryRun && added > 0) await db.SaveChangesAsync();
+        return added;
     }
 }

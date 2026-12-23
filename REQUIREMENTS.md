@@ -15,6 +15,12 @@ flexibility, ease of use.**
   - Restoring is documented.
   - Alerts: with `BACKUP_ALERT_EMAIL` and SMTP set, the server owner is emailed once when a backup fails or none has finished for over a day (30 h), and once more when they work again. No journal text.
 
+## Templates and prompts
+- A blank entry offers "Use a template" (the person's own, then the app's: daily review, gratitude, three good things, morning pages, weekly review, travel day) and "Need an idea?" (a writing prompt; "Write about this" puts it in as a quote). Picking one is an ordinary edit, saved like typing; the help goes once writing starts.
+- Settings → Templates: make, edit and delete templates (name + Markdown, encrypted with the account's key; names unique per account), start from one of the app's, and choose one to offer first on a blank day ("Start with …").
+- For people who opted into AI, prompts come from the AI, which sees only the summaries of the last two weeks (never whole entries or blurred entries). Nothing is stored.
+- Templates are kept in the JSON export and come back with its import (names already used are skipped); they're deleted with the account.
+
 ## Reviews
 - `/review` (account menu, or the counts at the top of the journal): a look back at a week, month or year, stepping back and forward.
   - Days written (of the days so far), entries, words and the longest streak, each compared with the period before.
@@ -159,10 +165,6 @@ import, and never sent anywhere without the person choosing it.
   what you wrote.
 - **Attachments:** add small files (PDFs, tickets) to an entry, encrypted with
   the account's key like photos, and included in exports and imports.
-- **Prompts and templates:** optional starting points such as gratitude
-  lists, a daily review or "three good things".
-  - Each person can make their own templates and choose one for new days.
-  - For people who opted into AI, suggested prompts.
 - **Printable book export:** a nicely laid-out PDF of a chosen date range
   (a year, a trip), with a title page and photos, ready to print or keep.
 - **Trusted contact:** a person someone chooses who can receive an export of

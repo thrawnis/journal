@@ -22,6 +22,8 @@ interface Props {
   /** Blurred text is hidden: blurred parts stay blurred, and selecting one asks to show them (onReveal). */
   blurHidden?: boolean;
   onReveal?: () => void;
+  /** Start on a new, empty paragraph after the text (after inserting a prompt, so writing doesn't continue inside it). */
+  newLineAtEnd?: boolean;
 }
 
 /**
@@ -57,7 +59,7 @@ export default function Editor(props: Props) {
   );
 }
 
-function RichEditor({ initial, onChange, onBlur, autoFocus, placeholder, onModeChange, onLossy, label, blurHidden, onReveal }: Props & { onLossy: () => void }) {
+function RichEditor({ initial, onChange, onBlur, autoFocus, placeholder, onModeChange, onLossy, label, blurHidden, onReveal, newLineAtEnd }: Props & { onLossy: () => void }) {
   const baseline = useRef<string | null>(null);
   const editor = useEditor({
     extensions: editorExtensions(placeholder ?? ''),
@@ -91,10 +93,14 @@ function RichEditor({ initial, onChange, onBlur, autoFocus, placeholder, onModeC
     const id = requestAnimationFrame(() => {
       if (editor.isDestroyed) return;
       focusDom(editor);
-      editor.commands.command(({ tr }) => { tr.setSelection(Selection.atEnd(tr.doc)); return true; });
+      editor.commands.command(({ tr, state }) => {
+        if (newLineAtEnd) tr.insert(tr.doc.content.size, state.schema.nodes.paragraph.create());
+        tr.setSelection(Selection.atEnd(tr.doc));
+        return true;
+      });
     });
     return () => cancelAnimationFrame(id);
-  }, [editor, autoFocus]);
+  }, [editor, autoFocus]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <>
@@ -104,9 +110,9 @@ function RichEditor({ initial, onChange, onBlur, autoFocus, placeholder, onModeC
   );
 }
 
-function MarkdownEditor({ initial, onChange, onBlur, autoFocus, placeholder, onModeChange, richAllowed, label, blurHidden, onReveal }: Props & { richAllowed: boolean }) {
+function MarkdownEditor({ initial, onChange, onBlur, autoFocus, placeholder, onModeChange, richAllowed, label, blurHidden, onReveal, newLineAtEnd }: Props & { richAllowed: boolean }) {
   const ref = useRef<HTMLTextAreaElement>(null);
-  const [value, setValue] = useState(initial);
+  const [value, setValue] = useState(newLineAtEnd && initial.trim() ? `${initial.trimEnd()}\n\n` : initial);
   // Markdown shows blurred parts as plain text, so they must be shown first.
   const covered = !!blurHidden && hasMarks(value);
   useEffect(() => {

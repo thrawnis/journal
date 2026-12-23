@@ -16,6 +16,7 @@ import { getEditorMode, setEditorMode } from '../utils/preferences';
 import type { EditorMode } from './Editor';
 import MarkdownView from './MarkdownView';
 import TagEditor from './TagEditor';
+import StartHelp from './StartHelp';
 import PhotoGallery, { AddPhotos } from './PhotoGallery';
 import RevisionsDialog from './RevisionsDialog';
 import PeriodDialog from './PeriodDialog';
@@ -63,6 +64,11 @@ export default function DayCard({ date, entry, today, onEntryChange, startEditin
   const [saveDetail, setSaveDetail] = useState<string>();
   const [conflict, setConflict] = useState<{ current: Entry | null } | null>(null);
   const [editorKey, setEditorKey] = useState(0);
+  // Text put in from a template or prompt: what the editor opens with (until editing ends), and whether it's a prompt.
+  const [inserted, setInserted] = useState<{ text: string; prompt: boolean } | null>(null);
+  const pendingInsert = useRef<string | null>(null);
+  // Something has been written in the open editor (so the template and prompt help goes away).
+  const [typed, setTyped] = useState(false);
   const [mode, setMode] = useState<EditorMode>(getEditorMode);
   const [menuOpen, setMenuOpen] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
@@ -127,6 +133,8 @@ export default function DayCard({ date, entry, today, onEntryChange, startEditin
       onConflict: cur => setConflict({ current: cur }),
     }, { version: current?.version ?? 0, content: current?.content ?? '' });
     saverRef.current = saver;
+    // A template or prompt was just put in: an edit like any other.
+    if (pendingInsert.current !== null) { saver.update(pendingInsert.current); pendingInsert.current = null; }
     const off = unsaved.add(saver);
     return () => {
       void saver.flush().finally(() => { saver.dispose(); off(); });
@@ -167,7 +175,18 @@ export default function DayCard({ date, entry, today, onEntryChange, startEditin
     }
     setEditing(false);
     setSaveState('idle');
+    setInserted(null);
+    setTyped(false);
   }, []);
+
+  // Start from a template or prompt: opens the editor with it (a blank entry only).
+  const insert = (text: string, prompt: boolean) => {
+    pendingInsert.current = text;
+    setInserted({ text, prompt });
+    setTyped(true);
+    setEditorKey(k => k + 1);
+    setEditing(true);
+  };
 
   // Blurred text hidden again (timed out, "Blur again"): a blurred entry being edited closes, saved, so it's blurred again.
   useEffect(() => {
@@ -423,16 +442,21 @@ export default function DayCard({ date, entry, today, onEntryChange, startEditin
 
       <div className={styles.body}>
         {editing
-          ? <Suspense fallback={<p className="muted"><span className="spinner" /> Opening the editor…</p>}><Editor key={editorKey} initial={content} mode={mode} onModeChange={changeMode} autoFocus
+          ? <Suspense fallback={<p className="muted"><span className="spinner" /> Opening the editor…</p>}>
+            {empty && !typed && <StartHelp onInsert={insert} isDay={!isPeriod} />}
+            <Editor key={editorKey} initial={inserted?.text ?? content} newLineAtEnd={inserted?.prompt} mode={mode} onModeChange={changeMode} autoFocus
               label={`Journal entry for ${name}`}
               placeholder={isToday ? 'How was today?' : isPeriod ? 'What do you remember?' : 'What happened this day?'}
-              onChange={md => saverRef.current?.update(md)}
+              onChange={md => { saverRef.current?.update(md); setTyped(md.trim().length > 0); }}
               onBlur={() => void saverRef.current?.flush()}
               blurHidden={!blurShown} onReveal={() => void revealBlurred()} /></Suspense>
           : empty
-            ? <button type="button" className={styles.empty} onClick={() => void startEdit()}>
-                {isToday ? 'How was today? Tap to write…' : 'Nothing written yet. Tap to write…'}
-              </button>
+            ? <>
+                <StartHelp onInsert={insert} isDay={!isPeriod} />
+                <button type="button" className={styles.empty} onClick={() => void startEdit()}>
+                  {isToday ? 'How was today? Tap to write…' : 'Nothing written yet. Tap to write…'}
+                </button>
+              </>
             : <div className={styles.read} onDoubleClick={() => void startEdit()}><MarkdownView markdown={content} blurred={blurredWhole} /></div>}
       </div>
 

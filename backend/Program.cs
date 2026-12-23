@@ -181,6 +181,7 @@ builder.Services.AddSingleton<AiAskJobs>();
 builder.Services.AddHostedService<AiBackgroundService>();
 builder.Services.AddHostedService<MaintenanceService>();
 builder.Services.AddSingleton<BackupMonitor>();
+builder.Services.AddScoped<Journal.Services.Ai.AiPrompts>();
 builder.Services.AddHostedService<BackupMonitorService>();
 builder.Services.AddSingleton<Journal.Services.Email.IEmailSender, Journal.Services.Email.SmtpEmailSender>();
 builder.Services.AddScoped<Journal.Services.Email.Reminders>();

@@ -23,7 +23,8 @@ public record ImportedEntry(DateOnly Date, string Markdown, List<string> Tags, s
 /// <summary>What a heading says about when: the period, a title for month and year entries, and a note for the review screen.</summary>
 public record HeadingDate(Period Period, string? Title, string? Note);
 
-public record ImportParseResult(List<ImportedEntry> Entries, List<string> Warnings);
+/// <summary>Templates come only from a JSON export (where they're kept).</summary>
+public record ImportParseResult(List<ImportedEntry> Entries, List<string> Warnings, List<JsonTemplate>? Templates = null);
 
 /// <summary>
 /// Reads journal files: Markdown, plain text, Word, a zip of any of those, or
@@ -44,15 +45,16 @@ public static partial class JournalImport
     {
         var warnings = new List<string>();
         var entries = new List<ImportedEntry>();
-        ParseFile(fileName, content, defaultDate, entries, warnings, insideZip: false);
-        return new ImportParseResult(Merge(entries), warnings);
+        var templates = new List<JsonTemplate>();
+        ParseFile(fileName, content, defaultDate, entries, warnings, insideZip: false, templates: templates);
+        return new ImportParseResult(Merge(entries), warnings, templates.Count > 0 ? templates : null);
     }
 
     private static void ParseFile(string fileName, Stream content, DateOnly? defaultDate, List<ImportedEntry> entries, List<string> warnings, bool insideZip,
-        Func<string, string, byte[]?>? resolve = null)
+        Func<string, string, byte[]?>? resolve = null, List<JsonTemplate>? templates = null)
     {
         var before = entries.Count;
-        ParseOne(fileName, content, defaultDate, entries, warnings, insideZip, resolve);
+        ParseOne(fileName, content, defaultDate, entries, warnings, insideZip, resolve, templates);
         var ext = Path.GetExtension(fileName).ToLowerInvariant();
         if (ext is ".json" or ".zip") return;
         for (var i = before; i < entries.Count; i++)
@@ -69,7 +71,7 @@ public static partial class JournalImport
     [GeneratedRegex(@"(?m)^[ \t]*Photos: \d+ \(not in plain-text exports[^\n]*\)[ \t]*$\n?")] private static partial Regex PhotosNote();
 
     private static void ParseOne(string fileName, Stream content, DateOnly? defaultDate, List<ImportedEntry> entries, List<string> warnings, bool insideZip,
-        Func<string, string, byte[]?>? resolve)
+        Func<string, string, byte[]?>? resolve, List<JsonTemplate>? templates = null)
     {
         var ext = Path.GetExtension(fileName).ToLowerInvariant();
         var nameDate = DateFromFileName(fileName);
@@ -79,7 +81,7 @@ public static partial class JournalImport
                 ParseZip(content, defaultDate, entries, warnings);
                 break;
             case ".json":
-                entries.AddRange(ParseJson(ReadText(content), fileName));
+                entries.AddRange(ParseJson(ReadText(content), fileName, templates));
                 break;
             case ".md" or ".markdown" or ".mdown":
                 entries.AddRange(ParseMarkdown(ReadText(content), nameDate ?? defaultDate, fileName, warnings));
@@ -167,13 +169,21 @@ public static partial class JournalImport
     }
 
     // ── JSON (this app's export) ─────────────────────────────────────────────
-    private static IEnumerable<ImportedEntry> ParseJson(string json, string fileName)
+    private static List<ImportedEntry> ParseJson(string json, string fileName, List<JsonTemplate>? templates)
     {
         JsonExport? doc;
         try { doc = JsonSerializer.Deserialize<JsonExport>(json, new JsonSerializerOptions { PropertyNameCaseInsensitive = true }); }
         catch (JsonException) { throw new ImportFormatException($"{fileName} isn't a journal JSON export."); }
         if (doc?.Format != JsonExport.FormatName || doc.Entries is null)
             throw new ImportFormatException($"{fileName} isn't a journal JSON export.");
+        foreach (var t in doc.Templates ?? [])
+            if (!string.IsNullOrWhiteSpace(t?.Name) && t.Name.Trim().Length <= 80 && (t.Content ?? "").Length <= 20_000)
+                templates?.Add(new JsonTemplate(t.Name.Trim(), t.Content ?? ""));
+        return [.. JsonEntries(doc)];
+    }
+
+    private static IEnumerable<ImportedEntry> JsonEntries(JsonExport doc)
+    {
         foreach (var e in doc.Entries)
         {
             if (!Period.TryParse(e.Date, out var p)) continue;

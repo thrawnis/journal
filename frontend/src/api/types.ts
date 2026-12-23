@@ -96,7 +96,12 @@ export interface Settings {
   aiBlurTopics: BlurTopic[];
   /** App lock: minutes away before the app asks for a passkey, code or password again (0 = off). */
   appLockMinutes: number;
+  /** The template offered first on a blank day: a built-in's id or one of the person's own; null = none. */
+  defaultTemplate?: string | null;
 }
+
+/** One of the person's writing templates (Markdown). */
+export interface Template { id: string; name: string; content: string }
 
 export type TagKind = 'topic' | 'person' | 'place' | 'journal';
 export interface TagSummary {
@@ -150,7 +155,7 @@ export interface ParsedDay {
   photos?: string[] | null;
   blurred?: boolean;
 }
-export interface ParsedImport { days: ParsedDay[]; warnings: string[]; undated: string | null }
+export interface ParsedImport { days: ParsedDay[]; warnings: string[]; undated: string | null; templates?: { name: string; content: string }[] | null }
 export type AiImportStatus =
   | { status: 'running'; done: number; total: number }
   | { status: 'failed'; error: string }
@@ -162,6 +167,8 @@ export interface ImportResult {
   created: number; appended: number; replaced: number; skipped: number; unchanged: number;
   /** Photos added. */
   photos?: number;
+  /** Writing templates added (from a JSON export). */
+  templates?: number;
   days: ImportDay[]; warnings: string[]; dryRun: boolean;
 }
 

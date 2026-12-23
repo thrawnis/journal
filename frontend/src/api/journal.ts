@@ -3,7 +3,7 @@ import api from './client';
 /** What to do with an imported entry that matches one already in the journal but doesn't repeat its text. */
 export type ImportConflict = 'separate' | 'append' | 'replace' | 'skip';
 import type {
-  ActivityItem, AiImportStatus, PrivateStatus, AiStatus, AskProgress, AskResponse, AskTurn, Entry, FeedPage, ImportResult, ParsedImport, ReminderStatus, Revision, SavedSearch, SearchResponse, Settings, TagSummary, TrashedEntry, FeedFilter, Backlink, PersonOrPlace, TagKind, JournalColor, Review,
+  ActivityItem, AiImportStatus, PrivateStatus, AiStatus, AskProgress, AskResponse, AskTurn, Entry, FeedPage, ImportResult, ParsedImport, ReminderStatus, Revision, SavedSearch, SearchResponse, Settings, TagSummary, TrashedEntry, FeedFilter, Backlink, PersonOrPlace, TagKind, JournalColor, Review, Template,
 } from './types';
 
 /** The feed's tags filter: its tags, plus the journal chosen in the switcher (a journal is a tag). */
@@ -159,6 +159,13 @@ const sleep = (ms: number, signal?: AbortSignal) => new Promise<void>((resolve, 
   signal?.addEventListener('abort', onAbort, { once: true });
 });
 
+export const templatesApi = {
+  list: () => api.get<Template[]>('/templates').then(r => r.data),
+  create: (name: string, content: string) => api.post<Template>('/templates', { name, content }).then(r => r.data),
+  update: (id: string, name: string, content: string) => api.put<Template>(`/templates/${id}`, { name, content }).then(r => r.data),
+  remove: (id: string) => api.delete(`/templates/${id}`),
+};
+
 export const reviewApi = {
   get: (from: string, to: string, compare?: { from: string; to: string }) =>
     api.get<Review>('/review', { params: { from, to, compareFrom: compare?.from, compareTo: compare?.to } }).then(r => r.data),
@@ -192,6 +199,8 @@ export const aiApi = {
       signal?.removeEventListener('abort', stop);
     }
   },
+  /** Writing prompts for today, following up on recent entries' summaries. */
+  prompts: (today: string) => api.post<{ prompts: string[] }>('/ai/prompts', null, { params: { today } }).then(r => r.data.prompts),
   /** Queues every entry whose AI processing failed, for the next background pass. */
   retry: () => api.post<{ queued: number }>('/ai/retry').then(r => r.data),
   deleteData: () => api.delete<{ entries: number }>('/ai/data').then(r => r.data),
@@ -199,7 +208,7 @@ export const aiApi = {
 
 export const settingsApi = {
   get: () => api.get<Settings>('/settings').then(r => r.data),
-  update: (s: Partial<Pick<Settings, 'theme' | 'fontSize' | 'pageWidth' | 'weekStartsOn' | 'timeZoneId' | 'aiEnabled' | 'aiAutoSummary' | 'aiAutoTags' | 'aiSearch' | 'moodEnabled' | 'aiBlurSuggest' | 'aiBlurTopics'>>) =>
+  update: (s: Partial<Pick<Settings, 'theme' | 'fontSize' | 'pageWidth' | 'weekStartsOn' | 'timeZoneId' | 'aiEnabled' | 'aiAutoSummary' | 'aiAutoTags' | 'aiSearch' | 'moodEnabled' | 'aiBlurSuggest' | 'aiBlurTopics' | 'defaultTemplate'>>) =>
     api.put<Settings>('/settings', s).then(r => r.data),
   activity: () => api.get<ActivityItem[]>('/activity').then(r => r.data),
   deleteAccount: (reauthToken: string, confirmUserName: string) => api.post('/account/delete', { reauthToken, confirmUserName }),

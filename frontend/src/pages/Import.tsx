@@ -15,6 +15,7 @@ import {
 } from '../utils/importReview';
 import { monthNames, periodLabel, validPeriod } from '../utils/period';
 import { tagStore } from '../utils/tagStore';
+import { templateStore } from '../utils/templates';
 import { isJournal } from '../utils/journals';
 import MarkdownView from '../components/MarkdownView';
 import Icon from '../components/Icon';
@@ -70,6 +71,8 @@ export default function Import() {
   const [busy, setBusy] = useState(false);
   const [days, setDays] = useState<ReviewDay[]>([]);
   const [warnings, setWarnings] = useState<string[]>([]);
+  // Writing templates in the file (only JSON exports have them): added with the import, skipping names already used.
+  const [templates, setTemplates] = useState<{ name: string; content: string }[]>([]);
   const [conflict, setConflict] = useState<ImportConflict>('separate');
   // The dry run for exactly these rows and this choice (anything else is out of date).
   const [check, setCheck] = useState<{ days: ReviewDay[]; conflict: ImportConflict; result: ImportResult } | null>(null);
@@ -96,6 +99,7 @@ export default function Import() {
     setDays(rows);
     tagStore.ensure();
     setWarnings(parsed.warnings);
+    setTemplates(parsed.templates ?? []);
     setCheck(null);
     setEditing(null);
     setShow('all');
@@ -199,7 +203,8 @@ export default function Import() {
       if (conflict === 'replace' && preview.replaced > 0 && !(await confirmDialog(
         `Replace the text of ${plural(preview.replaced, 'entry', 'entries')} already in your journal?\n\nThe current text is kept in each entry's earlier versions.`,
         { confirmLabel: 'Replace', danger: true }))) return;
-      const result = await transferApi.import(toImportFile(days), conflict, false);
+      const result = await transferApi.import(toImportFile(days, undefined, templates), conflict, false);
+      if (result.templates) templateStore.clear();
       void tagStore.refresh().catch(() => undefined);
       setDays([]);
       setStep({ kind: 'finished', result });
@@ -210,7 +215,7 @@ export default function Import() {
 
   const startOver = async () => {
     if (days.length && !(await confirmDialog('Start again? The changes you made here will be lost.', { confirmLabel: 'Start again' }))) return;
-    setDays([]); setWarnings([]); setCheck(null); setFile(null); setError(undefined);
+    setDays([]); setWarnings([]); setTemplates([]); setCheck(null); setFile(null); setError(undefined);
     if (fileRef.current) fileRef.current.value = '';
     setStep({ kind: 'choose' });
   };
@@ -226,7 +231,7 @@ export default function Import() {
       <div className={styles.page}>
         <section className={`card ${styles.card}`}>
           <h1>Import finished</h1>
-          <p>{plural(r.created, 'new entry', 'new entries')}, {r.appended} added to, {r.replaced} replaced, {r.skipped + r.unchanged} left as they were.{r.photos ? ` ${plural(r.photos, 'photo', 'photos')} added.` : ''}</p>
+          <p>{plural(r.created, 'new entry', 'new entries')}, {r.appended} added to, {r.replaced} replaced, {r.skipped + r.unchanged} left as they were.{r.photos ? ` ${plural(r.photos, 'photo', 'photos')} added.` : ''}{r.templates ? ` ${plural(r.templates, 'template', 'templates')} added.` : ''}</p>
           <div className="row">
             <Link className="btn btn-primary" to="/">Open my journal</Link>
             <button type="button" className="btn" onClick={() => setStep({ kind: 'choose' })}>Import another file</button>
@@ -363,6 +368,7 @@ export default function Import() {
             </div>
           </div>
         )}
+        {templates.length > 0 && <p className="hint">This file also has {plural(templates.length, 'writing template', 'writing templates')}: {templates.length === 1 ? 'it comes' : 'they come'} along (any with a name you already use is left out).</p>}
         {warnings.length > 0 && <ul className={`notice notice-warn ${styles.warnings}`}>{warnings.slice(0, 10).map((w, i) => <li key={i}>{w}</li>)}</ul>}
       </section>
 

@@ -13,6 +13,7 @@ namespace Journal.Controllers;
 /// starred entries and ratings. No entry text (the AI recap, for people who opted in, goes through Ask).
 /// </summary>
 [Authorize]
+[ApiController]
 [Route("api/review")]
 public class ReviewController(AppDbContext db, EntryService entries, TagService tags) : ApiControllerBase
 {

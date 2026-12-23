@@ -17,7 +17,7 @@ namespace Journal.Controllers;
 [ApiController]
 [Authorize]
 [Route("api/ai")]
-public class AiController(AppDbContext db, IAiClient ai, AiEntryProcessor processor, AiTagClassifier classifier, AiAskJobs asks, BusyTracker busy, AuditService audit) : ApiControllerBase
+public class AiController(AppDbContext db, IAiClient ai, AiEntryProcessor processor, AiTagClassifier classifier, AiAskJobs asks, BusyTracker busy, AuditService audit, AiPrompts prompts) : ApiControllerBase
 {
     private async Task<(ApplicationUser? user, IActionResult? refusal)> AllowedAsync()
     {
@@ -89,6 +89,22 @@ public class AiController(AppDbContext db, IAiClient ai, AiEntryProcessor proces
             using var _ = busy.Ai();
             var (people, places) = await classifier.ClassifyAsync(user!, ct);
             return Ok(new { people, places });
+        }
+        catch (AiUnavailableException ex) { return StatusCode(502, new { message = ex.Message }); }
+    }
+
+    /// <summary>Writing prompts for today, following up on the last couple of weeks' summaries.</summary>
+    [HttpPost("prompts")]
+    [EnableRateLimiting("ai")]
+    public async Task<IActionResult> Prompts([FromQuery] string? today, CancellationToken ct)
+    {
+        var (user, refusal) = await AllowedAsync();
+        if (refusal is not null) return refusal;
+        var day = EntriesController.TryDate(today, out var d) ? d : DateOnly.FromDateTime(DateTime.UtcNow);
+        try
+        {
+            using var _ = busy.Ai();
+            return Ok(new { prompts = await prompts.SuggestAsync(user!, day, ct) });
         }
         catch (AiUnavailableException ex) { return StatusCode(502, new { message = ex.Message }); }
     }
