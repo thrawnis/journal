@@ -158,6 +158,7 @@ public static class Purpose
     public const string Photo = "entry.photo";
     public const string PhotoThumb = "entry.photo-thumb";
     public const string VoiceNote = "entry.voice-note";
+    public const string DraftKey = "user.drafts-private-key";
     public const string RevisionContent = "entry.revision";
     public const string Summary = "entry.summary";
     public const string Embedding = "entry.embedding";

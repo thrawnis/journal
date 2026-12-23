@@ -183,6 +183,7 @@ builder.Services.AddHostedService<MaintenanceService>();
 builder.Services.AddSingleton<BackupMonitor>();
 builder.Services.AddScoped<ServerSettings>();
 builder.Services.AddScoped<VoiceNoteService>();
+builder.Services.AddScoped<OfflineDrafts>();
 builder.Services.AddSingleton<ITranscriber, Transcriber>();
 builder.Services.AddScoped<Journal.Services.Ai.AiPrompts>();
 builder.Services.AddHostedService<BackupMonitorService>();

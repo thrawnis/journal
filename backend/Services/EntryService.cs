@@ -285,6 +285,25 @@ public class EntryService(AppDbContext db, EncryptionService encryption, TagServ
         return new SaveResult(SaveStatus.Saved, entry);
     }
 
+    /// <summary>
+    /// Keeps text in an entry's history without changing the entry: an offline draft that would otherwise have been
+    /// saved over a newer version. The person can restore it from the history.
+    /// </summary>
+    public async Task KeepAsRevisionAsync(JournalEntry entry, string text, string reason)
+    {
+        var key = await KeyAsync(entry.UserId);
+        var t = Normalize(text);
+        db.EntryRevisions.Add(new EntryRevision
+        {
+            EntryId = entry.Id, UserId = entry.UserId, ContentEncrypted = key.Encrypt(t, Purpose.RevisionContent),
+            WordCount = MarkdownText.WordCount(t), SavedAt = DateTime.UtcNow, Reason = reason,
+        });
+        await db.SaveChangesAsync();
+        var excess = await db.EntryRevisions.Where(r => r.EntryId == entry.Id).OrderByDescending(r => r.SavedAt)
+            .Skip(MaxRevisionsPerEntry).Select(r => r.Id).ToListAsync();
+        if (excess.Count > 0) await db.EntryRevisions.Where(r => excess.Contains(r.Id)).ExecuteDeleteAsync();
+    }
+
     private async Task KeepRevisionAsync(UserKey key, JournalEntry entry, string oldText, string newText, string reason)
     {
         if (oldText.Length == 0) return;

@@ -15,3 +15,8 @@
 }
 .offline h1 { margin: 8px 0 0; font-size: 1.4rem; }
 .offline p { margin: 0 0 8px; max-width: 26rem; }
+
+.offlineWrite { width: 100%; max-width: var(--content-width); display: flex; flex-direction: column; gap: 6px; text-align: left; margin-top: 12px; }
+.offlineWrite label { font-weight: 600; }
+.offlineWrite textarea { width: 100%; min-height: 40vh; font: inherit; line-height: 1.6; padding: 12px; border-radius: var(--radius-sm); border: 1px solid var(--border); background: var(--surface); color: inherit; resize: vertical; }
+.offlineWrite p { margin: 0; min-height: 1.4em; font-size: 0.875rem; }

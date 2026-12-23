@@ -20,6 +20,7 @@ import StartHelp from './StartHelp';
 import PhotoGallery, { AddPhotos } from './PhotoGallery';
 import VoiceNotes, { RecordVoice } from './VoiceNotes';
 import { dictationMode } from '../utils/dictation';
+import { newDraftId, offlineDrafts } from '../utils/offlineDrafts';
 import RevisionsDialog from './RevisionsDialog';
 import PeriodDialog from './PeriodDialog';
 import { entryName, entryPath, isPeriodEntry, labelOf, rangeEnd } from '../utils/period';
@@ -112,6 +113,8 @@ export default function DayCard({ date, entry, today, onEntryChange, startEditin
   const key = entry ? entry.id : date;
   const keyRef = useRef(key);
   useLayoutEffect(() => { keyRef.current = key; }, [key]);
+  const dateRef = useRef(date);
+  useLayoutEffect(() => { dateRef.current = date; }, [date]);
   const label = entry ? labelOf(entry) : longDate(date);
   const name = isPeriod ? entryName(entry!) : label;
   const end = entry && rangeEnd(entry);
@@ -128,18 +131,27 @@ export default function DayCard({ date, entry, today, onEntryChange, startEditin
     if (!editing) return;
     const current = entryRef.current;
     // Saved by the card's current key: a new day's first save makes its entry, and later saves name that entry by its id.
+    // Unsaved writing is also kept on the device, sealed (offline writing), until the server has it.
+    const draftId = newDraftId();
     const saver = new EntrySaver({
       save: (text, base) => saveEntry(keyRef.current, text, base),
       onState: (s, d) => { setSaveState(s); setSaveDetail(d); },
       onSaved: e => { if (e) changeRef.current(keyRef.current, e); },
       onConflict: cur => setConflict({ current: cur }),
+      draft: {
+        keep: (text, base) => {
+          const e = entryRef.current;
+          void offlineDrafts.keep({ id: draftId, key: keyRef.current, period: e?.period ?? dateRef.current, baseVersion: base, text, label: e ? labelOf(e) : longDate(dateRef.current) });
+        },
+        clear: () => void offlineDrafts.drop(draftId),
+      },
     }, { version: current?.version ?? 0, content: current?.content ?? '' });
     saverRef.current = saver;
     // A template or prompt was just put in: an edit like any other.
     if (pendingInsert.current !== null) { saver.update(pendingInsert.current); pendingInsert.current = null; }
     const off = unsaved.add(saver);
     return () => {
-      void saver.flush().finally(() => { saver.dispose(); off(); });
+      void saver.flush().finally(() => { saver.dispose(); offlineDrafts.release(draftId); off(); });
       if (saverRef.current === saver) saverRef.current = null;
     };
   }, [editing, editorKey]);

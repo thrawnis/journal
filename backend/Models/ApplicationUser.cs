@@ -41,6 +41,11 @@ public class ApplicationUser : IdentityUser
     /// <summary>Writing goal: words a day (0 = none).</summary>
     public int GoalWordsPerDay { get; set; }
 
+    /// <summary>Offline writing: the drafts public key (SubjectPublicKeyInfo, base64) the person's devices seal drafts with ("" until first asked).</summary>
+    public string DraftPublicKey { get; set; } = "";
+    /// <summary>Its private key (PKCS#8), encrypted with the user's key (<see cref="Auth.Purpose.DraftKey"/>): only the server opens drafts.</summary>
+    public string DraftPrivateKeyEncrypted { get; set; } = "";
+
     /// <summary>The template offered first on a blank day: an <see cref="EntryTemplate"/> id, or a built-in's name ("gratitude"). Null = none.</summary>
     [System.ComponentModel.DataAnnotations.MaxLength(64)]
     public string? DefaultTemplate { get; set; }

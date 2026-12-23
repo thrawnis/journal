@@ -13,6 +13,7 @@ import { NO_FILTER, describeFilter, filterKey, isFiltered, parseFilter, withFilt
 import JournalSwitcher from '../components/JournalSwitcher';
 import PrivateToggle from '../components/PrivateToggle';
 import { privateJournals } from '../utils/privateJournals';
+import { draftsSynced } from '../utils/offlineDrafts';
 import FeedFilters from '../components/FeedFilters';
 import { addDays, shortDate } from '../utils/dates';
 import DayCard from '../components/DayCard';
@@ -39,7 +40,8 @@ export default function FeedPage() {
   const [params] = useSearchParams();
   // Showing or hiding private journals starts fresh too.
   const privacy = useSyncExternalStore(privateJournals.subscribe, privateJournals.version);
-  return <Feed key={`${filterKey(parseFilter(params))}|${params.get('date') ?? ''}|${privacy}`} />;
+  const synced = useSyncExternalStore(draftsSynced.subscribe, draftsSynced.version);
+  return <Feed key={`${filterKey(parseFilter(params))}|${params.get('date') ?? ''}|${privacy}|${synced}`} />;
 }
 
 function Feed() {

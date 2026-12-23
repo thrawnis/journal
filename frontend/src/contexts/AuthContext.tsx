@@ -9,6 +9,7 @@ import { unsaved } from '../utils/unsaved';
 import { clearAskHistory } from '../utils/askStore';
 import { photoCache } from '../utils/photoCache';
 import { voiceCache } from '../utils/voiceCache';
+import { offlineDrafts } from '../utils/offlineDrafts';
 import { blurReveal } from '../utils/blur';
 import { privateJournals } from '../utils/privateJournals';
 import { dialogStore } from '../utils/dialogs';
@@ -41,6 +42,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     clearAskHistory();
     photoCache.clear();
     voiceCache.clear();
+    void offlineDrafts.stop();
     privateJournals.clear();
     blurReveal.hide();
     dialogStore.clearAll();

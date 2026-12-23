@@ -1,3 +1,4 @@
+import DraftSync from './components/DraftSync';
 import { lazy, Suspense, useEffect, type ReactNode } from 'react';
 import { createBrowserRouter, Navigate, Outlet, RouterProvider, useLocation } from 'react-router-dom';
 import { AuthProvider } from './contexts/AuthContext';
@@ -67,6 +68,7 @@ function Root() {
         <Suspense fallback={<Splash />}><Outlet /></Suspense>
         <DialogHost />
         <ReauthHost />
+        <DraftSync />
       </div>
       {locked && <LockScreen />}
     </>
