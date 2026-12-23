@@ -15,6 +15,12 @@ flexibility, ease of use.**
   - Restoring is documented.
   - Alerts: with `BACKUP_ALERT_EMAIL` and SMTP set, the server owner is emailed once when a backup fails or none has finished for over a day (30 h), and once more when they work again. No journal text.
 
+## Printable book
+- `/book` (Settings → Import & export → Make a book…): choose dates (empty for all) and optionally one journal, then see the journal laid out like a book: a title page (title, defaulting to the journal's name, and a subtitle, defaulting to the dates), contents (years and their months), a page per year, a heading per month, and each entry with its date, title and photos.
+- Options, applied as you change them: new page for each year, month or entry; text size; photos; tags and journals; AI summaries; day ratings; blurred writing (left out by default: passages become "…", wholly blurred entries are skipped; including it needs blurred text to be shown, i.e. a fresh identity check).
+- "Print or save as PDF" opens the browser's print window, which prints only the book (no app chrome).
+- Read from the JSON export (with `journal=` for one journal: its entries, and ratings only for its days) into memory; nothing is stored or sent elsewhere. Private journals only while shown, like every export.
+
 ## Admin page
 - `/admin`, in the account menu for admins only (the first account; the Admin role).
 - Server: backup status (last good backup, its size, the last error, whether alerts are on), whether email, AI and single sign-on are set up (with "Send a test email" and "Test the AI", which sends no one's writing), and who can make accounts (first-only, open, closed; overrides `REGISTRATION_MODE`).
@@ -176,8 +182,6 @@ import, and never sent anywhere without the person choosing it.
   what you wrote.
 - **Attachments:** add small files (PDFs, tickets) to an entry, encrypted with
   the account's key like photos, and included in exports and imports.
-- **Printable book export:** a nicely laid-out PDF of a chosen date range
-  (a year, a trip), with a title page and photos, ready to print or keep.
 - **Trusted contact:** a person someone chooses who can receive an export of
   their journal after a long period of inactivity.
   - The owner sets the waiting period and can cancel any time.

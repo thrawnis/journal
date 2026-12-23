@@ -219,3 +219,12 @@ article[data-jumped] { animation: jumped 2.4s ease-out; }
 .blurred-entry > .prose { filter: blur(6px); pointer-events: none; max-height: 12rem; overflow: hidden; }
 .blurred-entry-show { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); box-shadow: var(--shadow); }
 @media print { .blurred, .blurred-entry > .prose { filter: none; } }
+
+/* Printing the printable book (utils/printBook.ts): only the book and the elements above it. */
+@media print {
+  html[data-book] [data-print-path] > :not([data-print-path]):not([data-print-book]) { display: none !important; }
+  html[data-book] [data-print-path] {
+    margin: 0 !important; padding: 0 !important; max-width: none !important; width: auto !important; min-height: 0 !important;
+    border: 0 !important; box-shadow: none !important; background: #fff !important; overflow: visible !important; display: block !important;
+  }
+}

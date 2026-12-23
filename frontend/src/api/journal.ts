@@ -226,12 +226,12 @@ export const settingsApi = {
 };
 
 export type ExportFormat = 'md' | 'txt' | 'docx' | 'zip' | 'json';
-export interface ExportParams { format: ExportFormat; from?: string; to?: string; tags: boolean; summaries: boolean }
+export interface ExportParams { format: ExportFormat; from?: string; to?: string; tags: boolean; summaries: boolean; journal?: number }
 
 export const transferApi = {
   export: async (p: ExportParams) => {
     const r = await api.get<Blob>('/export', {
-      params: { format: p.format, from: p.from || undefined, to: p.to || undefined, tags: p.tags, summaries: p.summaries },
+      params: { format: p.format, from: p.from || undefined, to: p.to || undefined, tags: p.tags, summaries: p.summaries, journal: p.journal },
       responseType: 'blob',
     });
     const disposition = String(r.headers['content-disposition'] ?? '');

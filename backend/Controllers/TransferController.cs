@@ -125,7 +125,7 @@ public class TransferController(AppDbContext db, EntryService entries, TagServic
     [HttpGet("export")]
     [EnableRateLimiting("export")]
     public async Task<IActionResult> Export([FromQuery] string format = "md", [FromQuery] string? from = null, [FromQuery] string? to = null,
-        [FromQuery(Name = "tags")] bool includeTags = true, [FromQuery] bool summaries = true)
+        [FromQuery(Name = "tags")] bool includeTags = true, [FromQuery] bool summaries = true, [FromQuery] int? journal = null)
     {
         format = format.ToLowerInvariant() switch { "markdown" => "md", "word" => "docx", var f => f };
         if (format is not ("md" or "txt" or "docx" or "zip" or "json")) return Problem400("Choose md, txt, docx, zip or json.");
@@ -135,6 +135,7 @@ public class TransferController(AppDbContext db, EntryService entries, TagServic
         DateOnly? fromDate = null, toDate = null;
         if (!string.IsNullOrEmpty(from)) { if (!EntriesController.TryDate(from, out var f)) return Problem400("Dates look like 2026-12-02."); q = q.Where(e => e.PeriodEnd >= f); fromDate = f; }
         if (!string.IsNullOrEmpty(to)) { if (!EntriesController.TryDate(to, out var t)) return Problem400("Dates look like 2026-12-02."); q = q.Where(e => e.EntryDate <= t); toDate = t; }
+        if (journal is not null) q = q.Where(e => e.Tags.Any(t => t.TagId == journal));   // one journal's entries (the printable book)
         var list = await q.OrderBy(e => e.EntryDate).ThenByDescending(Period.RankOf).ThenBy(e => e.CreatedAt).ToListAsync();
         var key = await entries.KeyAsync(UserId);
         var names = await tags.NamesAsync(UserId, key);
@@ -152,7 +153,9 @@ public class TransferController(AppDbContext db, EntryService entries, TagServic
             e.Precision, e.Precision == DatePrecision.Day ? null : EntryService.DecryptTitle(key, e), e.Starred, null,
             e.Tags.Where(t => names.Journals.ContainsKey(t.TagId)).Select(t => new JournalRef(names[t.TagId], names.Journals[t.TagId]))
                 .OrderBy(j => j.Name, StringComparer.OrdinalIgnoreCase).ToList(), e.PeriodEnd, pictures.GetValueOrDefault(e.Id), e.Blurred)).ToList();
-        items = WithRatings(items, (await entries.MoodsAsync(UserId)).Where(m => (fromDate is null || m.Key >= fromDate) && (toDate is null || m.Key <= toDate)));
+        var days = journal is null ? null : items.Where(x => x.Precision == DatePrecision.Day).Select(x => x.Date).ToHashSet();
+        items = WithRatings(items, (await entries.MoodsAsync(UserId)).Where(m => (fromDate is null || m.Key >= fromDate) && (toDate is null || m.Key <= toDate)
+            && (days is null || days.Contains(m.Key))));   // with a journal, only its days' ratings
         var options = new ExportOptions(includeTags, summaries);
         var stamp = DateTime.UtcNow.ToString("yyyy-MM-dd");
         await audit.LogAsync(UserId, "EXPORT", $"{format}, {items.Count} entries");

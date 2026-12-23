@@ -6,7 +6,7 @@ export const SETTINGS_SCREENS: SettingsScreenInfo[] = [
   { id: 'appearance', title: 'Appearance & writing', icon: 'palette', blurb: 'Theme, text size, page width, editor, writing goals, day ratings', hash: 'appearance' },
   { id: 'reminders', title: 'Reminders', icon: 'bell', blurb: 'An email when you missed a day', hash: 'reminders' },
   { id: 'ai', title: 'AI', icon: 'sparkle', blurb: 'Summaries, suggested tags and Ask AI', hash: 'ai' },
-  { id: 'transfer', title: 'Import & export', icon: 'download', blurb: 'Download your journal or bring writing in', hash: 'transfer' },
+  { id: 'transfer', title: 'Import & export', icon: 'download', blurb: 'Download your journal, print it as a book, or bring writing in', hash: 'transfer' },
   { id: 'templates', title: 'Templates', icon: 'list', blurb: 'Starting points for writing, like a daily review', hash: 'templates' },
   { id: 'journals', title: 'Journals', icon: 'journal', blurb: 'Separate journals, each in its own color', hash: 'journals' },
   { id: 'tags', title: 'Tags', icon: 'tag', blurb: 'Rename, merge and delete tags', hash: 'tags' },

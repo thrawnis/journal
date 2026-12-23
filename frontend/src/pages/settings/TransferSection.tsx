@@ -57,6 +57,12 @@ export default function TransferSection() {
         <button type="button" className="btn btn-primary" style={{ marginTop: 10 }} disabled={exporting} onClick={() => void doExport()}>{exporting ? 'Preparing…' : 'Download'}</button>
       </section>
 
+      <section className={`card ${styles.section}`} aria-labelledby="book-h">
+        <h2 id="book-h">Printable book</h2>
+        <p className={styles.lead}>Lay out a year, a trip or all of it like a book, with a title page, contents and photos, then print it or save it as a PDF.</p>
+        <Link className="btn" to="/book">Make a book…</Link>
+      </section>
+
       <section className={`card ${styles.section}`} aria-labelledby="import-h">
         <h2 id="import-h">Import</h2>
         <p className={styles.lead}>Bring in writing from Word, Markdown, text, a .zip of Markdown files or a Journal backup. Days are found from their date headings, or by the AI for a loosely structured document. You review every day before anything is saved, and templates show the structure imports read.</p>
