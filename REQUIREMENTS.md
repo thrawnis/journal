@@ -15,6 +15,14 @@ flexibility, ease of use.**
   - Restoring is documented.
   - Alerts: with `BACKUP_ALERT_EMAIL` and SMTP set, the server owner is emailed once when a backup fails or none has finished for over a day (30 h), and once more when they work again. No journal text.
 
+## Reviews
+- `/review` (account menu, or the counts at the top of the journal): a look back at a week, month or year, stepping back and forward.
+  - Days written (of the days so far), entries, words and the longest streak, each compared with the period before.
+  - A heatmap of words per day (a row for a week, a calendar for a month, twelve small months for a year; each day opens), and words by weekday.
+  - Journals, the most-used tags, people and places (each opens the journal filtered to it), starred entries, and ratings when they're on.
+  - For people who opted into AI (with Ask on): "Write a recap" has the AI read the period and write a short recap citing the days, through Ask. Nothing is stored.
+  - Counts and names only: the review never sends entry text.
+
 ## Security & privacy
 - Everything is encrypted at the account level and at the server level:
   - each account's content is under its own key;
@@ -151,9 +159,6 @@ import, and never sent anywhere without the person choosing it.
   what you wrote.
 - **Attachments:** add small files (PDFs, tickets) to an entry, encrypted with
   the account's key like photos, and included in exports and imports.
-- **Reviews and recaps:** weekly, monthly and yearly looks back.
-  - Days written, streaks, a heatmap calendar and the most-used tags.
-  - For people who opted into AI, a written summary of the period.
 - **Prompts and templates:** optional starting points such as gratitude
   lists, a daily review or "three good things".
   - Each person can make their own templates and choose one for new days.

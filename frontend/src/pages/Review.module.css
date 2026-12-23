@@ -1,0 +1,31 @@
+.page { max-width: max(760px, var(--content-width)); margin: 0 auto; }
+.head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.head h1 { margin: 0; font-size: 1.4rem; display: flex; align-items: center; gap: 8px; }
+.kinds { display: flex; gap: 4px; }
+.nav { display: flex; align-items: center; gap: 6px; margin: 14px 0 16px; }
+.label { margin: 0; font-size: 1.15rem; min-width: 0; flex: 1; text-align: center; }
+.empty { padding: 24px; text-align: center; color: var(--muted); }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+.tile { padding: 12px 14px; display: flex; flex-direction: column; gap: 2px; }
+.tileLabel { font-size: 0.8125rem; color: var(--muted); }
+.tileValue { font-size: 1.6rem; font-weight: 700; line-height: 1.2; }
+.tileValue small { font-size: 0.875rem; font-weight: 500; color: var(--muted); }
+.change { font-size: 0.8125rem; color: var(--muted); }
+.change[data-up] { color: var(--ok); }
+.hint { font-size: 0.8125rem; color: var(--muted); margin: 6px 0 0; }
+.section { margin-top: 24px; }
+.heading { font-size: 0.8125rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin: 0 0 10px; display: flex; align-items: center; gap: 6px; }
+.weekdays { display: flex; align-items: flex-end; gap: 8px; height: 90px; margin-top: 16px; max-width: 420px; }
+.weekday { flex: 1; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 4px; }
+.bar { width: 100%; min-height: 2px; background: color-mix(in srgb, var(--accent) 60%, var(--surface)); border-radius: 3px 3px 0 0; }
+.weekdayName { font-size: 0.6875rem; color: var(--muted); }
+.chips { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--text); text-decoration: none; font-size: 0.875rem; }
+.chip:hover { border-color: var(--accent); }
+.dot { width: 9px; height: 9px; border-radius: 50%; }
+.count { color: var(--muted); font-size: 0.8125rem; }
+.moodBar { display: flex; height: 14px; border-radius: 7px; overflow: hidden; max-width: 420px; }
+.starred { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.starred li { display: flex; align-items: center; gap: 6px; }
+.recap { margin-top: 24px; padding: 16px; }
+.recapText p { margin: 0 0 10px; line-height: 1.6; }

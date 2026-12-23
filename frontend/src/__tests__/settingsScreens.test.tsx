@@ -73,13 +73,15 @@ describe('Settings screens', () => {
 });
 
 describe('the account menu', () => {
-  it('opens from the name and goes to the profile or settings, or signs out', async () => {
+  it('opens from the name and goes to the profile, the review or settings, or signs out', async () => {
     const { router, auth } = app('/settings/tags');
     const button = screen.getByRole('button', { name: 'Account menu for alice' });
     expect(button).toHaveAttribute('aria-expanded', 'false');
     await userEvent.click(button);
     const menu = screen.getByRole('menu', { name: 'Account' });
     expect(within(menu).getByRole('menuitem', { name: 'Profile' })).toHaveFocus();
+    await userEvent.keyboard('{ArrowDown}');
+    expect(within(menu).getByRole('menuitem', { name: 'Review' })).toHaveFocus();
     await userEvent.keyboard('{ArrowDown}');
     expect(within(menu).getByRole('menuitem', { name: 'Settings' })).toHaveFocus();
     await userEvent.click(within(menu).getByRole('menuitem', { name: 'Profile' }));

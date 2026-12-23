@@ -3,7 +3,7 @@ import api from './client';
 /** What to do with an imported entry that matches one already in the journal but doesn't repeat its text. */
 export type ImportConflict = 'separate' | 'append' | 'replace' | 'skip';
 import type {
-  ActivityItem, AiImportStatus, PrivateStatus, AiStatus, AskProgress, AskResponse, AskTurn, Entry, FeedPage, ImportResult, ParsedImport, ReminderStatus, Revision, SavedSearch, SearchResponse, Settings, TagSummary, TrashedEntry, FeedFilter, Backlink, PersonOrPlace, TagKind, JournalColor,
+  ActivityItem, AiImportStatus, PrivateStatus, AiStatus, AskProgress, AskResponse, AskTurn, Entry, FeedPage, ImportResult, ParsedImport, ReminderStatus, Revision, SavedSearch, SearchResponse, Settings, TagSummary, TrashedEntry, FeedFilter, Backlink, PersonOrPlace, TagKind, JournalColor, Review,
 } from './types';
 
 /** The feed's tags filter: its tags, plus the journal chosen in the switcher (a journal is a tag). */
@@ -158,6 +158,11 @@ const sleep = (ms: number, signal?: AbortSignal) => new Promise<void>((resolve, 
   const onAbort = () => { clearTimeout(t); reject(new DOMException('Aborted', 'AbortError')); };
   signal?.addEventListener('abort', onAbort, { once: true });
 });
+
+export const reviewApi = {
+  get: (from: string, to: string, compare?: { from: string; to: string }) =>
+    api.get<Review>('/review', { params: { from, to, compareFrom: compare?.from, compareTo: compare?.to } }).then(r => r.data),
+};
 
 export const aiApi = {
   status: () => api.get<AiStatus>('/ai/status').then(r => r.data),

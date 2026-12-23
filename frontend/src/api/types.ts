@@ -191,3 +191,18 @@ export interface ReminderStatus {
   /** The daily reminder is about today (sent at the time if today has no entry yet) instead of yesterday. */
   sameDay?: boolean;
 }
+
+/** A look back at a week, month or year (counts and names only, never what was written). */
+export interface ReviewTag { id: number; name: string; kind: TagKind; count: number; color: JournalColor | null }
+export interface Review {
+  from: string; to: string; days: number; daysWritten: number; entries: number; words: number; longestStreak: number;
+  /** Words written on days, Sunday first. */
+  wordsByWeekday: number[];
+  perDay: { date: string; words: number; entries: number }[];
+  tags: ReviewTag[]; people: ReviewTag[]; places: ReviewTag[]; journals: ReviewTag[];
+  starred: { id: string; period: string; precision: Precision; title: string | null }[];
+  /** Ratings given (1–5), counted. */
+  moods: Record<string, number>;
+  averageMood: number | null;
+  previous: { daysWritten: number; words: number; entries: number } | null;
+}

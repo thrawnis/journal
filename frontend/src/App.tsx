@@ -25,6 +25,7 @@ const Periods = lazy(() => import('./pages/Periods'));
 const EntryPage = lazy(() => import('./pages/EntryPage'));
 const TrashPage = lazy(() => import('./pages/Trash'));
 const People = lazy(() => import('./pages/People'));
+const Review = lazy(() => import('./pages/Review'));
 const SetupMfa = lazy(() => import('./pages/auth/SetupMfa'));
 const Register = lazy(() => import('./pages/auth/Register'));
 const RemindersOff = lazy(() => import('./pages/RemindersOff'));
@@ -99,6 +100,7 @@ const router = createBrowserRouter([
           { path: '/entry/:id', element: <EntryPage /> },
           { path: '/trash', element: <TrashPage /> },
           { path: '/people', element: <People /> },
+          { path: '/review', element: <Review /> },
         ],
       },
       { path: '*', element: <NotFound /> },

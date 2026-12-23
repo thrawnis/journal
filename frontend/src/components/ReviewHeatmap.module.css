@@ -1,0 +1,17 @@
+.wrap { display: grid; gap: 14px; }
+.wrap[data-kind="year"] { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+.month { display: flex; flex-direction: column; gap: 4px; }
+.monthName { font-size: 0.8125rem; font-weight: 600; color: var(--muted); }
+.grid, .week { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; }
+.wrap[data-kind="month"] .grid, .week { max-width: 420px; gap: 5px; }
+.head { font-size: 0.6875rem; color: var(--muted); text-align: center; }
+.day, .blank, .future, .swatch { aspect-ratio: 1; border-radius: 3px; }
+.day { display: block; background: var(--surface-2); border: 1px solid var(--border); }
+.day:hover { outline: 2px solid var(--accent); outline-offset: 1px; }
+.future { background: transparent; border: 1px dashed var(--border); }
+.day[data-level="1"], .swatch[data-level="1"] { background: color-mix(in srgb, var(--accent) 25%, var(--surface)); }
+.day[data-level="2"], .swatch[data-level="2"] { background: color-mix(in srgb, var(--accent) 45%, var(--surface)); }
+.day[data-level="3"], .swatch[data-level="3"] { background: color-mix(in srgb, var(--accent) 70%, var(--surface)); }
+.day[data-level="4"], .swatch[data-level="4"] { background: var(--accent); }
+.legend { grid-column: 1 / -1; display: flex; align-items: center; gap: 4px; font-size: 0.75rem; color: var(--muted); }
+.swatch { width: 12px; background: var(--surface-2); border: 1px solid var(--border); }

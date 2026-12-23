@@ -43,6 +43,7 @@ export default function UserMenu() {
         <div className={styles.menu} role="menu" aria-label="Account">
           <p className={styles.who}>Signed in as <strong>{userName}</strong></p>
           <button role="menuitem" type="button" onClick={() => go('/settings/profile')}><Icon name="user" size={18} /> Profile</button>
+          <button role="menuitem" type="button" onClick={() => go('/review')}><Icon name="chart" size={18} /> Review</button>
           <button role="menuitem" type="button" onClick={() => go('/settings')}><Icon name="settings" size={18} /> Settings</button>
           <button role="menuitem" type="button" onClick={() => { setOpen(false); void signOut(); }}><Icon name="logout" size={18} /> Sign out</button>
         </div>

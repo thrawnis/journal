@@ -1,5 +1,6 @@
-import type { AskCoverage, AskProgress } from '../api/types';
+import type { AskCoverage, AskProgress, AskSource } from '../api/types';
 import { shortDate } from './dates';
+import { periodLabel, periodStart } from './period';
 
 /** What the AI is doing while it answers. */
 export function progressText(p?: AskProgress) {
@@ -21,3 +22,8 @@ export function coverageText(c: AskCoverage, range?: { from: string | null; to: 
     .filter(Boolean).join(', ');
   return `${what}${how ? `, ${how}` : ''}.`;
 }
+
+/** Where a source the AI read opens: the day, or the range, month or year entry. */
+export const sourceLink = (s: AskSource) => (s.precision === 'day' ? `/day/${s.date}` : `/entry/${s.id}`);
+/** A source's name: its date, or its period and title. */
+export const sourceName = (s: AskSource) => (s.precision === 'day' ? shortDate(s.date) : `${periodLabel(s.precision, periodStart(s.precision, s.date), s.date.slice(11))}${s.title ? ` · ${s.title}` : ''}`);

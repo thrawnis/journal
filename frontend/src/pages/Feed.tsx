@@ -286,10 +286,10 @@ function Feed() {
                   <button type="button" className="btn btn-small btn-ghost" onClick={() => setParams(withFilter(params, NO_FILTER))} aria-label="Show everything"><Icon name="close" size={16} /></button>
                 </span>
               : stats && stats.entries > 0 && (
-                  <span className="muted">
+                  <Link to="/review" className={`muted ${styles.statsLink}`} title="Look back on this week, month or year">
                     {stats.entries.toLocaleString()} {stats.entries === 1 ? 'day' : 'days'} · {stats.words.toLocaleString()} words
                     {stats.streak > 1 && <> · <strong className={styles.streak}>{stats.streak}-day streak</strong></>}
-                  </span>
+                  </Link>
                 )}
           </div>
           <div className="row">

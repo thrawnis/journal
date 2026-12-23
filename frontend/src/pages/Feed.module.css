@@ -30,3 +30,5 @@
 
 /* Phones: the toolbar's secondary buttons show just their icons (they keep their names for screen readers). */
 @media (max-width: 720px) { .wideOnly { display: none; } }
+.statsLink { text-decoration: none; }
+.statsLink:hover { text-decoration: underline; }

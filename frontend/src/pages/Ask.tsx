@@ -5,14 +5,12 @@ import { errorMessage } from '../api/client';
 import { useAuth } from '../contexts/auth';
 import { usePageTitle } from '../hooks/usePageTitle';
 import { askStore, clearAskHistory, historyFor, startAsking, stopAsking, type AskMessage } from '../utils/askStore';
-import { citationPieces } from '../utils/highlight';
 import { shortDate } from '../utils/dates';
-import { periodLabel, periodStart } from '../utils/period';
-import type { AskSource } from '../api/types';
-import { coverageText, progressText } from '../utils/askText';
+import { coverageText, progressText, sourceLink, sourceName } from '../utils/askText';
 import Icon from '../components/Icon';
 import styles from './Ask.module.css';
 import BlurredText from '../components/BlurredText';
+import AskAnswer from '../components/AskAnswer';
 
 const examples = [
   'What did I do last weekend?',
@@ -135,15 +133,7 @@ function Turn({ m, onRetry }: { m: AskMessage; onRetry: () => void }) {
       <div className={styles.a}>
         {m.pending && <p className="muted" role="status"><span className="spinner" /> {progressText(m.progress)}</p>}
         {m.error && <p className="error-text" role="alert">{m.error} <button type="button" className="btn btn-small" onClick={onRetry}>Try again</button></p>}
-        {m.answer && (
-          <div className={styles.answer}>
-            {m.answer.split(/\n{2,}/).map((para, i) => (
-              <p key={i}>
-                {citationPieces(para).map((p, j) => 'date' in p ? <Citation key={j} cited={p.date} sources={m.sources ?? []} /> : <span key={j}>{p.text}</span>)}
-              </p>
-            ))}
-          </div>
-        )}
+        {m.answer && <AskAnswer answer={m.answer} sources={m.sources ?? []} className={styles.answer} />}
         {m.answer && m.coverage && m.coverage.read > 0 && <p className={styles.coverage}>{coverageText(m.coverage, m.range)}</p>}
         {m.sources && m.sources.length > 0 && (
           <div className={styles.sources}>
@@ -180,14 +170,4 @@ function Blocked({ title, children }: { title: string; children: React.ReactNode
       </div>
     </div>
   );
-}
-
-const sourceLink = (s: AskSource) => (s.precision === 'day' ? `/day/${s.date}` : `/entry/${s.id}`);
-const sourceName = (s: AskSource) => (s.precision === 'day' ? shortDate(s.date) : `${periodLabel(s.precision, periodStart(s.precision, s.date), s.date.slice(11))}${s.title ? ` · ${s.title}` : ''}`);
-
-/** A citation in an answer: a link to the day, or to the range, month or year entry it names (plain text if none was read). */
-function Citation({ cited, sources }: { cited: string; sources: AskSource[] }) {
-  if (cited.length === 10) return <Link to={`/day/${cited}`} className={styles.cite}>{shortDate(cited)}</Link>;
-  const s = sources.find(x => x.precision !== 'day' && x.date === cited);
-  return s ? <Link to={sourceLink(s)} className={styles.cite}>{sourceName(s)}</Link> : <span>[{cited}]</span>;
 }
