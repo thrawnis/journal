@@ -15,7 +15,7 @@ public class OidcOptions
     public string? Issuer { get; set; }
     public string? ClientId { get; set; }
     public string? ClientSecret { get; set; }
-    /// <summary>What the button says: "Sign in with {Name}".</summary>
+    /// <summary>What the app calls the provider, in Settings and messages ("Connect {Name}").</summary>
     public string Name { get; set; } = "single sign-on";
     /// <summary>Refuse sign-ins where the provider reports only one factor (its "amr" claim). The journal asks for no second factor of its own after SSO.</summary>
     public bool RequireMfa { get; set; } = true;

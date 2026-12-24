@@ -84,8 +84,45 @@ describe('passkeys at this address', () => {
       vi.mocked(authApi.config).mockResolvedValue({ registrationOpen: false, passkeysAvailable: false, passkeyProblem: 'Passkeys only work over HTTPS.' });
       routes();
       expect(await screen.findByRole('note')).toHaveTextContent('Passkeys only work over HTTPS.');
-      expect(screen.queryByRole('button', { name: 'Sign in with a passkey' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Login with Passkey' })).not.toBeInTheDocument();
     } finally { restore(); }
+  });
+});
+
+describe('ways to log in', () => {
+  it('shows a button for each, SSO first, and asks for a password only when chosen', async () => {
+    const restore = browserWithPasskeys();
+    try {
+      vi.mocked(authApi.config).mockResolvedValue({ registrationOpen: false, passkeysAvailable: true, passkeyProblem: null, sso: { name: 'Authelia' } });
+      const user = userEvent.setup();
+      routes();
+      await screen.findByRole('button', { name: 'Login with SSO' });
+      expect(screen.getAllByRole('button').map(b => b.textContent)).toEqual(['Login with SSO', 'Login with Passkey', 'Login with Password']);
+      expect(screen.queryByLabelText('Username')).not.toBeInTheDocument();
+
+      await user.click(screen.getByRole('button', { name: 'Login with Password' }));
+      expect(screen.getByLabelText('Username')).toHaveFocus();
+      expect(screen.queryByRole('button', { name: 'Login with SSO' })).not.toBeInTheDocument();
+
+      await user.click(screen.getByRole('button', { name: 'Other ways to log in' }));
+      expect(screen.getByRole('button', { name: 'Login with SSO' })).toBeInTheDocument();
+    } finally { restore(); }
+  });
+
+  it('leaves out SSO when the server has none', async () => {
+    const restore = browserWithPasskeys();
+    try {
+      vi.mocked(authApi.config).mockResolvedValue({ registrationOpen: false, passkeysAvailable: true, passkeyProblem: null });
+      routes();
+      await screen.findByRole('button', { name: 'Login with Passkey' });
+      expect(screen.getAllByRole('button').map(b => b.textContent)).toEqual(['Login with Passkey', 'Login with Password']);
+    } finally { restore(); }
+  });
+
+  it('still offers the password when the server settings can\'t be read', async () => {
+    vi.mocked(authApi.config).mockRejectedValue(new Error('down'));
+    routes();
+    expect(await screen.findByLabelText('Username')).toBeInTheDocument();
   });
 });
 
@@ -95,9 +132,9 @@ describe('sign in', () => {
     vi.mocked(authApi.login).mockResolvedValue({ requiresMfa: true, userId: 'u1', methods: { passkey: false, totp: true, recovery: true } });
     vi.mocked(authApi.totpVerify).mockResolvedValue(tokens);
     const { auth } = routes();
-    await user.type(screen.getByLabelText('Username'), ' alice ');
+    await user.type(await screen.findByLabelText('Username'), ' alice ');
     await user.type(screen.getByLabelText('Password'), 'correct horse battery');
-    await user.click(screen.getByRole('button', { name: 'Sign in with password' }));
+    await user.click(screen.getByRole('button', { name: 'Login' }));
     expect(authApi.login).toHaveBeenCalledWith('alice', 'correct horse battery', true);
     await user.type(await screen.findByLabelText(/6-digit code/), '123 456');
     await user.click(screen.getByRole('button', { name: 'Continue' }));
@@ -111,9 +148,9 @@ describe('sign in', () => {
     vi.mocked(authApi.login).mockResolvedValue({ requiresMfa: true, userId: 'u1', methods: { passkey: false, totp: true, recovery: true } });
     vi.mocked(authApi.recoveryVerify).mockRejectedValueOnce(httpError(401, { message: "That recovery code isn't valid (each one works only once)." })).mockResolvedValue(tokens);
     routes();
-    await user.type(screen.getByLabelText('Username'), 'alice');
+    await user.type(await screen.findByLabelText('Username'), 'alice');
     await user.type(screen.getByLabelText('Password'), 'pw-long-enough');
-    await user.click(screen.getByRole('button', { name: 'Sign in with password' }));
+    await user.click(screen.getByRole('button', { name: 'Login' }));
     await user.click(await screen.findByRole('button', { name: 'Use a recovery code' }));
     await user.type(screen.getByLabelText('Recovery code'), 'used-code');
     await user.click(screen.getByRole('button', { name: 'Continue' }));
@@ -127,9 +164,9 @@ describe('sign in', () => {
     const user = userEvent.setup();
     vi.mocked(authApi.login).mockRejectedValue(httpError(401, { message: 'Wrong username or password.' }));
     routes();
-    await user.type(screen.getByLabelText('Username'), 'alice');
+    await user.type(await screen.findByLabelText('Username'), 'alice');
     await user.type(screen.getByLabelText('Password'), 'nope-nope-nope');
-    await user.click(screen.getByRole('button', { name: 'Sign in with password' }));
+    await user.click(screen.getByRole('button', { name: 'Login' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Wrong username or password.');
   });
 
@@ -179,8 +216,8 @@ describe('create account', () => {
     expect(auth.signedIn).toHaveBeenCalledWith(tokens);
   });
 
-  it('setup without a sign-in goes back to sign in', () => {
+  it('setup without a sign-in goes back to sign in', async () => {
     routes(undefined, '/setup');
-    expect(screen.getByRole('button', { name: 'Sign in with password' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Login' })).toBeInTheDocument();
   });
 });

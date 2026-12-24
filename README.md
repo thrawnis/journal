@@ -148,13 +148,13 @@ methods rather than replacing them.
    OIDC_ISSUER=https://auth.example.com     # Authelia's address, exactly as it names itself
    OIDC_CLIENT_ID=journal
    OIDC_CLIENT_SECRET=<the plain secret>
-   OIDC_NAME=Authelia                       # the button says "Sign in with Authelia"
+   OIDC_NAME=Authelia                       # what the app calls it, in Settings and messages
    OIDC_REQUIRE_MFA=true
    ```
 
 3. `./rebuild.sh`, then sign in as usual and open **Settings → Security →
-   Single sign-on → Connect Authelia**. From then on, **Sign in with
-   Authelia** on the sign-in page signs you straight in.
+   Single sign-on → Connect Authelia**. From then on, **Login with
+   SSO** on the login page signs you straight in.
 
 How it works:
 

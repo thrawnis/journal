@@ -65,6 +65,7 @@ flexibility, ease of use.**
   - an account is used only once its owner connects it in Settings → Security, after confirming identity; never matched by email or username, and no accounts are created by sign-on;
   - the provider's own second step counts, and by default a sign-in is refused unless the provider reports one (`amr`);
   - passwords, passkeys and the authenticator app keep working; connections can be removed (after confirming identity).
+- The login page shows one button per way to log in, as available: "Login with SSO", "Login with Passkey", "Login with Password" (in that order, the first highlighted). The username and password boxes appear only after choosing the password, or right away when it's the only way.
 - Sensitive changes require confirming identity again:
   - password and second-factor changes;
   - recovery codes;

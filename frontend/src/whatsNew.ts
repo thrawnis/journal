@@ -14,6 +14,12 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    date: '2026-12-24',
+    items: [
+      'A simpler login screen: one button for each way to log in (SSO, passkey or password, whichever are available). The username and password boxes appear when you choose "Login with Password".',
+    ],
+  },
+  {
     date: '2026-12-23',
     items: [
       'App lock: in Settings → Security, choose "Lock the app" after a few minutes away. When you come back, the app asks for your passkey, authenticator code or password before showing anything. You stay signed in, and anything you were writing is kept.',

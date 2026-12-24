@@ -49,8 +49,8 @@ describe('signing in with single sign-on', () => {
     const user = userEvent.setup();
     vi.mocked(ssoApi.begin).mockResolvedValue('https://auth.example.com/api/oidc/authorization?x=1');
     pages('/login');
-    await user.click(screen.getByLabelText('Keep me signed in on this device'));
-    await user.click(await screen.findByRole('button', { name: 'Sign in with Authelia' }));
+    await user.click(await screen.findByLabelText('Keep me signed in on this device'));
+    await user.click(await screen.findByRole('button', { name: 'Login with SSO' }));
     expect(ssoApi.begin).toHaveBeenCalledWith(false);
     expect(goTo.url).toHaveBeenCalledWith('https://auth.example.com/api/oidc/authorization?x=1');
   });
@@ -58,16 +58,17 @@ describe('signing in with single sign-on', () => {
   it("doesn't offer it when the server has none", async () => {
     vi.mocked(authApi.config).mockResolvedValue({ registrationOpen: false, sso: null });
     pages('/login');
-    await waitFor(() => expect(authApi.config).toHaveBeenCalled());
-    expect(screen.queryByRole('button', { name: /Sign in with Authelia/ })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Sign in with password' })).toBeInTheDocument();
+    // Passwords are the only way in here (no passkeys in jsdom), so the form is there right away.
+    expect(await screen.findByLabelText('Username')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Login' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Login with|Other ways/ })).not.toBeInTheDocument();
   });
 
   it('shows why starting failed', async () => {
     const user = userEvent.setup();
     vi.mocked(ssoApi.begin).mockRejectedValue(httpError(400, { message: 'Add https://x.example to APP_ORIGINS.' }));
     pages('/login');
-    await user.click(await screen.findByRole('button', { name: 'Sign in with Authelia' }));
+    await user.click(await screen.findByRole('button', { name: 'Login with SSO' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Add https://x.example to APP_ORIGINS.');
     expect(goTo.url).not.toHaveBeenCalled();
   });

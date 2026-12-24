@@ -23,11 +23,14 @@ export default function Login() {
   const [busy, setBusy] = useState(false);
   const [mfa, setMfa] = useState<{ userId: string; methods: MfaMethods } | null>(null);
   const [registrationOpen, setRegistrationOpen] = useState(false);
-  const [sso, setSso] = useState<{ name: string } | null>(null);
+  const [sso, setSso] = useState(false);
+  // Which ways to sign in are on offer is known once the server has answered (so buttons don't move under a tap).
+  const [loaded, setLoaded] = useState(false);
+  const [passwordChosen, setPasswordChosen] = useState(false);
   const notice = (location.state as { notice?: string } | null)?.notice;
   const passkeys = usePasskeys();
 
-  useEffect(() => { authApi.config().then(c => { setRegistrationOpen(c.registrationOpen); setSso(c.sso ?? null); }).catch(() => undefined); }, []);
+  useEffect(() => { authApi.config().then(c => { setRegistrationOpen(c.registrationOpen); setSso(!!c.sso); }).catch(() => undefined).finally(() => setLoaded(true)); }, []);
 
   const done = async (t: Tokens) => { await signedIn(t); navigate(from, { replace: true }); };
 
@@ -65,37 +68,54 @@ export default function Login() {
 
   if (mfa) return <SecondStep userId={mfa.userId} methods={mfa.methods} onDone={done} onBack={() => { setMfa(null); setPassword(''); }} />;
 
+  const otherWays = sso || passkeys.available;
+  const passwordForm = passwordChosen || !otherWays;   // the only way in: no button to press first
+  const rememberMe = (
+    <label className="check">
+      <input type="checkbox" checked={remember} onChange={e => setRemember(e.target.checked)} />
+      <span>Keep me signed in on this device</span>
+    </label>
+  );
+  const problem = error && <p className="error-text" role="alert">{error}</p>;
+
   return (
-    <AuthShell title="Journal" subtitle="Sign in to your journal">
+    <AuthShell title="Journal">
       {notice && <p className="notice" role="status">{notice}</p>}
-      {(passkeys.available || sso) && (
+      {!loaded ? null : passwordForm ? (
+        <form onSubmit={e => { e.preventDefault(); void submit(); }}>
+          <div className="field">
+            <label className="label" htmlFor="user">Username</label>
+            <input id="user" className="input" autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} autoFocus={passwordChosen}
+              value={userName} onChange={e => setUserName(e.target.value)} required />
+          </div>
+          <div className="field">
+            <label className="label" htmlFor="pw">Password</label>
+            <input id="pw" className="input" type="password" autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)} required />
+          </div>
+          {rememberMe}
+          {problem}
+          <button type="submit" className="btn btn-primary btn-block" style={{ marginTop: 12 }} disabled={busy || !userName || !password}>
+            {busy ? 'Logging in…' : 'Login'}
+          </button>
+          {otherWays && (
+            <div className={styles.links}>
+              <button type="button" className={styles.linkBtn} disabled={busy}
+                onClick={() => { setPasswordChosen(false); setPassword(''); setError(undefined); }}>Other ways to log in</button>
+            </div>
+          )}
+        </form>
+      ) : (
         <>
-          {passkeys.available && <button type="button" className="btn btn-primary btn-block" onClick={() => void passkeySignIn()} disabled={busy}>Sign in with a passkey</button>}
-          {sso && <button type="button" className={`btn btn-block ${passkeys.available ? '' : 'btn-primary'}`} style={passkeys.available ? { marginTop: 8 } : undefined}
-            onClick={() => void ssoSignIn()} disabled={busy}>Sign in with {sso.name}</button>}
-          <div className={styles.divider}>or</div>
+          <div className={styles.choices}>
+            {sso && <button type="button" className="btn btn-primary btn-block" onClick={() => void ssoSignIn()} disabled={busy}>Login with SSO</button>}
+            {passkeys.available && <button type="button" className={`btn btn-block ${sso ? '' : 'btn-primary'}`} onClick={() => void passkeySignIn()} disabled={busy}>Login with Passkey</button>}
+            <button type="button" className="btn btn-block" onClick={() => { setPasswordChosen(true); setError(undefined); }} disabled={busy}>Login with Password</button>
+          </div>
+          <div style={{ marginTop: 12 }}>{rememberMe}</div>
+          {problem}
         </>
       )}
-      <form onSubmit={e => { e.preventDefault(); void submit(); }}>
-        <div className="field">
-          <label className="label" htmlFor="user">Username</label>
-          <input id="user" className="input" autoComplete="username webauthn" autoCapitalize="none" autoCorrect="off" spellCheck={false}
-            value={userName} onChange={e => setUserName(e.target.value)} required />
-        </div>
-        <div className="field">
-          <label className="label" htmlFor="pw">Password</label>
-          <input id="pw" className="input" type="password" autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)} required />
-        </div>
-        <label className="check">
-          <input type="checkbox" checked={remember} onChange={e => setRemember(e.target.checked)} />
-          <span>Keep me signed in on this device</span>
-        </label>
-        {error && <p className="error-text" role="alert">{error}</p>}
-        <button type="submit" className={`btn btn-block ${passkeys.available || sso ? '' : 'btn-primary'}`} style={{ marginTop: 12 }} disabled={busy || !userName || !password}>
-          {busy ? 'Signing in…' : 'Sign in with password'}
-        </button>
-      </form>
-      {!passkeys.available && passkeys.problem && <p className="hint" role="note">{passkeys.problem}</p>}
+      {loaded && !passkeys.available && passkeys.problem && <p className="hint" role="note">{passkeys.problem}</p>}
       {registrationOpen && <p className={styles.foot}>New here? <Link to="/register">Create an account</Link></p>}
     </AuthShell>
   );
