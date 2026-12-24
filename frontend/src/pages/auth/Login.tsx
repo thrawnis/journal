@@ -6,6 +6,7 @@ import type { Tokens } from '../../api/types';
 import { useAuth } from '../../contexts/auth';
 import { getPasskey, passkeyErrorMessage } from '../../utils/webauthn';
 import { usePasskeys } from '../../utils/passkeyAvailability';
+import { afterSignIn, ssoAccount, type SignInState } from '../../utils/afterSignIn';
 import AuthShell from './AuthShell';
 import styles from './Auth.module.css';
 
@@ -15,7 +16,8 @@ export default function Login() {
   const { signedIn } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
-  const from = (location.state as { from?: string } | null)?.from ?? '/';
+  const state = location.state as SignInState | null;
+  const connect = state?.connect;
   const [userName, setUserName] = useState('');
   const [password, setPassword] = useState('');
   const [remember, setRemember] = useState(true);
@@ -27,12 +29,12 @@ export default function Login() {
   // Which ways to sign in are on offer is known once the server has answered (so buttons don't move under a tap).
   const [loaded, setLoaded] = useState(false);
   const [passwordChosen, setPasswordChosen] = useState(false);
-  const notice = (location.state as { notice?: string } | null)?.notice;
+  const notice = state?.notice;
   const passkeys = usePasskeys();
 
-  useEffect(() => { authApi.config().then(c => { setRegistrationOpen(c.registrationOpen); setSso(!!c.sso); }).catch(() => undefined).finally(() => setLoaded(true)); }, []);
+  useEffect(() => { authApi.config().then(c => { setRegistrationOpen(c.registrationOpen); setSso(!!c.sso && !connect); }).catch(() => undefined).finally(() => setLoaded(true)); }, [connect]);
 
-  const done = async (t: Tokens) => { await signedIn(t); navigate(from, { replace: true }); };
+  const done = async (t: Tokens) => { await signedIn(t); const next = afterSignIn(state); navigate(next.to, { replace: true, state: next.state }); };
 
   const submit = async () => {
     setBusy(true); setError(undefined);
@@ -40,7 +42,7 @@ export default function Login() {
       const r = await authApi.login(userName.trim(), password, remember);
       if (isTokens(r)) await done(r);
       else if ('requiresMfa' in r) setMfa({ userId: r.userId, methods: r.methods });
-      else navigate('/setup', { state: { userId: r.userId, from } });
+      else navigate('/setup', { state: { userId: r.userId, from: state?.from, connect } });
     } catch (err) {
       setError(errorMessage(err, "Couldn't sign in."));
     } finally { setBusy(false); }
@@ -81,6 +83,7 @@ export default function Login() {
   return (
     <AuthShell title="Journal">
       {notice && <p className="notice" role="status">{notice}</p>}
+      {connect && <p className="notice" role="status">Log in to your journal account. You can then connect your {ssoAccount(connect)} to it.</p>}
       {!loaded ? null : passwordForm ? (
         <form onSubmit={e => { e.preventDefault(); void submit(); }}>
           <div className="field">
@@ -116,7 +119,7 @@ export default function Login() {
         </>
       )}
       {loaded && !passkeys.available && passkeys.problem && <p className="hint" role="note">{passkeys.problem}</p>}
-      {registrationOpen && <p className={styles.foot}>New here? <Link to="/register">Create an account</Link></p>}
+      {registrationOpen && <p className={styles.foot}>New here? <Link to="/register" state={connect && { connect }}>Create an account</Link></p>}
     </AuthShell>
   );
 }

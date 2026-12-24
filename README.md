@@ -159,10 +159,14 @@ methods rather than replacing them.
 How it works:
 
 - **Accounts are connected by hand, never matched.** A journal account is used
-  only after its owner connects an Authelia account to it under Settings →
-  Security (which asks them to confirm it's them first). The journal never
-  matches accounts by email or username, and single sign-on doesn't create
-  accounts: make the account the usual way, then connect it.
+  only after its owner connects an Authelia account to it, under Settings →
+  Security or when asked after logging in. The journal never matches accounts
+  by email or username, and never creates one by itself.
+- **The first time someone chooses SSO** with an Authelia account that isn't
+  connected, the journal asks: log in to an existing journal account, or
+  create a new one (only offered while `REGISTRATION_MODE` allows it; it's a
+  full account with its own password and second step). Once they're in, it
+  asks whether to connect the two.
 - **Authelia's second step counts.** Signing in through Authelia skips the
   journal's own passkey or code step, so with `OIDC_REQUIRE_MFA=true` (the
   default) the journal refuses a sign-in unless Authelia says it checked a

@@ -1,8 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Route, Routes } from 'react-router-dom';
 import Login from '../pages/auth/Login';
+import Register from '../pages/auth/Register';
+import SsoConnect from '../pages/auth/SsoConnect';
 import SsoReturn from '../pages/auth/SsoReturn';
 import { forgetSsoFinish } from '../utils/ssoFinish';
 import SecuritySection from '../pages/settings/SecuritySection';
@@ -17,7 +19,7 @@ vi.mock('../api/auth', () => ({
     mfaStatus: vi.fn(async () => ({ passkeys: [], totpEnrolled: true, recoveryCodesLeft: 10 })),
     sessions: vi.fn(async () => []),
   },
-  ssoApi: { get: vi.fn(), begin: vi.fn(), link: vi.fn(), finish: vi.fn(), remove: vi.fn() },
+  ssoApi: { get: vi.fn(), begin: vi.fn(), link: vi.fn(), finish: vi.fn(), linkPending: vi.fn(), forgetPending: vi.fn(), remove: vi.fn() },
   goTo: { url: vi.fn() },
 }));
 vi.mock('../utils/reauth', async importOriginal => ({ ...(await importOriginal<typeof import('../utils/reauth')>()), requestReauth: vi.fn(async () => 'reauth-1') }));
@@ -28,6 +30,8 @@ function pages(path: string, auth = fakeAuth({ status: 'signedOut' })) {
   return renderApp(
     <Routes>
       <Route path="/login" element={<Login />} />
+      <Route path="/register" element={<Register />} />
+      <Route path="/sso/connect" element={<SsoConnect />} />
       <Route path="/sso" element={<SsoReturn />} />
       <Route path="/settings/security" element={<SecuritySection />} />
       <Route path="/" element={<p>THE JOURNAL</p>} />
@@ -81,12 +85,53 @@ describe('signing in with single sign-on', () => {
     expect(ssoApi.finish).toHaveBeenCalledTimes(1);
   });
 
-  it('explains an account that isn’t connected yet, with a way back', async () => {
-    vi.mocked(ssoApi.finish).mockRejectedValue(httpError(400, { code: 'not_linked', mode: 'signin',
-      message: 'No journal account is connected to this Authelia account. Sign in with your password, then connect it under Settings → Security.' }));
+  it('asks what to do when no journal account is connected; logging in then asks before connecting', async () => {
+    const user = userEvent.setup();
+    vi.mocked(authApi.config).mockResolvedValue({ registrationOpen: true, sso: { name: 'Authelia' } });
+    vi.mocked(ssoApi.finish).mockResolvedValue({ mode: 'unlinked', provider: 'Authelia', account: 'alice@auth' });
+    vi.mocked(authApi.login).mockResolvedValue(tokens);
+    vi.mocked(ssoApi.linkPending).mockResolvedValue({} as never);
     pages('/sso');
-    expect(await screen.findByRole('alert')).toHaveTextContent('Settings → Security');
-    expect(screen.getByRole('link', { name: 'Back to sign-in' })).toHaveAttribute('href', '/login');
+    expect(await screen.findByText(/Your Authelia account \(alice@auth\) isn't connected/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Create a new account' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Log in to my journal account' }));
+
+    await user.type(await screen.findByLabelText('Username'), 'alice');
+    expect(screen.queryByRole('button', { name: 'SSO' })).not.toBeInTheDocument();
+    await user.type(screen.getByLabelText('Password'), 'correct horse battery');
+    await user.click(screen.getByRole('button', { name: 'Login' }));
+
+    expect(await screen.findByRole('heading', { name: 'Connect your accounts?' })).toBeInTheDocument();
+    expect(ssoApi.linkPending).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: 'Connect' }));
+    expect(await screen.findByText('THE JOURNAL')).toBeInTheDocument();
+    expect(ssoApi.linkPending).toHaveBeenCalledTimes(1);
+  });
+
+  it('connects nothing on "Not now"', async () => {
+    const user = userEvent.setup();
+    vi.mocked(ssoApi.forgetPending).mockResolvedValue({} as never);
+    const { router } = pages('/', fakeAuth());
+    await act(() => router.navigate('/sso/connect', { state: { from: '/', connect: { provider: 'Authelia', account: null } } }));
+    await user.click(screen.getByRole('button', { name: 'Not now' }));
+    expect(await screen.findByText('THE JOURNAL')).toBeInTheDocument();
+    expect(ssoApi.forgetPending).toHaveBeenCalled();
+    expect(ssoApi.linkPending).not.toHaveBeenCalled();
+  });
+
+  it('offers a new account only when the server allows them, and carries on to the register page', async () => {
+    const user = userEvent.setup();
+    vi.mocked(ssoApi.finish).mockResolvedValue({ mode: 'unlinked', provider: 'Authelia', account: null });
+    const closed = pages('/sso');
+    expect(await screen.findByText(/New accounts can't be created/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Create a new account' })).not.toBeInTheDocument();
+    closed.unmount();
+
+    forgetSsoFinish();
+    vi.mocked(authApi.config).mockResolvedValue({ registrationOpen: true, sso: { name: 'Authelia' } });
+    pages('/sso');
+    await user.click(await screen.findByRole('button', { name: 'Create a new account' }));
+    expect(await screen.findByText(/you can connect your Authelia account to it/)).toBeInTheDocument();
   });
 });
 

@@ -20,6 +20,10 @@ public record SsoLinkDto(int Id, string? Name, DateTime CreatedAt, DateTime? Las
 /// it's you); nobody is matched by name or email. The provider's own second factor counts: the sign-in is refused if
 /// it reports only one factor (unless OIDC_REQUIRE_MFA is false).
 ///
+/// A provider account nobody linked never signs in or makes an account by itself. It's remembered for a while (under the
+/// <see cref="PendingCookie"/>), the person chooses to log in to their journal account or make one, and is then asked
+/// whether to connect the two (<c>pending/link</c>, only on a journal sign-in made since).
+///
 /// The flow: <c>begin</c>/<c>link</c> remember it under a random cookie (SameSite=Lax, so it survives the provider's
 /// redirect back), <c>callback</c> checks it and the provider's answer, then sends the browser to the app's /sso page,
 /// which calls <c>finish</c> (same-site) to collect the sign-in.
@@ -31,7 +35,12 @@ public class SsoController(OidcClient oidc, PasskeyRelyingParty origins, AppDbCo
     AuthSessions sessions, EncryptionService encryption, AuditService audit, IMemoryCache cache, ILogger<SsoController> log) : ApiControllerBase
 {
     public const string Cookie = "journal_sso";
-    public static readonly TimeSpan FlowLifetime = TimeSpan.FromMinutes(10);
+    public const string PendingCookie = "journal_sso_pending";
+    public static readonly TimeSpan FlowLifetime = TimeSpan.FromMinutes(10), PendingLifetime = TimeSpan.FromMinutes(20);
+
+    /// <summary>A provider sign-in that no journal account is connected to (yet).</summary>
+    private sealed record Pending(OidcIdentity Who, DateTime At);
+    private static string PendingKey(string cookie) => "sso-pending:" + Hashing.Sha256(cookie);
 
     private sealed class Flow
     {
@@ -46,6 +55,8 @@ public class SsoController(OidcClient oidc, PasskeyRelyingParty origins, AppDbCo
         // Filled in by the callback.
         public bool Called { get; set; }
         public string? SignInUserId { get; set; }
+        /// <summary>The provider account, when no journal account is connected to it.</summary>
+        public OidcIdentity? Unlinked { get; set; }
         public string? Error { get; set; }
         public string? ErrorCode { get; set; }
     }
@@ -141,19 +152,10 @@ public class SsoController(OidcClient oidc, PasskeyRelyingParty origins, AppDbCo
                 if (link is not null && link.UserId != linking) Fail(flow, $"That {O.Name} account is already connected to another journal account.", "taken");
                 else
                 {
-                    var me = await db.Users.FirstAsync(u => u.Id == linking, ct);
-                    var name = who.Name is null ? null : encryption.Open(me.EncryptedDataKey).Encrypt(who.Name, Purpose.SsoName);
-                    if (link is null)
-                    {
-                        db.SsoLogins.Add(new SsoLogin { UserId = linking, Issuer = who.Issuer, Subject = who.Subject, NameEncrypted = name });
-                        await db.SaveChangesAsync(ct);
-                        await audit.LogAsync(linking, "SSO_LINKED", O.Name);
-                    }
-                    else { link.NameEncrypted = name ?? link.NameEncrypted; await db.SaveChangesAsync(ct); }
+                    await SaveLinkAsync(linking, link, who, ct);
                 }
             }
-            else if (link is null)
-                Fail(flow, $"That {O.Name} account isn't connected to a journal account yet. Sign in with your password, then connect it under Settings → Security.", "not_linked");
+            else if (link is null) flow.Unlinked = who;
             else
             {
                 flow.SignInUserId = link.UserId;
@@ -163,6 +165,16 @@ public class SsoController(OidcClient oidc, PasskeyRelyingParty origins, AppDbCo
         }
         catch (OidcException ex) { Fail(flow, ex.Message, "failed"); }
         return Redirect(flow.Origin + "/sso");
+    }
+
+    private async Task SaveLinkAsync(string userId, SsoLogin? link, OidcIdentity who, CancellationToken ct)
+    {
+        var me = await db.Users.FirstAsync(u => u.Id == userId, ct);
+        var name = who.Name is null ? null : encryption.Open(me.EncryptedDataKey).Encrypt(who.Name, Purpose.SsoName);
+        if (link is not null) { link.NameEncrypted = name ?? link.NameEncrypted; await db.SaveChangesAsync(ct); return; }
+        db.SsoLogins.Add(new SsoLogin { UserId = userId, Issuer = who.Issuer, Subject = who.Subject, NameEncrypted = name });
+        await db.SaveChangesAsync(ct);
+        await audit.LogAsync(userId, "SSO_LINKED", O.Name);
     }
 
     private void Fail(Flow flow, string message, string code)
@@ -184,6 +196,17 @@ public class SsoController(OidcClient oidc, PasskeyRelyingParty origins, AppDbCo
         var linking = flow.LinkUserId is not null;
         if (flow.Error is not null) return BadRequest(new { message = flow.Error, code = flow.ErrorCode, mode = linking ? "link" : "signin" });
         if (linking) return Ok(new { mode = "link" });
+        if (flow.Unlinked is { } who)
+        {
+            var pending = OidcClient.NewSecret();
+            cache.Set(PendingKey(pending), new Pending(who, DateTime.UtcNow), PendingLifetime);
+            Response.Cookies.Append(PendingCookie, pending, new CookieOptions
+            {
+                HttpOnly = true, SameSite = SameSiteMode.Strict, Secure = flow.Origin.StartsWith("https://", StringComparison.Ordinal) || Request.IsHttps,
+                Path = "/api/auth/sso", MaxAge = PendingLifetime, IsEssential = true,
+            });
+            return Ok(new { mode = "unlinked", provider = O.Name, account = who.Name });
+        }
 
         var user = flow.SignInUserId is null ? null : await users.FindByIdAsync(flow.SignInUserId);
         if (user is null) return BadRequest(new { message = "This sign-in has expired. Start again.", code = "expired" });
@@ -191,6 +214,41 @@ public class SsoController(OidcClient oidc, PasskeyRelyingParty origins, AppDbCo
         await users.ResetAccessFailedCountAsync(user);
         var tokens = await sessions.IssueAsync(HttpContext, user, flow.Remember, "sso");
         return Ok(new { mode = "signin", tokens });
+    }
+
+    /// <summary>
+    /// Connects the provider account that signed in just now to the signed-in journal account, after the person said yes.
+    /// Only on a journal sign-in (password or passkey, with its second step) made since: that's the identity check here.
+    /// </summary>
+    [HttpPost("pending/link")]
+    [Authorize]
+    public async Task<IActionResult> LinkPending(CancellationToken ct)
+    {
+        var cookie = Request.Cookies[PendingCookie];
+        if (string.IsNullOrEmpty(cookie) || !cache.TryGetValue(PendingKey(cookie), out Pending? pending) || pending is null)
+            return BadRequest(new { message = "This took too long, so nothing was connected. You can connect it any time under Settings → Security.", code = "expired" });
+        if (!sessions.SignedInLocallySince(PrivateJournals.FamilyOf(User), pending.At))
+            return StatusCode(403, new { message = "Connect it under Settings → Security, where you can confirm it's you.", code = "sign_in_first" });
+        ForgetPending(cookie);
+        var link = await db.SsoLogins.FirstOrDefaultAsync(l => l.Issuer == pending.Who.Issuer && l.Subject == pending.Who.Subject, ct);
+        if (link is not null && link.UserId != UserId)
+            return Conflict(new { message = $"That {O.Name} account is already connected to another journal account.", code = "taken" });
+        await SaveLinkAsync(UserId, link, pending.Who, ct);
+        return NoContent();
+    }
+
+    /// <summary>The person said no, or went back: forget the provider account.</summary>
+    [HttpPost("pending/forget")]
+    public IActionResult Forget()
+    {
+        ForgetPending(Request.Cookies[PendingCookie]);
+        return NoContent();
+    }
+
+    private void ForgetPending(string? cookie)
+    {
+        if (!string.IsNullOrEmpty(cookie)) cache.Remove(PendingKey(cookie));
+        Response.Cookies.Delete(PendingCookie, new CookieOptions { Path = "/api/auth/sso" });
     }
 
     /// <summary>Disconnects a provider account (needs a fresh identity check). Password sign-in is unaffected.</summary>

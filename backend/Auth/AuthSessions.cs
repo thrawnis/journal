@@ -3,6 +3,7 @@ using Journal.Models;
 using Journal.Services;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
 
 namespace Journal.Auth;
 
@@ -14,7 +15,7 @@ public record TokenResponse(string AccessToken, DateTime ExpiresAt, string Role,
 /// rotates the token; a token replayed after the 60-second grace window ends
 /// its whole family (that one device's sign-in), leaving other devices alone.
 /// </summary>
-public class AuthSessions(AppDbContext db, JwtService jwt, UserManager<ApplicationUser> users, AuditService audit)
+public class AuthSessions(AppDbContext db, JwtService jwt, UserManager<ApplicationUser> users, AuditService audit, IMemoryCache cache)
 {
     public const string Cookie = "journal_refresh";
     public const int RememberMeDays = 60;
@@ -48,8 +49,15 @@ public class AuthSessions(AppDbContext db, JwtService jwt, UserManager<Applicati
         await db.SaveChangesAsync();
         SetCookie(http, token, rememberMe ? expires : null);
         await audit.LogAsync(user.Id, "SIGN_IN", method);
+        if (method != "sso") cache.Set(LocalSignInKey(family), DateTime.UtcNow, TimeSpan.FromMinutes(30));
         return new TokenResponse(access, expiry, role, user.UserName!);
     }
+
+    private static string LocalSignInKey(string family) => "local-sign-in:" + family;
+
+    /// <summary>Whether this sign-in was made with the journal's own methods (password, passkey), not single sign-on, after <paramref name="since"/>.</summary>
+    public bool SignedInLocallySince(string? family, DateTime since) =>
+        family is not null && cache.TryGetValue(LocalSignInKey(family), out DateTime at) && at >= since;
 
     public enum RefreshOutcome { Ok, Invalid, Locked }
 

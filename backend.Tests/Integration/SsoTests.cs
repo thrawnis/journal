@@ -94,13 +94,78 @@ public class SsoTests(TestApp app)
     }
 
     [Fact]
-    public async Task AnAccountThatIsntLinkedIsntSignedIn()
+    public async Task AnAccountThatIsntLinkedIsntSignedInAndMakesNoAccount()
     {
+        var before = await app.WithDb(db => Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.CountAsync(db.Users));
         var r = await RoundTripAsync(app.NewClient(), "/api/auth/sso/begin", new { rememberMe = false }, Guid.NewGuid().ToString());
-        Assert.Equal(HttpStatusCode.BadRequest, r.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, r.StatusCode);
         var body = await Json(r);
-        Assert.Equal("not_linked", body.GetProperty("code").GetString());
-        Assert.Contains("Settings → Security", body.GetProperty("message").GetString());
+        Assert.Equal("unlinked", body.GetProperty("mode").GetString());
+        Assert.Equal("Authelia", body.GetProperty("provider").GetString());
+        Assert.Equal("alice", body.GetProperty("account").GetString());
+        Assert.False(body.TryGetProperty("tokens", out _));
+        Assert.DoesNotContain(r.Headers.GetValues("Set-Cookie"), c => c.StartsWith("journal_refresh="));
+        Assert.Equal(before, await app.WithDb(db => Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.CountAsync(db.Users)));
+    }
+
+    /// <summary>Signs in at the provider with an account nobody connected; returns the cookie that remembers it.</summary>
+    private async Task<string> UnlinkedAsync(string subject)
+    {
+        var r = await RoundTripAsync(app.NewClient(), "/api/auth/sso/begin", new { rememberMe = false }, subject);
+        Assert.Equal("unlinked", (await Json(r)).GetProperty("mode").GetString());
+        var set = Assert.Single(r.Headers.GetValues("Set-Cookie"), c => c.StartsWith("journal_sso_pending="));
+        Assert.Contains("httponly", set.ToLowerInvariant());
+        return set.Split(';')[0];
+    }
+
+    private static Task<HttpResponseMessage> LinkPendingAsync(HttpClient c, string cookie) =>
+        c.SendAsync(WithCookie(HttpMethod.Post, "/api/auth/sso/pending/link", cookie));
+
+    [Fact]
+    public async Task AfterLoggingInTheUnlinkedAccountCanBeConnectedOnce()
+    {
+        var subject = Guid.NewGuid().ToString();
+        var cookie = await UnlinkedAsync(subject);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await LinkPendingAsync(app.NewClient(), cookie)).StatusCode);
+
+        var u = await app.NewUserAsync();   // makes an account and signs in, since the provider sign-in
+        Assert.Empty((await Json(await u.Client.GetAsync("/api/auth/sso"))).GetProperty("links").EnumerateArray());   // nothing by itself
+        Assert.Equal(HttpStatusCode.NoContent, (await LinkPendingAsync(u.Client, cookie)).StatusCode);
+        Assert.Equal("expired", (await Json(await LinkPendingAsync(u.Client, cookie))).GetProperty("code").GetString());
+
+        var r = await RoundTripAsync(app.NewClient(), "/api/auth/sso/begin", new { rememberMe = false }, subject);
+        Assert.Equal(u.UserName, (await Json(r)).GetProperty("tokens").GetProperty("userName").GetString());
+    }
+
+    [Fact]
+    public async Task AnOlderOrSsoSignInCantConnectTheUnlinkedAccount()
+    {
+        var u = await app.NewUserAsync();   // signed in before the provider sign-in: needs the check in Settings instead
+        var linked = await LinkAsync(u);
+        var cookie = await UnlinkedAsync(Guid.NewGuid().ToString());
+        Assert.Equal(HttpStatusCode.Forbidden, (await LinkPendingAsync(u.Client, cookie)).StatusCode);
+
+        var sso = await Json(await RoundTripAsync(app.NewClient(), "/api/auth/sso/begin", new { rememberMe = false }, linked));
+        var viaSso = app.NewClient();
+        viaSso.DefaultRequestHeaders.Authorization = new("Bearer", sso.GetProperty("tokens").GetProperty("accessToken").GetString());
+        Assert.Equal(HttpStatusCode.Forbidden, (await LinkPendingAsync(viaSso, cookie)).StatusCode);
+        Assert.Single((await Json(await u.Client.GetAsync("/api/auth/sso"))).GetProperty("links").EnumerateArray());
+    }
+
+    [Fact]
+    public async Task SayingNoForgetsTheUnlinkedAccountAndATakenOneIsRefused()
+    {
+        var cookie = await UnlinkedAsync(Guid.NewGuid().ToString());
+        Assert.Equal(HttpStatusCode.NoContent, (await app.NewClient().SendAsync(WithCookie(HttpMethod.Post, "/api/auth/sso/pending/forget", cookie))).StatusCode);
+        var u = await app.NewUserAsync();
+        Assert.Equal("expired", (await Json(await LinkPendingAsync(u.Client, cookie))).GetProperty("code").GetString());
+
+        // Connected to someone else in the meantime.
+        var subject = Guid.NewGuid().ToString();
+        cookie = await UnlinkedAsync(subject);
+        await LinkAsync(await app.NewUserAsync(), subject);
+        var late = await app.NewUserAsync();
+        Assert.Equal(HttpStatusCode.Conflict, (await LinkPendingAsync(late.Client, cookie)).StatusCode);
     }
 
     [Fact]
@@ -177,6 +242,6 @@ public class SsoTests(TestApp app)
         Assert.Equal(HttpStatusCode.NoContent, (await u.Client.PostAsJsonAsync($"/api/auth/sso/{id}/remove", new { reauthToken = await TestApp.ReauthAsync(u) })).StatusCode);
 
         var r = await RoundTripAsync(app.NewClient(), "/api/auth/sso/begin", new { rememberMe = false }, subject);
-        Assert.Equal("not_linked", (await Json(r)).GetProperty("code").GetString());
+        Assert.Equal("unlinked", (await Json(r)).GetProperty("mode").GetString());
     }
 }

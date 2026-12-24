@@ -62,7 +62,8 @@ flexibility, ease of use.**
 - Fallback: username and password plus TOTP (each code works only once). Recovery codes are provided.
 - A second factor is required for every account.
 - Optional single sign-on through an OpenID Connect provider (Authelia, configured in `.env`):
-  - an account is used only once its owner connects it in Settings → Security, after confirming identity; never matched by email or username, and no accounts are created by sign-on;
+  - an account is used only once its owner connects it in Settings → Security, after confirming identity; or says yes when asked; never matched by email or username, and never created or connected by itself;
+  - an SSO login with no connected journal account asks what to do: log in to an existing journal account, or create a new one (only if the server allows new accounts; it gets its own username, password and second step as usual). Once in, the person is asked whether to connect the two ("Connect" / "Not now"). This works for 20 minutes, and only on a journal login (password or passkey) made after the SSO one;
   - the provider's own second step counts, and by default a sign-in is refused unless the provider reports one (`amr`);
   - passwords, passkeys and the authenticator app keep working; connections can be removed (after confirming identity).
 - The login page shows one button per way to log in, as available: "SSO", "Passkey", "Password" (in that order, the first highlighted). The username and password boxes appear only after choosing the password, or right away when it's the only way.

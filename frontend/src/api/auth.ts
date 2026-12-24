@@ -71,7 +71,9 @@ export const authApi = {
 };
 
 export interface SsoLink { id: number; name: string | null; createdAt: string; lastUsedAt: string | null }
-export type SsoFinish = { mode: 'signin'; tokens: Tokens } | { mode: 'link' };
+export type SsoFinish = { mode: 'signin'; tokens: Tokens } | { mode: 'link' }
+  /** No journal account is connected to that provider account: the person chooses what to do. */
+  | { mode: 'unlinked'; provider: string; account: string | null };
 
 /**
  * Single sign-on through an OpenID Connect provider (e.g. Authelia). begin/link
@@ -83,6 +85,9 @@ export const ssoApi = {
   begin: (rememberMe: boolean) => api.post<{ url: string }>('/auth/sso/begin', { rememberMe }).then(r => r.data.url),
   link: (reauthToken: string) => api.post<{ url: string }>('/auth/sso/link', { reauthToken }).then(r => r.data.url),
   finish: () => api.post<SsoFinish>('/auth/sso/finish').then(r => r.data),
+  /** Connects the provider account from an unlinked sign-in to the journal account signed in to since. */
+  linkPending: () => api.post('/auth/sso/pending/link'),
+  forgetPending: () => api.post('/auth/sso/pending/forget'),
   remove: (id: number, reauthToken: string) => api.post(`/auth/sso/${id}/remove`, { reauthToken }),
 };
 

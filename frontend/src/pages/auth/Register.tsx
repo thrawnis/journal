@@ -1,14 +1,16 @@
 import { useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { authApi } from '../../api/auth';
 import { errorMessage } from '../../api/client';
 import { detectTimeZone } from '../../utils/dates';
+import { ssoAccount, type SignInState } from '../../utils/afterSignIn';
 import AuthShell from './AuthShell';
 import { MIN_PASSWORD, USERNAME, passwordProblem } from '../../utils/passwords';
 import styles from './Auth.module.css';
 
 export default function Register() {
   const navigate = useNavigate();
+  const connect = (useLocation().state as SignInState | null)?.connect;
   const [open, setOpen] = useState<boolean | null>(null);
   const [userName, setUserName] = useState('');
   const [pw, setPw] = useState('');
@@ -28,7 +30,7 @@ export default function Register() {
     setBusy(true); setError(undefined);
     try {
       const r = await authApi.register(userName.trim(), pw, detectTimeZone());
-      navigate('/setup', { state: { userId: r.userId, from: '/' }, replace: true });
+      navigate('/setup', { state: { userId: r.userId, from: '/', connect }, replace: true });
     } catch (err) {
       setError(errorMessage(err, "The account couldn't be created."));
     } finally { setBusy(false); }
@@ -45,6 +47,7 @@ export default function Register() {
 
   return (
     <AuthShell title="Create your journal" subtitle="Your entries are encrypted, and only you can read them in the app.">
+      {connect && <p className="notice" role="status">Once your account is made, you can connect your {ssoAccount(connect)} to it.</p>}
       <form onSubmit={e => { e.preventDefault(); void submit(); }} noValidate>
         <div className="field">
           <label className="label" htmlFor="r-user">Username</label>
@@ -66,7 +69,7 @@ export default function Register() {
         <p className="hint">There's no password reset by email. If you forget your password, the server's owner can reset it, but keep your recovery codes safe.</p>
         <button type="submit" className="btn btn-primary btn-block" style={{ marginTop: 12 }} disabled={busy || open === null}>{busy ? 'Creating…' : 'Continue'}</button>
       </form>
-      <p className={styles.foot}>Already have an account? <Link to="/login">Sign in</Link></p>
+      <p className={styles.foot}>Already have an account? <Link to="/login" state={connect && { connect }}>Sign in</Link></p>
     </AuthShell>
   );
 }

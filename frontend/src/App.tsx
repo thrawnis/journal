@@ -1,3 +1,4 @@
+import { afterSignIn, type SignInState } from './utils/afterSignIn';
 import DraftSync from './components/DraftSync';
 import { lazy, Suspense, useEffect, type ReactNode } from 'react';
 import { createBrowserRouter, Navigate, Outlet, RouterProvider, useLocation } from 'react-router-dom';
@@ -33,6 +34,7 @@ const Book = lazy(() => import('./pages/Book'));
 const SetupMfa = lazy(() => import('./pages/auth/SetupMfa'));
 const Register = lazy(() => import('./pages/auth/Register'));
 const RemindersOff = lazy(() => import('./pages/RemindersOff'));
+const SsoConnect = lazy(() => import('./pages/auth/SsoConnect'));
 const SsoReturn = lazy(() => import('./pages/auth/SsoReturn'));
 
 function Splash() {
@@ -51,9 +53,10 @@ function RequireAuth({ children }: { children: ReactNode }) {
 
 function SignedOutOnly({ children }: { children: ReactNode }) {
   const { status, retry } = useAuth();
+  const next = afterSignIn(useLocation().state as SignInState | null);
   if (status === 'loading') return <Splash />;
   if (status === 'offline') return <Offline onRetry={retry} />;
-  if (status === 'signedIn' || status === 'locked') return <Navigate to="/" replace />;
+  if (status === 'signedIn' || status === 'locked') return <Navigate to={next.to} replace state={next.state} />;
   return <>{children}</>;
 }
 
@@ -90,6 +93,7 @@ const router = createBrowserRouter([
       { path: '/reminders/off', element: <RemindersOff /> },
       // Back from single sign-on (signing in, or connecting it from Settings).
       { path: '/sso', element: <SsoReturn /> },
+      { path: '/sso/connect', element: <RequireAuth><SsoConnect /></RequireAuth> },
       {
         element: <RequireAuth><Layout /></RequireAuth>,
         children: [

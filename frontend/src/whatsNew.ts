@@ -17,6 +17,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     date: '2026-12-24',
     items: [
       'A simpler login screen: one button for each way to log in (SSO, passkey or password, whichever are available). The username and password boxes appear when you choose "Password".',
+      'Logging in with SSO for the first time now helps you along: if that account isn\'t connected to a journal account yet, you choose to log in to yours or create a new one (if the server allows it), and are then asked whether to connect the two. Nothing is created or connected without your say.',
     ],
   },
   {

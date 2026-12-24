@@ -6,6 +6,7 @@ import { errorMessage } from '../../api/client';
 import { useAuth } from '../../contexts/auth';
 import { createPasskey, defaultPasskeyName, passkeyErrorMessage } from '../../utils/webauthn';
 import { usePasskeys } from '../../utils/passkeyAvailability';
+import { afterSignIn, type SignInState } from '../../utils/afterSignIn';
 import RecoveryCodes from '../../components/RecoveryCodes';
 import AuthShell from './AuthShell';
 import styles from './Auth.module.css';
@@ -14,7 +15,7 @@ import styles from './Auth.module.css';
 export default function SetupMfa() {
   const { signedIn } = useAuth();
   const navigate = useNavigate();
-  const state = useLocation().state as { userId?: string; from?: string } | null;
+  const state = useLocation().state as (SignInState & { userId?: string }) | null;
   const [step, setStep] = useState<'choose' | 'totp'>('choose');
   const [totp, setTotp] = useState<{ sharedKey: string; authenticatorUri: string } | null>(null);
   const [code, setCode] = useState('');
@@ -54,7 +55,7 @@ export default function SetupMfa() {
     return (
       <AuthShell title="Save your recovery codes">
         <RecoveryCodes codes={enrolled.recoveryCodes} doneLabel="Open my journal"
-          onDone={async () => { await signedIn(enrolled.tokens); navigate(state.from ?? '/', { replace: true }); }} />
+          onDone={async () => { await signedIn(enrolled.tokens); const next = afterSignIn(state); navigate(next.to, { replace: true, state: next.state }); }} />
       </AuthShell>
     );
   }
@@ -96,7 +97,7 @@ export default function SetupMfa() {
       {!passkeys.available && passkeys.problem && <p className="notice notice-warn" role="note">{passkeys.problem} Use an authenticator app for now; you can add a passkey later in Settings.</p>}
       {busy && <p className="muted" role="status"><span className="spinner" /> Working…</p>}
       {error && <p className="error-text" role="alert">{error}</p>}
-      <div className={styles.links}><button type="button" className={styles.linkBtn} onClick={() => navigate('/login', { replace: true })}>Cancel</button></div>
+      <div className={styles.links}><button type="button" className={styles.linkBtn} onClick={() => navigate('/login', { replace: true, state: state.connect && { connect: state.connect } })}>Cancel</button></div>
     </AuthShell>
   );
 }
