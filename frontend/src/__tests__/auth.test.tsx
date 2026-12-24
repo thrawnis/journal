@@ -84,7 +84,7 @@ describe('passkeys at this address', () => {
       vi.mocked(authApi.config).mockResolvedValue({ registrationOpen: false, passkeysAvailable: false, passkeyProblem: 'Passkeys only work over HTTPS.' });
       routes();
       expect(await screen.findByRole('note')).toHaveTextContent('Passkeys only work over HTTPS.');
-      expect(screen.queryByRole('button', { name: 'Login with Passkey' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Passkey' })).not.toBeInTheDocument();
     } finally { restore(); }
   });
 });
@@ -96,16 +96,16 @@ describe('ways to log in', () => {
       vi.mocked(authApi.config).mockResolvedValue({ registrationOpen: false, passkeysAvailable: true, passkeyProblem: null, sso: { name: 'Authelia' } });
       const user = userEvent.setup();
       routes();
-      await screen.findByRole('button', { name: 'Login with SSO' });
-      expect(screen.getAllByRole('button').map(b => b.textContent)).toEqual(['Login with SSO', 'Login with Passkey', 'Login with Password']);
+      await screen.findByRole('button', { name: 'SSO' });
+      expect(screen.getAllByRole('button').map(b => b.textContent)).toEqual(['SSO', 'Passkey', 'Password']);
       expect(screen.queryByLabelText('Username')).not.toBeInTheDocument();
 
-      await user.click(screen.getByRole('button', { name: 'Login with Password' }));
+      await user.click(screen.getByRole('button', { name: 'Password' }));
       expect(screen.getByLabelText('Username')).toHaveFocus();
-      expect(screen.queryByRole('button', { name: 'Login with SSO' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'SSO' })).not.toBeInTheDocument();
 
       await user.click(screen.getByRole('button', { name: 'Other ways to log in' }));
-      expect(screen.getByRole('button', { name: 'Login with SSO' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'SSO' })).toBeInTheDocument();
     } finally { restore(); }
   });
 
@@ -114,8 +114,8 @@ describe('ways to log in', () => {
     try {
       vi.mocked(authApi.config).mockResolvedValue({ registrationOpen: false, passkeysAvailable: true, passkeyProblem: null });
       routes();
-      await screen.findByRole('button', { name: 'Login with Passkey' });
-      expect(screen.getAllByRole('button').map(b => b.textContent)).toEqual(['Login with Passkey', 'Login with Password']);
+      await screen.findByRole('button', { name: 'Passkey' });
+      expect(screen.getAllByRole('button').map(b => b.textContent)).toEqual(['Passkey', 'Password']);
     } finally { restore(); }
   });
 

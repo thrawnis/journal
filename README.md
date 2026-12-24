@@ -153,8 +153,8 @@ methods rather than replacing them.
    ```
 
 3. `./rebuild.sh`, then sign in as usual and open **Settings → Security →
-   Single sign-on → Connect Authelia**. From then on, **Login with
-   SSO** on the login page signs you straight in.
+   Single sign-on → Connect Authelia**. From then on, **SSO** on
+   the login page signs you straight in.
 
 How it works:
 

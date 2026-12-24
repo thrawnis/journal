@@ -50,7 +50,7 @@ describe('signing in with single sign-on', () => {
     vi.mocked(ssoApi.begin).mockResolvedValue('https://auth.example.com/api/oidc/authorization?x=1');
     pages('/login');
     await user.click(await screen.findByLabelText('Keep me signed in on this device'));
-    await user.click(await screen.findByRole('button', { name: 'Login with SSO' }));
+    await user.click(await screen.findByRole('button', { name: 'SSO' }));
     expect(ssoApi.begin).toHaveBeenCalledWith(false);
     expect(goTo.url).toHaveBeenCalledWith('https://auth.example.com/api/oidc/authorization?x=1');
   });
@@ -61,14 +61,14 @@ describe('signing in with single sign-on', () => {
     // Passwords are the only way in here (no passkeys in jsdom), so the form is there right away.
     expect(await screen.findByLabelText('Username')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Login' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Login with|Other ways/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /SSO|Passkey|Password|Other ways/ })).not.toBeInTheDocument();
   });
 
   it('shows why starting failed', async () => {
     const user = userEvent.setup();
     vi.mocked(ssoApi.begin).mockRejectedValue(httpError(400, { message: 'Add https://x.example to APP_ORIGINS.' }));
     pages('/login');
-    await user.click(await screen.findByRole('button', { name: 'Login with SSO' }));
+    await user.click(await screen.findByRole('button', { name: 'SSO' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Add https://x.example to APP_ORIGINS.');
     expect(goTo.url).not.toHaveBeenCalled();
   });

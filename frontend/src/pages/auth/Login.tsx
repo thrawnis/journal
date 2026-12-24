@@ -106,10 +106,10 @@ export default function Login() {
         </form>
       ) : (
         <>
-          <div className={styles.choices}>
-            {sso && <button type="button" className="btn btn-primary btn-block" onClick={() => void ssoSignIn()} disabled={busy}>Login with SSO</button>}
-            {passkeys.available && <button type="button" className={`btn btn-block ${sso ? '' : 'btn-primary'}`} onClick={() => void passkeySignIn()} disabled={busy}>Login with Passkey</button>}
-            <button type="button" className="btn btn-block" onClick={() => { setPasswordChosen(true); setError(undefined); }} disabled={busy}>Login with Password</button>
+          <div className={styles.choices} role="group" aria-label="Log in with">
+            {sso && <button type="button" className="btn btn-primary btn-block" onClick={() => void ssoSignIn()} disabled={busy}>SSO</button>}
+            {passkeys.available && <button type="button" className={`btn btn-block ${sso ? '' : 'btn-primary'}`} onClick={() => void passkeySignIn()} disabled={busy}>Passkey</button>}
+            <button type="button" className="btn btn-block" onClick={() => { setPasswordChosen(true); setError(undefined); }} disabled={busy}>Password</button>
           </div>
           <div style={{ marginTop: 12 }}>{rememberMe}</div>
           {problem}

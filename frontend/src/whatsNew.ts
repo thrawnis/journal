@@ -16,7 +16,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
   {
     date: '2026-12-24',
     items: [
-      'A simpler login screen: one button for each way to log in (SSO, passkey or password, whichever are available). The username and password boxes appear when you choose "Login with Password".',
+      'A simpler login screen: one button for each way to log in (SSO, passkey or password, whichever are available). The username and password boxes appear when you choose "Password".',
     ],
   },
   {
