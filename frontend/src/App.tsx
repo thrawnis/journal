@@ -69,6 +69,8 @@ function Root() {
       {/* Locked: the page stays underneath as it was (so nothing being written is lost), out of reach until unlocked. */}
       <div inert={locked} aria-hidden={locked || undefined}>
         <Suspense fallback={<Splash />}><Outlet /></Suspense>
+        {/* Where Modal draws dialogs: inside this element, so the lock covers and disables them too. */}
+        <div id="dialogs" />
         <DialogHost />
         <ReauthHost />
         <DraftSync />

@@ -166,7 +166,7 @@ Envelope AES-256-GCM (`Auth/EncryptionService.cs`):
 - **API layer**: `src/api/`. Every call goes through `client.ts`, which handles the in-memory token, single-flight refresh, and a 401 retry.
 - **Errors**: use `errorMessage(err, fallback)`.
 - **CSS**: CSS Modules, plus the global tokens in `index.css`, which handle dark mode, font size and page width (`data-page-width` sets `--content-width` for text columns and `--shell-width` for the app; use those tokens, never fixed widths, for page containers). `applyAppearance` applies theme, font size and page width from the account settings.
-- **Dialogs**: never use browser `confirm`/`prompt`/`alert`. Use `confirmDialog`/`promptDialog`/`alertDialog` from `utils/dialogs.ts`.
+- **Dialogs**: never use browser `confirm`/`prompt`/`alert`. Use `confirmDialog`/`promptDialog`/`alertDialog` from `utils/dialogs.ts`. Bigger ones use `components/Modal.tsx`, which portals into `#dialogs` (in `Root`, inside the element the app lock makes `inert`), so a transformed ancestor can't misplace them.
 - **Destructive actions**: always confirm first.
 - **Unsaved changes**: forms use `useUnsavedChanges(isDirty)`; the editor uses the `unsaved` registry.
 - **Page titles**: always `usePageTitle()`, which gives "Journal". Never put a day or a search in the title; it shows in history and on lock screens.

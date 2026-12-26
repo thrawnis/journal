@@ -14,6 +14,12 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    date: '2026-12-26',
+    items: [
+      'Fixed: on phones, the "+" button\'s New entry window opened off to the side, and on computers it could be cut off at the top. It now opens where it should.',
+    ],
+  },
+  {
     date: '2026-12-24',
     items: [
       'A simpler login screen: one button for each way to log in (SSO, passkey or password, whichever are available). The username and password boxes appear when you choose "Password".',
