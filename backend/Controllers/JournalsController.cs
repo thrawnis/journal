@@ -12,6 +12,8 @@ namespace Journal.Controllers;
 public record JournalPrivateRequest(bool Private);
 public record JournalReminderRequest(int? Days);
 public record DefaultJournalRequest(int? Id);
+public record CombineRequest(List<CombineDayRequest>? Days);
+public record CombineUndoRequest(List<CombinedDay>? Days);
 public record ShowPrivateRequest(string? ReauthToken);
 
 /// <summary>
@@ -21,7 +23,7 @@ public record ShowPrivateRequest(string? ReauthToken);
 [ApiController]
 [Authorize]
 [Route("api/journals")]
-public class JournalsController(AppDbContext db, PrivateJournals privateJournals, AuthSessions sessions, AuditService audit) : ApiControllerBase
+public class JournalsController(AppDbContext db, PrivateJournals privateJournals, SectionKeeper sections, DayCombiner combiner, AuthSessions sessions, AuditService audit) : ApiControllerBase
 {
     public const int MaxReminderDays = 365;
 
@@ -67,10 +69,55 @@ public class JournalsController(AppDbContext db, PrivateJournals privateJournals
         if (request.Private && await db.Users.AnyAsync(u => u.Id == UserId && u.DefaultJournalId == id))
             return Problem400("Your default journal can't be private. Choose another default first.");
         if (tag.Private == request.Private) return Ok(new { id, @private = tag.Private });
+        // Private journals hide whole entries: a hashtag's section would take the rest of its day with it.
+        if (request.Private && await sections.CountAsync(UserId, id) is > 0 and var n)
+            return Problem400($"{(n == 1 ? "1 entry has" : $"{n} entries have")} a part with this journal's hashtag, and a private journal can only hide whole entries. Take the hashtag out of {(n == 1 ? "it" : "them")} first.");
         tag.Private = request.Private;
         await db.SaveChangesAsync();
+        // Hashtags count again for a journal that's no longer private.
+        if (!request.Private) await sections.ResyncAsync(UserId);
         await audit.LogAsync(UserId, request.Private ? "JOURNAL_MADE_PRIVATE" : "JOURNAL_MADE_PUBLIC");
         return Ok(new { id, @private = tag.Private });
+    }
+
+    public const int MaxCombineDays = 50;
+
+    /// <summary>Days with several entries, and the one entry each would become (each journal's writing under its hashtag). Changes nothing.</summary>
+    [HttpGet("combine")]
+    public async Task<IActionResult> CombinePreview() => Ok(new { days = await combiner.PreviewAsync(UserId) });
+
+    /// <summary>Combines these days, as they were shown; one that changed since is left as it is. The separate entries go to the Trash.</summary>
+    [HttpPost("combine")]
+    public async Task<IActionResult> Combine(CombineRequest request)
+    {
+        var days = request.Days ?? [];
+        if (days.Count is 0 or > MaxCombineDays) return Problem400($"Combine between 1 and {MaxCombineDays} days at a time.");
+        var combined = new List<CombinedDay>();
+        var skipped = new List<SkippedDay>();
+        foreach (var d in days)
+        {
+            if (!EntriesController.TryDate(d.Date, out var date)) return Problem400("Dates look like 2026-12-02.");
+            var (done, no) = await combiner.CombineAsync(UserId, date, d.Entries ?? []);
+            if (done is not null) combined.Add(done);
+            if (no is not null) skipped.Add(no);
+        }
+        if (combined.Count > 0) await audit.LogAsync(UserId, "ENTRIES_COMBINED", combined.Count.ToString());
+        return Ok(new { combined, skipped });
+    }
+
+    /// <summary>Undoes a combine: the separate entries come back from the Trash, and the combined ones go there.</summary>
+    [HttpPost("combine/undo")]
+    public async Task<IActionResult> CombineUndo(CombineUndoRequest request)
+    {
+        var days = request.Days ?? [];
+        if (days.Count is 0 or > MaxCombineDays) return Problem400($"Undo between 1 and {MaxCombineDays} days at a time.");
+        var undone = 0;
+        var failed = new List<string>();
+        foreach (var d in days)
+            if (await combiner.UndoAsync(UserId, d.Id, d.From ?? [])) undone++;
+            else failed.Add(d.Date);
+        if (undone > 0) await audit.LogAsync(UserId, "ENTRIES_COMBINE_UNDONE", undone.ToString());
+        return Ok(new { undone, failed });
     }
 
     /// <summary>Emails a reminder after this many days without writing in the journal (null turns it off).</summary>

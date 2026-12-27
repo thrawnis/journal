@@ -163,6 +163,8 @@ builder.Services.AddScoped<PasskeyService>();
 builder.Services.AddScoped<TagService>();
 builder.Services.AddScoped<EntryService>();
 builder.Services.AddScoped<Trash>();
+builder.Services.AddScoped<SectionKeeper>();
+builder.Services.AddScoped<DayCombiner>();
 builder.Services.AddScoped<PhotoService>();
 builder.Services.AddScoped<PrivateJournals>();
 builder.Services.AddScoped<PrivateJournalsFilter>();

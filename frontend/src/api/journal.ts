@@ -2,7 +2,7 @@ import api from './client';
 
 /** What to do with an imported entry that matches one already in the journal but doesn't repeat its text. */
 export type ImportConflict = 'separate' | 'append' | 'replace' | 'skip';
-import type {
+import type { CombineDay, CombinedDay,
   ActivityItem, AiImportStatus, PrivateStatus, AiStatus, AskProgress, AskResponse, AskTurn, Entry, FeedPage, ImportResult, ParsedImport, ReminderStatus, Revision, SavedSearch, SearchResponse, Settings, TagSummary, TrashedEntry, FeedFilter, Backlink, PersonOrPlace, TagKind, JournalColor, Review, Template, AdminOverview, RegistrationMode,
 } from './types';
 import type { GoalProgress } from '../utils/goals';
@@ -139,6 +139,13 @@ export const tagsApi = {
 
 /** Each journal's settings: the default journal, private journals and reminders. */
 export const journalsApi = {
+  /** Days with several entries, and what each would become as one. Changes nothing. */
+  combinePreview: () => api.get<{ days: CombineDay[] }>('/journals/combine').then(r => r.data.days),
+  /** Combines days as they were shown (at most 50 at a time); ones that changed since come back as skipped. */
+  combine: (days: CombineDay[]) =>
+    api.post<{ combined: CombinedDay[]; skipped: { date: string; reason: string }[] }>('/journals/combine',
+      { days: days.map(d => ({ date: d.date, entries: d.entries.map(e => ({ id: e.id, version: e.version })) })) }).then(r => r.data),
+  undoCombine: (days: CombinedDay[]) => api.post<{ undone: number; failed: string[] }>('/journals/combine/undo', { days }).then(r => r.data),
   privateStatus: () => api.get<PrivateStatus>('/journals/private').then(r => r.data),
   /** Shows private journals on this device, with a token from "confirm it's you". */
   showPrivate: (reauthToken: string) => api.post<{ shownUntil: string }>('/journals/private/show', { reauthToken }).then(r => r.data),

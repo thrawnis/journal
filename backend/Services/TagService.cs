@@ -39,6 +39,16 @@ public partial class TagService(AppDbContext db)
         return names;
     }
 
+    /// <summary>The journals that can be hashtags in an entry (all but private ones), by lower-cased name.</summary>
+    public async Task<Dictionary<string, int>> HashtagsAsync(string userId, UserKey key)
+    {
+        var list = await db.Tags.AsNoTracking().Where(t => t.UserId == userId && t.Kind == TagKind.Journal && !t.Private)
+            .Select(t => new { t.Id, t.NameEncrypted }).ToListAsync();
+        var byName = new Dictionary<string, int>();
+        foreach (var t in list) byName[key.Decrypt(t.NameEncrypted, Purpose.TagName).ToLowerInvariant()] = t.Id;
+        return byName;
+    }
+
     /// <summary>Finds or creates tags with these names (saved immediately). Returns them in the order given, without duplicates.</summary>
     public async Task<List<Tag>> GetOrCreateAsync(string userId, UserKey key, IEnumerable<string> names)
     {

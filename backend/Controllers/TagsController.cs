@@ -17,7 +17,7 @@ public record TagColorRequest(string Color);
 [ApiController]
 [Authorize]
 [Route("api/tags")]
-public class TagsController(AppDbContext db, EntryService entries, TagService tags) : ApiControllerBase
+public class TagsController(AppDbContext db, EntryService entries, TagService tags, SectionKeeper sections) : ApiControllerBase
 {
     [HttpGet]
     public async Task<IActionResult> List()
@@ -89,6 +89,10 @@ public class TagsController(AppDbContext db, EntryService entries, TagService ta
         tag.Color = kind == TagKind.Journal ? tag.Color ?? Journals.DefaultColor : null;
         if (kind != TagKind.Journal) (tag.Private, tag.ReminderDays, tag.ReminderSince, tag.ReminderSentOn) = (false, null, null, null);
         await db.SaveChangesAsync();
+        // No longer a journal: its hashtags become plain text, and entries with one keep the tag.
+        if (kind != TagKind.Journal)
+            await db.EntryTags.IgnoreQueryFilters().Where(t => t.TagId == id && t.Source == TagSource.Section).ExecuteUpdateAsync(s => s.SetProperty(t => t.Source, TagSource.User));
+        else await sections.ResyncAsync(UserId);
         return Ok(new { id, kind = KindName(kind) });
     }
 
@@ -109,6 +113,8 @@ public class TagsController(AppDbContext db, EntryService entries, TagService ta
         tag.KindByUser = true;
         tag.Color = Journals.ValidColor(request.Color) ?? Journals.DefaultColor;
         await db.SaveChangesAsync();
+        // Entries may already name it with a hashtag.
+        await sections.ResyncAsync(UserId);
         return Ok(new { id = tag.Id, name = key.Decrypt(tag.NameEncrypted, Purpose.TagName), kind = "journal", color = tag.Color });
     }
 
@@ -136,9 +142,15 @@ public class TagsController(AppDbContext db, EntryService entries, TagService ta
         var index = TagService.IndexOf(key, name);
         if (index != tag.NameIndex && await db.Tags.AnyAsync(t => t.UserId == UserId && t.NameIndex == index))
             return Conflict(new { message = $"A tag named \"{name}\" already exists. Merge them instead." });
+        if (!JournalSections.CanMark(name) && await sections.CountAsync(UserId, id) > 0) return Problem400("Leave out the \"#\": this journal's hashtag is used in entries, and couldn't be written with that name.");
+        // A journal's hashtags in entries are renamed with it.
+        await using var tx = await db.Database.BeginTransactionAsync();
+        if (tag.Kind == TagKind.Journal) await sections.RenameHashtagsAsync(UserId, id, name);
         tag.NameEncrypted = key.Encrypt(name, Purpose.TagName);
         tag.NameIndex = index;
         await db.SaveChangesAsync();
+        if (tag.Kind == TagKind.Journal) await sections.ResyncAsync(UserId);
+        await tx.CommitAsync();
         return Ok(new { id, name });
     }
 
@@ -151,18 +163,27 @@ public class TagsController(AppDbContext db, EntryService entries, TagService ta
         var into = await db.Tags.FirstOrDefaultAsync(t => t.Id == request.IntoId && t.UserId == UserId);
         if (from is null || into is null) return NotFound();
         if (Hidden(from)) return HiddenProblem();
+        if (into.Kind == TagKind.Journal && into.Private && await sections.CountAsync(UserId, id) > 0)
+            return Problem400("Some entries have a part with this journal's hashtag, and a private journal can only hide whole entries.");
+        await using var tx = await db.Database.BeginTransactionAsync();
         if (into.Kind == TagKind.Topic && !into.KindByUser && from.Kind != TagKind.Topic)
             (into.Kind, into.KindByUser, into.Color, into.Private, into.ReminderDays, into.ReminderSince) = (from.Kind, from.KindByUser, from.Color, from.Private, from.ReminderDays, from.ReminderSince);
+        // Merged into another journal, its hashtags take that journal's name; otherwise they become plain text.
+        var intoJournal = into.Kind == TagKind.Journal;
+        if (from.Kind == TagKind.Journal && intoJournal)
+            await sections.RenameHashtagsAsync(UserId, id, (await entries.KeyAsync(UserId)).Decrypt(into.NameEncrypted, Purpose.TagName));
         var uses = await db.EntryTags.Where(t => t.TagId == id).ToListAsync();
         var already = await db.EntryTags.Where(t => t.TagId == into.Id).Select(t => t.EntryId).ToListAsync();
         foreach (var u in uses)
         {
             db.EntryTags.Remove(u);
-            if (!already.Contains(u.EntryId)) db.EntryTags.Add(new EntryTag { EntryId = u.EntryId, TagId = into.Id, Source = u.Source });
+            if (!already.Contains(u.EntryId)) db.EntryTags.Add(new EntryTag { EntryId = u.EntryId, TagId = into.Id, Source = u.Source == TagSource.Section && !intoJournal ? TagSource.User : u.Source });
         }
         await db.SaveChangesAsync();
         db.Tags.Remove(from);
         await db.SaveChangesAsync();
+        if (intoJournal) await sections.ResyncAsync(UserId);
+        await tx.CommitAsync();
         return NoContent();
     }
 

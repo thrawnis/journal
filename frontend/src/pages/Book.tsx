@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { tagsApi, transferApi } from '../api/journal';
+import { hashJournals, journalPart } from '../utils/sections';
 import { errorMessage } from '../api/client';
 import type { TagSummary } from '../api/types';
 import { usePageTitle } from '../hooks/usePageTitle';
@@ -39,8 +40,10 @@ export default function Book() {
     try {
       const { blob } = await transferApi.export({ format: 'json', from, to, tags: true, summaries: true, journal: journal === '' ? undefined : journal });
       const list = readBookExport(JSON.parse(await blob.text()));
-      setEntries(list);
       const name = journals.find(j => j.id === journal)?.name;
+      // One journal's book has only that journal's part of entries divided by hashtags.
+      const known = hashJournals(journals);
+      setEntries(name ? list.map(e => ({ ...e, content: journalPart(e.content, known, name, false) ?? journalPart(e.content, known, name, true) ?? e.content })) : list);
       setOpts(o => ({ ...o, title: o.title === DEFAULT_BOOK.title && name ? name : o.title }));
     } catch (err) {
       setError(errorMessage(err, "The book couldn't be made."));
@@ -156,7 +159,7 @@ export default function Book() {
 }
 
 function BookEntryView({ e, o }: { e: BookEntry; o: BookOptions }) {
-  const html = useMemo(() => renderMarkdown(e.content), [e.content]);
+  const html = useMemo(() => renderMarkdown(e.content, { journals: e.journals }), [e.content, e.journals]);
   const extras = [
     o.ratings && e.mood ? `Day: ${moodLabel(e.mood)}` : null,
     e.starred ? '★' : null,

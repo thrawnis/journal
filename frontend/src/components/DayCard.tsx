@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { aiApi, entriesApi } from '../api/journal';
 import { errorMessage, statusOf } from '../api/client';
 import { saveEntry } from '../utils/saveEntry';
-import type { Entry } from '../api/types';
+import type { Entry, TagSummary } from '../api/types';
 import { useAuth } from '../contexts/auth';
 import { ConflictError, EntrySaver, type SaveState } from '../utils/entrySaver';
 import { revealBlurred, useBlurShown } from '../utils/blur';
@@ -27,6 +27,8 @@ import { entryName, entryPath, isPeriodEntry, labelOf, rangeEnd } from '../utils
 import { MOODS, moodColor, moodLabel } from '../utils/mood';
 import { moodStore } from '../utils/moodStore';
 import { focusMode, isFocusKey } from '../utils/focusMode';
+import { hashJournals, journalPart } from '../utils/sections';
+import { tagStore } from '../utils/tagStore';
 import Icon from './Icon';
 import styles from './DayCard.module.css';
 
@@ -47,6 +49,8 @@ interface Props {
   highlightToday?: boolean;
   /** The card above is another entry for the same day: the date is shown small, as it's already been given. */
   continued?: boolean;
+  /** The journal being viewed: only its part of the entry is shown, when hashtags divide it (editing opens all of it). */
+  journal?: TagSummary;
 }
 
 /** The server summarizes an entry 2 minutes after its last change, on a pass that runs every minute. */
@@ -60,7 +64,7 @@ const stateText: Record<SaveState, string> = {
   idle: '', pending: 'Editing…', saving: 'Saving…', saved: 'Saved', offline: 'Offline — will retry', error: 'Not saved', conflict: 'Changed elsewhere',
 };
 
-export default function DayCard({ date, entry, today, onEntryChange, startEditing, linkDate, highlightToday, showRating = true, continued = false }: Props) {
+export default function DayCard({ date, entry, today, onEntryChange, startEditing, linkDate, highlightToday, showRating = true, continued = false, journal }: Props) {
   const { settings } = useAuth();
   const [editing, setEditing] = useState(!!startEditing && !entry?.blurred);
   const [saveState, setSaveState] = useState<SaveState>('idle');
@@ -108,6 +112,11 @@ export default function DayCard({ date, entry, today, onEntryChange, startEditin
     setEditing(true);
   };
   const empty = !content.trim();
+  const allTags = useSyncExternalStore(tagStore.subscribe, tagStore.get);
+  const [showWhole, setShowWhole] = useState(false);
+  const part = useMemo(() => (journal
+    ? journalPart(content, hashJournals(allTags), journal.name, entry?.tags.some(t => t.id === journal.id && t.source !== 'section') ?? false)
+    : null), [journal, content, allTags, entry?.tags]);
   // An entry is addressed by its id; a day not written in yet by its date (which makes its first entry).
   const isPeriod = isPeriodEntry(entry);
   const key = entry ? entry.id : date;
@@ -479,7 +488,17 @@ export default function DayCard({ date, entry, today, onEntryChange, startEditin
                   {isToday ? 'How was today? Tap to write…' : 'Nothing written yet. Tap to write…'}
                 </button>
               </>
-            : <div className={styles.read} onDoubleClick={() => void startEdit()}><MarkdownView markdown={content} blurred={blurredWhole} /></div>}
+            : <>
+                <div className={styles.read} onDoubleClick={() => void startEdit()}><MarkdownView markdown={showWhole ? content : part ?? content} blurred={blurredWhole} /></div>
+                {part !== null && (
+                  <p className={styles.partNote}>
+                    {showWhole ? 'Showing the whole entry.' : `Only the ${journal!.name} part of this entry.`}{' '}
+                    <button type="button" className="btn btn-small btn-ghost" onClick={() => setShowWhole(w => !w)}>
+                      {showWhole ? `Show only ${journal!.name}` : 'Show the whole entry'}
+                    </button>
+                  </p>
+                )}
+              </>}
       </div>
 
       {/* Always shown, so a day can be tagged before (or without) writing in it. */}

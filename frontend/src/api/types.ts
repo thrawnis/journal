@@ -1,7 +1,9 @@
 export interface Tokens { accessToken: string; expiresAt: string; role: string; userName: string }
 
 export interface Tag {
-  id: number; name: string; source: 'user' | 'ai' | 'import';
+  id: number; name: string; 
+  /** 'section': a journal named by a hashtag in the text, so only that part of the entry is in it. */
+  source: 'user' | 'ai' | 'import' | 'section';
   /** A journal: a tag of its own kind, shown first in its color. */
   journal?: boolean; color?: JournalColor | null;
 }
@@ -74,6 +76,14 @@ export interface FeedFilter {
   /** Only the entries in this journal (the switcher at the top of the feed). */
   journal: number | null;
 }
+
+/** A day with several entries, and the one entry it would become (`content`). `problem`: why it can't. */
+export interface CombineDay {
+  date: string; entries: { id: string; version: number; words: number; journals: Tag[] }[];
+  content: string; blurred: boolean; photos: number; voiceNotes: number; problem: string | null;
+}
+/** A combined day: the new entry, and the ones it was made from (now in the Trash). */
+export interface CombinedDay { date: string; id: string; from: string[] }
 
 export interface SavedSearch { name: string; query: string }
 

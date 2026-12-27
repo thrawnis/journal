@@ -240,6 +240,7 @@ function Feed() {
     if ([old, e].some(x => x && x.precision !== 'day')) loadPeriodMarks();
   }, [loadPeriodMarks, refreshStats]);
 
+  const viewing = filter.journal === null ? undefined : tags.find(t => t.id === filter.journal);
   // Today's card is shown once the newest entries are loaded; the day a feed was opened at always has one.
   const items = buildFeed(entries, today, !filtered && !hasNewer, !filtered && anchor?.precision === 'day' ? anchor.start : undefined);
   const itemKeys = items.map(i => i.key).join('|');
@@ -345,7 +346,7 @@ function Feed() {
 
         {items.map((it, i) => it.kind === 'gap'
           ? <div key={it.key} className={styles.gap} aria-hidden="true">{gapText(it.days)}</div>
-          : <DayCard key={it.key} date={it.date} entry={it.entry} today={today} onEntryChange={onEntryChange} linkDate highlightToday showRating={it.firstOfDay}
+          : <DayCard key={it.key} date={it.date} entry={it.entry} today={today} onEntryChange={onEntryChange} linkDate highlightToday journal={viewing} showRating={it.firstOfDay}
               continued={sameDayAbove(items, i)} />)}
 
         {error && (

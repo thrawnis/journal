@@ -23,6 +23,9 @@ export default function TagEditor({ date, tags, onChange, children }: { date: st
   // The journal list is needed to show the journal menu.
   useEffect(() => { tagStore.ensure(); }, []);
 
+  // Journals named by a hashtag in the text come and go with it, so they're never sent: only what the person chose here.
+  const chosen = tags.filter(t => t.source !== 'section');
+
   const save = async (names: string[]) => {
     setBusy(true);
     try {
@@ -39,15 +42,15 @@ export default function TagEditor({ date, tags, onChange, children }: { date: st
     const parts = text.split(/[,\n]/).map(normalizeTag).filter(Boolean);
     setText('');
     if (!parts.length) return;
-    const names = mergeTagNames(tags.map(t => t.name), parts);
-    if (names.length !== tags.length) await save(names);
+    const names = mergeTagNames(chosen.map(t => t.name), parts);
+    if (names.length !== chosen.length) await save(names);
     inputRef.current?.focus();
   };
 
   const onKey = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); void add(); }
     else if (e.key === 'Escape') { setText(''); setAdding(false); }
-    else if (e.key === 'Backspace' && !text && tags.length) { void save(tags.slice(0, -1).map(t => t.name)); }
+    else if (e.key === 'Backspace' && !text && chosen.length) { void save(chosen.slice(0, -1).map(t => t.name)); }
   };
 
   const present = new Set(tags.map(t => fold(t.name)));
@@ -57,13 +60,13 @@ export default function TagEditor({ date, tags, onChange, children }: { date: st
 
   /** Puts the entry in a journal, or takes it out. */
   const toggleJournal = async (j: { name: string }, on: boolean) => {
-    await save(on ? mergeTagNames(tags.map(t => t.name), [j.name]) : tags.filter(t => fold(t.name) !== fold(j.name)).map(t => t.name));
+    await save(on ? mergeTagNames(chosen.map(t => t.name), [j.name]) : chosen.filter(t => fold(t.name) !== fold(j.name)).map(t => t.name));
   };
 
   /** Makes a journal (or uses the one with that name) and puts the entry in it. */
   const newJournal = async (name: string) => {
     const existing = journals.find(j => fold(j.name) === fold(name));
-    if (existing) return present.has(fold(name)) || await save(mergeTagNames(tags.map(t => t.name), [existing.name]));
+    if (existing) return chosen.some(t => fold(t.name) === fold(name)) || await save(mergeTagNames(chosen.map(t => t.name), [existing.name]));
     setBusy(true);
     try {
       await tagsApi.newJournal(name, nextColor(journals));
@@ -72,25 +75,27 @@ export default function TagEditor({ date, tags, onChange, children }: { date: st
       await alertDialog(errorMessage(err, "The journal couldn't be made."));
       return false;
     }
-    return save(mergeTagNames(tags.map(t => t.name), [name]));
+    return save(mergeTagNames(chosen.map(t => t.name), [name]));
   };
 
   return (
     <div className={styles.tags} aria-label="Tags">
       {sorted.map(t => t.journal ? (
-        <span key={t.id} className={`${styles.chip} ${styles.journal}`} style={{ background: journalColor(t.color) }}>
-          <Link to={`/?journal=${t.id}`} className={styles.chipLink} title={`Journal: ${t.name}`}>{t.name}</Link>
-          <button type="button" className={styles.remove} aria-label={`Take out of the ${t.name} journal`} disabled={busy}
-            onClick={() => void save(tags.filter(x => x.id !== t.id).map(x => x.name))}>
-            <Icon name="close" size={12} />
-          </button>
+        <span key={t.id} className={`${styles.chip} ${styles.journal} ${t.source === 'section' ? styles.bySection : ''}`} style={{ background: journalColor(t.color) }}>
+          <Link to={`/?journal=${t.id}`} className={styles.chipLink} title={t.source === 'section' ? `Part of this entry is in ${t.name} (from its hashtag)` : `Journal: ${t.name}`}>{t.source === 'section' && '#'}{t.name}</Link>
+          {t.source !== 'section' && (
+            <button type="button" className={styles.remove} aria-label={`Take out of the ${t.name} journal`} disabled={busy}
+              onClick={() => void save(chosen.filter(x => x.id !== t.id).map(x => x.name))}>
+              <Icon name="close" size={12} />
+            </button>
+          )}
         </span>
       ) : (
         <span key={t.id} className={`${styles.chip} ${t.source === 'ai' ? styles.ai : ''}`}>
           {t.source === 'ai' && <Icon name="sparkle" size={12} label="Added by AI" />}
           <Link to={`/?tag=${t.id}`} className={styles.chipLink}>{t.name}</Link>
           <button type="button" className={styles.remove} aria-label={`Remove tag ${t.name}`} disabled={busy}
-            onClick={() => void save(tags.filter(x => x.id !== t.id).map(x => x.name))}>
+            onClick={() => void save(chosen.filter(x => x.id !== t.id).map(x => x.name))}>
             <Icon name="close" size={12} />
           </button>
         </span>
@@ -110,7 +115,7 @@ export default function TagEditor({ date, tags, onChange, children }: { date: st
           </button>
         )
       )}
-      <JournalPicker journals={journals} inJournals={tags.filter(t => t.journal).map(t => t.name)} busy={busy}
+      <JournalPicker journals={journals} inJournals={chosen.filter(t => t.journal).map(t => t.name)} byHashtag={tags.filter(t => t.source === 'section').map(t => t.name)} busy={busy}
         canAdd={tags.length < MAX_TAGS} onToggle={toggleJournal} onCreate={newJournal} />
       {children}
     </div>

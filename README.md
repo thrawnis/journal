@@ -43,6 +43,10 @@ Entries are stored as Markdown, so they stay portable.
   shows all of them or one at a time. New entries can go into a default
   journal, a journal can be private (hidden until you confirm it's you), and
   a journal can email you when you haven't written in it for a while.
+- **One entry, several journals.** Put a journal's hashtag, like `#Work`, on
+  a line of its own and what's below it goes in that journal. Days that
+  already have separate entries can be combined into one, with a preview and
+  an undo (Settings → Journals).
 - **Favorites and filters.** Star entries, filter the journal to starred
   entries, several tags, or just days or range, month and year entries.
 - **Blurring.** Blur a passage or a whole entry so it can't be read at a

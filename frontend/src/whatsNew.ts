@@ -14,6 +14,13 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    date: '2026-12-27',
+    items: [
+      'Journal hashtags: one entry can now cover several journals. Put a journal\'s hashtag, like #Work, on a line of its own, and what\'s below it goes in that journal, up to the next hashtag. Type # on a new line (or use the # button) to pick a journal. Hashtags stand out in their journal\'s color, and viewing one journal shows just its part of each entry.',
+      'One entry a day: if you have days with separate entries, Settings → Journals → "Combine them into one entry a day" puts them together, with each journal\'s writing under its hashtag. You see every day first, and can undo it.',
+    ],
+  },
+  {
     date: '2026-12-26',
     items: [
       'Fixed: on phones, the "+" button\'s New entry window opened off to the side, and on computers it could be cut off at the top. It now opens where it should.',

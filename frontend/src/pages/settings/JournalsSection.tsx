@@ -72,7 +72,7 @@ export default function JournalsSection() {
   };
 
   const toTag = async (j: TagSummary) => {
-    if (!(await confirmDialog(`Turn "${j.name}" into a normal tag? Its entries keep it, as a tag.`, { confirmLabel: 'Make it a tag' }))) return;
+    if (!(await confirmDialog(`Turn "${j.name}" into a normal tag? Its entries keep it, as a tag, and its hashtags become plain text.`, { confirmLabel: 'Make it a tag' }))) return;
     try { await tagsApi.setKind(j.id, 'topic'); await tagStore.refresh(); }
     catch (err) { await alertDialog(errorMessage(err, "The journal couldn't be changed.")); }
   };
@@ -101,7 +101,7 @@ export default function JournalsSection() {
 
   const remove = async (j: TagSummary) => {
     const entries = j.count === 1 ? 'Its 1 entry stays' : `Its ${j.count} entries stay`;
-    if (!(await confirmDialog(`Delete the journal "${j.name}"?\n\n${j.count ? `${entries} in your journal, just not in this one.` : 'It has no entries.'} The writing isn't touched.`))) return;
+    if (!(await confirmDialog(`Delete the journal "${j.name}"?\n\n${j.count ? `${entries} in your journal, just not in this one. Its hashtags become plain text.` : 'It has no entries.'} The writing isn't touched.`))) return;
     try { await tagsApi.remove(j.id); await tagStore.refresh(); }
     catch (err) { await alertDialog(errorMessage(err, "The journal couldn't be deleted.")); }
   };
@@ -113,6 +113,13 @@ export default function JournalsSection() {
         Keep separate journals, like Travel or Work, side by side. An entry can be in none, one or several of them:
         choose them under the entry, next to its tags. The journal picker at the top of your journal shows one at a time.
       </p>
+      {journals.length > 0 && (
+        <p>
+          One entry can also cover several journals: put a journal's hashtag, like <strong>#{journals.find(j => !j.private)?.name ?? 'Work'}</strong>, on
+          a line of its own, and what's below it goes in that journal, up to the next hashtag. Do you have days with separate entries?{' '}
+          <Link to="/combine">Combine them into one entry a day</Link>
+        </p>
+      )}
       {journals.length > 0 && (
         <p className="hint">
           New entries can go into a journal of your choice. A private journal stays hidden until you choose "Show private" and confirm it's you.

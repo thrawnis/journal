@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { EditorContent, useEditor, useEditorState } from '@tiptap/react';
 import type { Editor as TiptapEditor } from '@tiptap/core';
 import { Selection } from '@tiptap/pm/state';
@@ -6,7 +6,12 @@ import { editorExtensions, richEditorKeeps } from './editorExtensions';
 import { alertDialog, promptDialog } from '../utils/dialogs';
 import { hasMarks, wrapInMarks } from '../utils/blurText';
 import { joinDictated, type DictationMode } from '../utils/dictation';
+import { tagStore } from '../utils/tagStore';
+import { hashJournals, separateHashtags } from '../utils/sections';
+import { fold } from '../utils/wildcard';
+import type { TagSummary } from '../api/types';
 import Dictate from './Dictate';
+import HashtagMenu from './HashtagMenu';
 import Icon from './Icon';
 import styles from './Editor.module.css';
 
@@ -63,8 +68,31 @@ export default function Editor(props: Props) {
   );
 }
 
-function RichEditor({ initial, onChange, onBlur, autoFocus, placeholder, onModeChange, onLossy, label, blurHidden, onReveal, newLineAtEnd, dictation }: Props & { onLossy: () => void }) {
+/** The hashtag being typed at the cursor, on a line of its own: what's after its "#", and where it is. */
+function typingHashtag(e: TiptapEditor): { text: string; from: number; to: number } | null {
+  const { selection } = e.state;
+  const at = selection.$from;
+  if (!selection.empty || at.depth !== 1 || at.parent.type.name !== 'paragraph' || at.parentOffset !== at.parent.content.size) return null;
+  const line = at.parent.textBetween(0, at.parent.content.size, '\n', '\n');
+  const m = /^#[^\n]*$/.test(line) ? /(?:^|\s)#([^#]*)$/.exec(line) : null;
+  return m && !/^\s/.test(m[1]) ? { text: m[1], from: at.pos - m[1].length - 1, to: at.pos } : null;
+}
+
+/** The journals a half-typed hashtag could be, the exact one first. None once it's complete and nothing else fits. */
+function suggest(text: string, journals: TagSummary[]): TagSummary[] {
+  const t = fold(text);
+  const fits = journals.filter(j => fold(j.name).startsWith(t));
+  if (fits.every(j => fold(j.name) === t)) return [];
+  return fits.sort((a, b) => Number(fold(b.name) === t) - Number(fold(a.name) === t)).slice(0, 8);
+}
+
+function RichEditor({ initial: given, onChange, onBlur, autoFocus, placeholder, onModeChange, onLossy, label, blurHidden, onReveal, newLineAtEnd, dictation }: Props & { onLossy: () => void }) {
   const baseline = useRef<string | null>(null);
+  const journals = hashJournals(useSyncExternalStore(tagStore.subscribe, tagStore.get));
+  const [initial] = useState(() => separateHashtags(given, journals));
+  useEffect(() => { tagStore.ensure(); }, []);
+  // Keys while the journal menu is open (set below, once there's an editor).
+  const menuKey = useRef<(e: KeyboardEvent) => boolean>(() => false);
   const editor = useEditor({
     extensions: editorExtensions(placeholder ?? ''),
     content: initial,
@@ -72,6 +100,7 @@ function RichEditor({ initial, onChange, onBlur, autoFocus, placeholder, onModeC
     autofocus: false,
     editorProps: {
       attributes: { class: `prose ${styles.rich}`, 'aria-label': label, 'aria-multiline': 'true', role: 'textbox', spellcheck: 'true' },
+      handleKeyDown: (_view, e) => menuKey.current(e),
     },
     onCreate: ({ editor: e }) => {
       const md = e.getMarkdown();
@@ -106,10 +135,50 @@ function RichEditor({ initial, onChange, onBlur, autoFocus, placeholder, onModeC
     return () => cancelAnimationFrame(id);
   }, [editor, autoFocus]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Typing "#" on a line of its own offers the journals.
+  const typing = useEditorState({
+    editor,
+    selector: ({ editor: e }) => {
+      const h = e && !e.isDestroyed ? typingHashtag(e) : null;
+      if (!e || !h) return null;
+      let top = 0, left = 0;
+      try {
+        const c = e.view.coordsAtPos(h.from), box = e.view.dom.parentElement!.getBoundingClientRect();
+        top = c.bottom - box.top + 4; left = Math.max(0, Math.min(c.left - box.left, box.width - 200));
+      } catch { /* no layout yet */ }
+      return { ...h, top, left };
+    },
+  });
+  const [picked, setPicked] = useState({ text: '', index: 0 });
+  const [dismissed, setDismissed] = useState<number | null>(null);
+  const items = typing && dismissed !== typing.from ? suggest(typing.text, journals) : [];
+  const active = typing && picked.text === typing.text ? Math.min(picked.index, items.length - 1) : 0;
+  const pick = (j: TagSummary) => {
+    if (!editor || !typing) return;
+    focusDom(editor);
+    // The whole name, then a new line under it to write on.
+    editor.chain().focus().insertContentAt({ from: typing.from, to: typing.to }, { type: 'text', text: `#${j.name}` }).splitBlock().run();
+  };
+  useEffect(() => {
+    menuKey.current = e => {
+      if (!items.length || !typing || e.isComposing) return false;
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        setPicked({ text: typing.text, index: (active + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length });
+        return true;
+      }
+      if (e.key === 'Enter' || e.key === 'Tab') { pick(items[active]); return true; }
+      if (e.key === 'Escape') { setDismissed(typing.from); return true; }
+      return false;
+    };
+  });
+
   return (
     <>
-      {editor && <Toolbar editor={editor} onMarkdown={() => onModeChange('markdown')} blurHidden={!!blurHidden} onReveal={onReveal} dictation={dictation} />}
-      <EditorContent editor={editor} />
+      {editor && <Toolbar editor={editor} hasJournals={journals.length > 0} onHashtag={() => setDismissed(null)} onMarkdown={() => onModeChange('markdown')} blurHidden={!!blurHidden} onReveal={onReveal} dictation={dictation} />}
+      <div className={styles.page}>
+        <EditorContent editor={editor} />
+        {typing && items.length > 0 && <HashtagMenu items={items} active={active} at={typing} onPick={pick} />}
+      </div>
     </>
   );
 }
@@ -191,7 +260,7 @@ function focusDom(editor: TiptapEditor) {
   if (!editor.view.hasFocus()) editor.view.dom.focus({ preventScroll: true });
 }
 
-function Toolbar({ editor, onMarkdown, blurHidden, onReveal, dictation }: { editor: TiptapEditor; onMarkdown: () => void; blurHidden: boolean; onReveal?: () => void; dictation?: DictationMode }) {
+function Toolbar({ editor, hasJournals, onHashtag, onMarkdown, blurHidden, onReveal, dictation }: { editor: TiptapEditor; hasJournals: boolean; onHashtag: () => void; onMarkdown: () => void; blurHidden: boolean; onReveal?: () => void; dictation?: DictationMode }) {
   const s = useEditorState({
     editor,
     selector: ({ editor: e }) => ({
@@ -209,6 +278,20 @@ function Toolbar({ editor, onMarkdown, blurHidden, onReveal, dictation }: { edit
     const href = /^(https?:|mailto:)/i.test(url.trim()) ? url.trim() : `https://${url.trim()}`;
     if (editor.state.selection.empty) chain().insertContent({ type: 'text', text: url.trim(), marks: [{ type: 'link', attrs: { href } }] }).run();
     else chain().extendMarkRange('link').setLink({ href }).run();
+  };
+  // Starts a journal's section: a "#" on a new line under the current paragraph, which opens the list of journals.
+  const startSection = () => {
+    onHashtag();
+    focusDom(editor);
+    editor.chain().focus().command(({ tr, state }) => {
+      const at = state.selection.$to;
+      const para = state.schema.nodes.paragraph.create(null, state.schema.text('#'));
+      const blank = at.depth === 1 && at.parent.type.name === 'paragraph' && at.parent.content.size === 0;
+      const from = blank ? at.before(1) : at.depth ? at.after(1) : tr.doc.content.size;
+      if (blank) tr.replaceWith(from, at.after(1), para); else tr.insert(from, para);
+      tr.setSelection(Selection.near(tr.doc.resolve(from + 2)));
+      return true;
+    }).run();
   };
   const tools: [string, string, boolean, () => void, string?][] = [
     ['bold', 'Bold', s.bold, () => chain().toggleBold().run(), 'Ctrl+B'],
@@ -232,6 +315,11 @@ function Toolbar({ editor, onMarkdown, blurHidden, onReveal, dictation }: { edit
           <Icon name={icon} size={18} />
         </button>
       ))}
+      {hasJournals && (
+        <button type="button" className={styles.tool} aria-label="Journal hashtag" title="Start a part for one of your journals (or type # on a new line)" onClick={startSection}>
+          <Icon name="hash" size={18} />
+        </button>
+      )}
       <span className={styles.sep} />
       <button type="button" className={styles.tool} aria-label="Undo" title="Undo" disabled={!s.canUndo} onClick={() => chain().undo().run()}><Icon name="undo" size={18} /></button>
       <button type="button" className={styles.tool} aria-label="Redo" title="Redo" disabled={!s.canRedo} onClick={() => chain().redo().run()}><Icon name="redo" size={18} /></button>

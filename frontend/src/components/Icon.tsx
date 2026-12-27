@@ -1,5 +1,6 @@
 /** Small stroke icons (inline SVG, no icon font or external requests). */
 const paths: Record<string, string> = {
+  hash: 'M10 4L8 20M16 4l-2 16M5 9h15M4 15h15',
   journal: 'M6 4h11a2 2 0 0 1 2 2v13a1 1 0 0 1-1 1H6zM6 4v16M10 8h5M10 12h5',
   chart: 'M4 20V11M10 20V5M16 20v-6M3 20h18',
   book: 'M4 5a2 2 0 0 1 2-2h13v15H6a2 2 0 0 0-2 2zM4 20a2 2 0 0 0 2 2h13v-4M8 7h7',

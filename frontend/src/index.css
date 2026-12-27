@@ -187,6 +187,27 @@ span.wiki-link { cursor: default; }
 span.wiki-link.ProseMirror-selectednode { outline: 2px solid var(--accent); }
 .prose img { border-radius: var(--radius-sm); }
 .prose img:not([src]) { display: inline-block; font-size: 0.85em; color: var(--muted); font-family: var(--font); }
+/* Journal hashtags (utils/sections.ts): a solid label in the journal's color, with its section marked down the side. */
+[data-color='blue'] { --jc: var(--journal-blue); }
+[data-color='green'] { --jc: var(--journal-green); }
+[data-color='teal'] { --jc: var(--journal-teal); }
+[data-color='purple'] { --jc: var(--journal-purple); }
+[data-color='pink'] { --jc: var(--journal-pink); }
+[data-color='red'] { --jc: var(--journal-red); }
+[data-color='orange'] { --jc: var(--journal-orange); }
+[data-color='amber'] { --jc: var(--journal-amber); }
+[data-color='slate'] { --jc: var(--journal-slate); }
+.prose .journal-line { margin: 1.1em 0 0.5em; line-height: 1.9; }
+.prose > .journal-line:first-child { margin-top: 0; }
+.prose .journal-hash {
+  display: inline-block; padding: 0.12em 0.7em; border-radius: 999px; background: var(--jc, var(--journal-blue)); color: var(--journal-text);
+  font-family: var(--font); font-size: 0.92em; font-weight: 700; line-height: 1.5; -webkit-print-color-adjust: exact; print-color-adjust: exact;
+}
+.prose .journal-section { margin: 1.2em 0; padding-left: 14px; border-left: 4px solid var(--jc, var(--journal-blue)); }
+.prose .journal-section:first-child { margin-top: 0; }
+.prose .journal-section:last-child { margin-bottom: 0; }
+.prose .journal-section > .journal-line { margin-top: 0; }
+.prose .journal-section > :last-child { margin-bottom: 0; }
 .prose mark, mark { background: var(--mark); color: inherit; border-radius: 2px; padding: 0 1px; }
 
 /* Focus mode (utils/focusMode.ts): only the entry being written, and any dialog, stay on screen. */

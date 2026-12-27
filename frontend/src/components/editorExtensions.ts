@@ -8,6 +8,7 @@ import { Placeholder } from '@tiptap/extensions';
 import { markdownToText, normalizeMarkdown } from '../utils/markdown';
 import { WikiLink } from './wikiLink';
 import { BlurMark } from './blurMark';
+import { JournalHashtags } from './journalHashtags';
 
 /** Images in entries are kept, but remote ones aren't loaded (that would tell other servers when you read your journal). */
 const PrivateImage = Image.extend({
@@ -31,6 +32,7 @@ export function editorExtensions(placeholder = ''): Extensions {
     PrivateImage.configure({ inline: false }),
     WikiLink,
     BlurMark,
+    JournalHashtags,
     Placeholder.configure({ placeholder }),
     Markdown.configure({ indentation: { style: 'space', size: 2 } }),
   ];

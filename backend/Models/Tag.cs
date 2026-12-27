@@ -40,7 +40,11 @@ public static class Journals
     public static string? ValidColor(string? c) => c is not null && Colors.Contains(c) ? c : null;
 }
 
-public enum TagSource { User = 0, Ai = 1, Import = 2 }
+/// <summary>
+/// Who put the tag on the entry. Section: a journal named by a hashtag line in the text (<see cref="Services.JournalSections"/>);
+/// only that part of the entry is in the journal, and the tag comes and goes with the hashtag.
+/// </summary>
+public enum TagSource { User = 0, Ai = 1, Import = 2, Section = 3 }
 
 public class EntryTag
 {

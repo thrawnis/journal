@@ -31,7 +31,7 @@ public record ImportResult(int Created, int Appended, int Replaced, int Skipped,
 /// belong to days and only fill in a day that has none. A dry run reports
 /// exactly what a real run would do.
 /// </summary>
-public class ImportService(AppDbContext db, EntryService entries, TagService tags, PhotoService photoService, VoiceNoteService voiceService)
+public class ImportService(AppDbContext db, EntryService entries, TagService tags, SectionKeeper sections, PhotoService photoService, VoiceNoteService voiceService)
 {
     public async Task<ImportResult> ApplyAsync(string userId, ImportParseResult parsed, ImportConflict conflict, bool dryRun)
     {
@@ -183,9 +183,13 @@ public class ImportService(AppDbContext db, EntryService entries, TagService tag
             }
             db.ChangeTracker.Clear();
         }
+        // Journals this import made may be named by hashtags in entries it had already put in (or that were here before).
+        if (_madeJournals) await sections.ResyncAsync(userId);
         var templatesAdded = await ImportTemplatesAsync(userId, key, parsed.Templates, dryRun);
         return new ImportResult(created, appended, replaced, skipped, unchanged, days, warnings, dryRun, photosAdded, templatesAdded, voiceAdded);
     }
+
+    private bool _madeJournals;
 
     private async Task AddTagsAndSummaryAsync(string userId, UserKey key, ImportedEntry item, EntryRef target)
     {
@@ -203,6 +207,7 @@ public class ImportService(AppDbContext db, EntryService entries, TagService tag
             {
                 t.Kind = TagKind.Journal;
                 t.KindByUser = true;
+                _madeJournals = true;
                 t.Color = journals.FirstOrDefault(j => j.Name.Equals(key.Decrypt(t.NameEncrypted, Purpose.TagName), StringComparison.OrdinalIgnoreCase))?.Color
                     ?? Journals.DefaultColor;
             }
@@ -210,6 +215,13 @@ public class ImportService(AppDbContext db, EntryService entries, TagService tag
         foreach (var t in found)
             if (entry.Tags.All(x => x.TagId != t.Id) && entry.Tags.Count < TagService.MaxPerEntry)
                 entry.Tags.Add(new EntryTag { EntryId = entry.Id, TagId = t.Id, Source = TagSource.Import });
+        // Files list all of an entry's journals together; the ones its hashtags name are there for their sections.
+        if (journalTags.Count > 0)
+        {
+            await db.SaveChangesAsync();
+            var named = JournalSections.Named(entries.Decrypt(key, entry), await tags.HashtagsAsync(userId, key));
+            foreach (var t in entry.Tags.Where(t => t.Source == TagSource.Import && named.Contains(t.TagId))) t.Source = TagSource.Section;
+        }
         // An imported summary describes the imported text: it's kept only if that's exactly what the
         // entry holds now (otherwise it would be out of date, and the entry is summarized afresh).
         if (item.Summary is not null && EntryService.CurrentSummary(key, entry, entry.Ai) is null

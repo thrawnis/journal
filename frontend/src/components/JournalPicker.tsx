@@ -11,10 +11,12 @@ import styles from './JournalPicker.module.css';
  * entry is in it. One click puts the entry in a journal or takes it out; a new
  * journal can be named right there.
  */
-export default function JournalPicker({ journals, inJournals, busy, canAdd, onToggle, onCreate }: {
+export default function JournalPicker({ journals, inJournals, byHashtag = [], busy, canAdd, onToggle, onCreate }: {
   journals: TagSummary[];
   /** The names of the journals the entry is in. */
   inJournals: string[];
+  /** The names of journals only a part of the entry is in, by its hashtag. */
+  byHashtag?: string[];
   busy: boolean;
   /** False when the entry has as many tags as it can hold. */
   canAdd: boolean;
@@ -26,6 +28,7 @@ export default function JournalPicker({ journals, inJournals, busy, canAdd, onTo
   const wrap = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const isIn = new Set(inJournals.map(fold));
+  const partly = new Set(byHashtag.map(fold));
 
   useEffect(() => {
     if (!open) return;
@@ -72,6 +75,7 @@ export default function JournalPicker({ journals, inJournals, busy, canAdd, onTo
                   {on && <Icon name="check" size={12} />}
                 </span>
                 <span className={styles.name}>{j.name}</span>
+                {partly.has(fold(j.name)) && <span className={styles.part}>part, by #</span>}
               </button>
             );
           })}

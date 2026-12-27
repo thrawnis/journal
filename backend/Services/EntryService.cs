@@ -232,6 +232,20 @@ public class EntryService(AppDbContext db, EncryptionService encryption, TagServ
         ai.ProcessedHash = null;
     }
 
+    /// <summary>
+    /// Files the entry in the journals its hashtags name (<see cref="JournalSections"/>), and out of those whose hashtag is
+    /// gone. Journals ticked under the entry aren't touched. The entry's tags must be loaded; saved with the entry's own change.
+    /// </summary>
+    public async Task SyncSectionsAsync(UserKey key, JournalEntry entry, string text)
+    {
+        var filed = entry.Tags.Any(t => t.Source == TagSource.Section);
+        if (!filed && !text.Contains('#')) return;
+        var named = JournalSections.Named(text, await tags.HashtagsAsync(entry.UserId, key));
+        foreach (var t in entry.Tags.Where(t => t.Source == TagSource.Section && !named.Contains(t.TagId)).ToList()) entry.Tags.Remove(t);
+        foreach (var id in named.Where(id => entry.Tags.All(t => t.TagId != id)))
+            entry.Tags.Add(new EntryTag { EntryId = entry.Id, TagId = id, Source = TagSource.Section });
+    }
+
     public Task<SaveResult> SaveAsync(string userId, DateOnly date, string? content, int baseVersion, string reason = "edit") =>
         SaveAsync(userId, EntryRef.Day(date), content, baseVersion, reason);
 
@@ -246,7 +260,7 @@ public class EntryService(AppDbContext db, EncryptionService encryption, TagServ
         if (text.Length > MaxContentChars) throw new ArgumentException("This entry is too long (over 1,000,000 characters).");
         var hash = ContentHash(key, text);
 
-        var entry = await r.In(db.Entries, userId).FirstOrDefaultAsync();
+        var entry = await r.In(db.Entries.Include(e => e.Tags), userId).FirstOrDefaultAsync();
         if (entry is null)
         {
             if (baseVersion != 0 || r.Date is not { } date) return new SaveResult(SaveStatus.Conflict, null);   // deleted elsewhere
@@ -258,6 +272,7 @@ public class EntryService(AppDbContext db, EncryptionService encryption, TagServ
                 ContentHash = hash, WordCount = MarkdownText.WordCount(text),
             };
             await PutInDefaultJournalAsync(entry);
+            await SyncSectionsAsync(key, entry, text);
             db.Entries.Add(entry);
             await db.SaveChangesAsync();
             return new SaveResult(SaveStatus.Saved, entry);
@@ -275,8 +290,10 @@ public class EntryService(AppDbContext db, EncryptionService encryption, TagServ
         entry.UpdatedAt = DateTime.UtcNow;
         entry.Version++;
         await MarkAiOutOfDateAsync(entry);
+        await SyncSectionsAsync(key, entry, text);
         try { await db.SaveChangesAsync(); }
-        catch (DbUpdateConcurrencyException)
+        // (Two saves at once can also meet on a journal both just named.)
+        catch (DbUpdateException ex) when (ex is DbUpdateConcurrencyException || ex.InnerException is Npgsql.PostgresException { SqlState: "23505" })
         {
             db.ChangeTracker.Clear();
             var current = await r.In(db.Entries.AsNoTracking(), userId).FirstOrDefaultAsync();
@@ -344,6 +361,7 @@ public class EntryService(AppDbContext db, EncryptionService encryption, TagServ
         };
         period.ApplyTo(entry);
         if (reason != "import") await PutInDefaultJournalAsync(entry);
+        await SyncSectionsAsync(key, entry, text);
         db.Entries.Add(entry);
         await db.SaveChangesAsync();
         return entry;
@@ -401,7 +419,12 @@ public class EntryService(AppDbContext db, EncryptionService encryption, TagServ
             rejected.UnionWith(removedAi.Select(n => n.ToLowerInvariant()));
             AiDataFor(entry).RejectedTagsEncrypted = key.Encrypt(JsonSerializer.Serialize(rejected.Take(200)), Purpose.RejectedTags);
         }
-        foreach (var t in entry.Tags.Where(t => !wantedIds.Contains(t.TagId)).ToList()) entry.Tags.Remove(t);
+        // A journal with a hashtag in the text stays while the hashtag does; ticking it puts the text above the hashtags in it too.
+        var named = JournalSections.Named(Decrypt(key, entry), await tags.HashtagsAsync(userId, key));
+        foreach (var t in entry.Tags.Where(t => !wantedIds.Contains(t.TagId)).ToList())
+            if (named.Contains(t.TagId)) t.Source = TagSource.Section;
+            else entry.Tags.Remove(t);
+        foreach (var t in entry.Tags.Where(t => t.Source == TagSource.Section && wantedIds.Contains(t.TagId))) t.Source = TagSource.User;
         foreach (var t in wanted.Where(t => entry.Tags.All(x => x.TagId != t.Id)))
             entry.Tags.Add(new EntryTag { EntryId = entry.Id, TagId = t.Id, Source = TagSource.User });
         entry.UpdatedAt = DateTime.UtcNow;

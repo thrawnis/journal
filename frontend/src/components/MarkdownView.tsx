@@ -1,18 +1,25 @@
-import { memo, useMemo } from 'react';
+import { memo, useEffect, useMemo, useSyncExternalStore } from 'react';
 import type { KeyboardEvent, MouseEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { renderMarkdown } from '../utils/markdown';
 import { revealBlurred, useBlurShown } from '../utils/blur';
+import { tagStore } from '../utils/tagStore';
+import { hashJournals, mayHaveSections } from '../utils/sections';
 import Icon from './Icon';
 
 /**
  * Read-only journal text. Sanitized HTML from utils/markdown; `[[links]]` to other entries open in the app.
+ * Journal hashtags on a line of their own (`#Work`) head their section in the journal's color.
  * Blurred passages (and a `blurred` entry as a whole) stay hidden until the person selects them and confirms it's them.
  */
 function MarkdownView({ markdown, className, blurred }: { markdown: string; className?: string; blurred?: boolean }) {
   const shown = useBlurShown();
   const whole = !!blurred && !shown;
-  const html = useMemo(() => renderMarkdown(markdown, { hideMarks: !shown, whole }), [markdown, shown, whole]);
+  const tags = useSyncExternalStore(tagStore.subscribe, tagStore.get);
+  const hashtags = mayHaveSections(markdown);
+  useEffect(() => { if (hashtags) tagStore.ensure(); }, [hashtags]);
+  const html = useMemo(() => renderMarkdown(markdown, { hideMarks: !shown, whole, journals: hashtags ? hashJournals(tags) : [] }),
+    [markdown, shown, whole, hashtags, tags]);
   const navigate = useNavigate();
   const isHidden = (t: EventTarget) => whole || !!(t as HTMLElement).closest?.('.blurred');
   const onClick = (e: MouseEvent<HTMLDivElement>) => {

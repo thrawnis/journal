@@ -2,6 +2,8 @@ import { Marked } from 'marked';
 import DOMPurify from 'dompurify';
 import { WIKI_LINK, isInternalHref, wikiHref } from './wikiLinks';
 import { BLUR_MARK, scramble } from './blurText';
+import { type HashJournal, mayHaveSections, splitSections } from './sections';
+import { validColor } from './journals';
 
 /**
  * Markdown → safe HTML for reading. The dialect matches the server's:
@@ -68,18 +70,33 @@ const ALLOWED_TAGS = ['p', 'br', 'strong', 'b', 'em', 'i', 'u', 's', 'del', 'cod
   'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'hr', 'a', 'table', 'thead', 'tbody', 'tr', 'th', 'td', 'input', 'img', 'mark', 'sub', 'sup', 'span'];
 const ALLOWED_ATTR = ['href', 'title', 'type', 'checked', 'disabled', 'align', 'alt', 'src', 'start', 'data-blocked-src', 'data-internal', 'data-blur'];
 
-export interface BlurOptions {
+export interface RenderOptions {
+  /** The journals whose hashtag lines (`#Work`) are shown as colored labels, each heading its section. */
+  journals?: HashJournal[];
   /** Blurred passages are hidden: their text is replaced with stand-in text, so the real words aren't on the page. */
   hideMarks?: boolean;
   /** The whole entry is hidden that way. */
   whole?: boolean;
 }
 
-export function renderMarkdown(text: string, blur?: BlurOptions): string {
+export function renderMarkdown(text: string, options?: RenderOptions): string {
   hook();
-  const html = md.parse(text ?? '', { async: false }) as string;
-  const safe = DOMPurify.sanitize(html, { ALLOWED_TAGS, ALLOWED_ATTR });
-  return blur?.hideMarks || blur?.whole ? hideBlurred(safe, !!blur.whole) : safe;
+  const journals = options?.journals ?? [];
+  const sections = journals.length && mayHaveSections(text ?? '') ? splitSections(text, journals) : [];
+  const safe = sections.some(s => s.journals.length)
+    ? sections.map(s => (s.journals.length ? sectionHtml(s.journals, toHtml(s.text)) : toHtml(s.text))).join('')
+    : toHtml(text);
+  return options?.hideMarks || options?.whole ? hideBlurred(safe, !!options.whole) : safe;
+}
+
+function toHtml(text: string): string {
+  return DOMPurify.sanitize(md.parse(text ?? '', { async: false }) as string, { ALLOWED_TAGS, ALLOWED_ATTR });
+}
+
+/** A journal's section, headed by its hashtags. (Made after sanitizing: writing can't make one of its own.) */
+function sectionHtml(journals: HashJournal[], html: string): string {
+  const tags = journals.map(j => `<span class="journal-hash" data-color="${validColor(j.color)}">#${escapeHtml(j.name)}</span>`).join(' ');
+  return `<section class="journal-section" data-color="${validColor(journals[0].color)}"><p class="journal-line">${tags}</p>${html}</section>`;
 }
 
 /**
