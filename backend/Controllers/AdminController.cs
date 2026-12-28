@@ -13,7 +13,7 @@ namespace Journal.Controllers;
 
 /// <summary>
 /// The admin page, for the server owner (the Admin role): accounts, backups, email, AI, and registration, and the
-/// admin commands (reset a second factor or password, unlock). Never anyone's journal content: counts and dates only.
+/// admin commands (reset a second factor or password, unlock). Never anyone's journal content, or how they use it: accounts are names only.
 /// Changes to an account need a fresh identity check.
 /// </summary>
 [ApiController]
@@ -22,8 +22,8 @@ namespace Journal.Controllers;
 public class AdminController(AppDbContext db, UserManager<ApplicationUser> users, AuthSessions sessions, AuditService audit,
     BackupMonitor backups, IEmailSender email, IAiClient ai, ITranscriber transcriber, OidcClient oidc, ServerSettings server) : ApiControllerBase
 {
-    public record AdminUser(string Id, string UserName, string Role, DateTime CreatedAt, DateTime? LastActiveAt, int Passkeys, bool Totp,
-        bool SecondFactor, bool Locked, bool Sso, int Entries, bool You);
+    /// <summary>Only what the account commands need: nothing about how someone uses their journal, or how they sign in.</summary>
+    public record AdminUser(string Id, string UserName, string Role, bool Locked, bool You);
     public record ReauthRequest(string? ReauthToken);
     public record RegistrationRequest(string? Mode, string? ReauthToken);
 
@@ -39,24 +39,16 @@ public class AdminController(AppDbContext db, UserManager<ApplicationUser> users
     {
         if (await AdminAsync() is null) return Forbid();
         var now = DateTime.UtcNow;
-        var list = await db.Users.AsNoTracking().OrderBy(u => u.CreatedAt).ToListAsync();
-        var active = await db.RefreshTokens.AsNoTracking().GroupBy(r => r.UserId).Select(g => new { g.Key, At = g.Max(r => r.ActiveAt) }).ToDictionaryAsync(x => x.Key, x => x.At);
-        var passkeys = await db.PasskeyCredentials.AsNoTracking().GroupBy(c => c.UserId).Select(g => new { g.Key, N = g.Count() }).ToDictionaryAsync(x => x.Key, x => x.N);
-        var entries = await db.Entries.IgnoreQueryFilters().AsNoTracking().Where(e => e.DeletedAt == null && e.ContentEncrypted != "")
-            .GroupBy(e => e.UserId).Select(g => new { g.Key, N = g.Count() }).ToDictionaryAsync(x => x.Key, x => x.N);
-        var sso = (await db.SsoLogins.AsNoTracking().Select(l => l.UserId).ToListAsync()).ToHashSet();
         var accounts = new List<AdminUser>();
-        foreach (var u in list)
-            accounts.Add(new AdminUser(u.Id, u.UserName!, await sessions.RoleOf(u), u.CreatedAt, active.TryGetValue(u.Id, out var a) ? a : null,
-                passkeys.GetValueOrDefault(u.Id), u.TotpEnrolled, u.MfaEnrolled, u.LockoutEnd is { } end && end > now, sso.Contains(u.Id),
-                entries.GetValueOrDefault(u.Id), u.Id == UserId));
+        foreach (var u in await db.Users.AsNoTracking().OrderBy(u => u.NormalizedUserName).ToListAsync())
+            accounts.Add(new AdminUser(u.Id, u.UserName!, await sessions.RoleOf(u), u.LockoutEnd is { } end && end > now, u.Id == UserId));
         return Ok(new
         {
             accounts,
             backup = backups.Check(DateTimeOffset.UtcNow),
             backupAlerts = backups.AlertEmail is not null,
             email = email.IsConfigured,
-            ai = new { configured = ai.IsConfigured, embeddings = ai.EmbeddingsConfigured, transcribe = transcriber.IsConfigured, users = list.Count(u => u.AiEnabled) },
+            ai = new { configured = ai.IsConfigured, embeddings = ai.EmbeddingsConfigured, transcribe = transcriber.IsConfigured },
             sso = oidc.Options.IsConfigured,
             registration = await server.RegistrationModeAsync(),
         });

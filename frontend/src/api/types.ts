@@ -243,14 +243,13 @@ export interface Review {
   previous: { daysWritten: number; words: number; entries: number } | null;
 }
 
-/** The admin page: accounts (counts and dates only) and how the server is set up. */
+/** The admin page: accounts (names only) and how the server is set up. */
 export interface AdminAccount {
-  id: string; userName: string; role: string; createdAt: string; lastActiveAt: string | null; passkeys: number; totp: boolean;
-  secondFactor: boolean; locked: boolean; sso: boolean; entries: number; you: boolean;
+  id: string; userName: string; role: string; locked: boolean; you: boolean;
 }
 export interface BackupHealth { state: 'unknown' | 'ok' | 'failing' | 'stale'; lastSuccess: string | null; lastFile: string | null; lastSize: string | null; lastFailure: string | null; lastError: string | null }
 export type RegistrationMode = 'first-only' | 'open' | 'closed';
 export interface AdminOverview {
   accounts: AdminAccount[]; backup: BackupHealth; backupAlerts: boolean; email: boolean;
-  ai: { configured: boolean; embeddings: boolean; transcribe?: boolean; users: number }; sso: boolean; registration: RegistrationMode;
+  ai: { configured: boolean; embeddings: boolean; transcribe?: boolean }; sso: boolean; registration: RegistrationMode;
 }

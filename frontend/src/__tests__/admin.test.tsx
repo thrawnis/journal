@@ -14,11 +14,11 @@ vi.mock('../utils/reauth', async orig => ({ ...(await orig<typeof import('../uti
 
 const overview = (patch: Partial<AdminOverview> = {}): AdminOverview => ({
   accounts: [
-    { id: 'a', userName: 'alice', role: 'Admin', createdAt: '2026-01-01T00:00:00Z', lastActiveAt: null, passkeys: 2, totp: true, secondFactor: true, locked: false, sso: false, entries: 120, you: true },
-    { id: 'b', userName: 'bob', role: 'Standard', createdAt: '2026-02-01T00:00:00Z', lastActiveAt: null, passkeys: 0, totp: true, secondFactor: true, locked: true, sso: false, entries: 4, you: false },
+    { id: 'a', userName: 'alice', role: 'Admin', locked: false, you: true },
+    { id: 'b', userName: 'bob', role: 'Standard', locked: true, you: false },
   ],
   backup: { state: 'failing', lastSuccess: '2026-12-20T02:00:00Z', lastFile: 'x', lastSize: '12M', lastFailure: '2026-12-22T02:00:00Z', lastError: 'pg_dump failed' },
-  backupAlerts: false, email: true, ai: { configured: true, embeddings: false, users: 1 }, sso: false, registration: 'first-only',
+  backupAlerts: false, email: true, ai: { configured: true, embeddings: false }, sso: false, registration: 'first-only',
   ...patch,
 });
 
@@ -32,17 +32,16 @@ describe('the admin page', () => {
     expect(adminApi.overview).not.toHaveBeenCalled();
   });
 
-  it('shows the server and accounts, by counts only', async () => {
+  it('shows the server, and accounts by name only', async () => {
     renderApp(<Admin />, { auth: admin() });
     expect(await screen.findByText(/The last backup failed: pg_dump failed/)).toBeInTheDocument();
     expect(screen.getByText(/Set BACKUP_ALERT_EMAIL/)).toBeInTheDocument();
     const bob = screen.getByText('bob').closest('tr')!;
     expect(within(bob).getByText('locked')).toBeInTheDocument();
-    expect(within(bob).getByText('authenticator')).toBeInTheDocument();
+    expect(screen.getAllByRole('columnheader').map(h => h.textContent)).toEqual(['Name', 'Actions']);
     // No account commands on your own account.
     const alice = screen.getByText('alice').closest('tr')!;
     expect(within(alice).queryByRole('button', { name: 'Reset two-step' })).not.toBeInTheDocument();
-    expect(within(alice).getByText('2 passkeys, authenticator')).toBeInTheDocument();
   });
 
   it('confirms, checks identity, then resets a second step', async () => {

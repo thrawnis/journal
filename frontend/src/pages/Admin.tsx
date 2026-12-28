@@ -71,7 +71,7 @@ export default function Admin() {
   return (
     <div className={styles.page}>
       <h1><Icon name="shield" /> Admin</h1>
-      <p className="muted">For whoever runs this server. Accounts are shown by name, dates and counts only: nobody's writing is ever shown here.</p>
+      <p className="muted">For whoever runs this server. Accounts are shown by name only: nothing about anyone's writing, or when or how they use their journal.</p>
       {error && <p className="error-text" role="alert">{error}</p>}
       {!data && !error && <p className="muted" role="status"><span className="spinner" /> Loading…</p>}
       {data && (
@@ -90,7 +90,7 @@ export default function Admin() {
               <dt>AI</dt>
               <dd>
                 <Status ok={data.ai.configured}>
-                  {data.ai.configured ? `Set up${data.ai.embeddings ? ', with meaning search' : ''}${data.ai.transcribe ? ', with speech to text' : ''} · on for ${data.ai.users} ${data.ai.users === 1 ? 'account' : 'accounts'}` : 'Not set up (AI_BASE_URL, AI_MODEL)'}
+                  {data.ai.configured ? `Set up${data.ai.embeddings ? ', with meaning search' : ''}${data.ai.transcribe ? ', with speech to text' : ''}` : 'Not set up (AI_BASE_URL, AI_MODEL)'}
                 </Status>
                 {data.ai.configured && <button type="button" className="btn btn-small" onClick={() => void test('ai')}>Test the AI</button>}
                 {checks.ai && <span className={styles.check} role="status">{checks.ai}</span>}
@@ -110,7 +110,7 @@ export default function Admin() {
             <h2 id="ad-accounts">Accounts ({data.accounts.length})</h2>
             <div className={styles.tableWrap}>
               <table className={styles.table}>
-                <thead><tr><th>Name</th><th>Made</th><th>Last used</th><th>Second step</th><th>Entries</th><th><span className="sr-only">Actions</span></th></tr></thead>
+                <thead><tr><th>Name</th><th><span className="sr-only">Actions</span></th></tr></thead>
                 <tbody>
                   {data.accounts.map(a => (
                     <tr key={a.id}>
@@ -118,10 +118,6 @@ export default function Admin() {
                         <strong>{a.userName}</strong>{a.you && <span className={styles.tag}>you</span>}{a.role === 'Admin' && <span className={styles.tag}>admin</span>}
                         {a.locked && <span className={`${styles.tag} ${styles.warn}`}>locked</span>}
                       </td>
-                      <td title={dateTime(a.createdAt)}>{a.createdAt.slice(0, 10)}</td>
-                      <td>{a.lastActiveAt ? <span title={dateTime(a.lastActiveAt)}>{timeAgo(a.lastActiveAt)}</span> : '—'}</td>
-                      <td>{secondStep(a)}</td>
-                      <td>{a.entries.toLocaleString()}</td>
                       <td className={styles.actions}>
                         {a.locked && <button type="button" className="btn btn-small" onClick={() => void unlock(a)}>Unlock</button>}
                         {!a.you && <button type="button" className="btn btn-small btn-ghost" onClick={() => void resetMfa(a)}>Reset two-step</button>}
@@ -137,11 +133,6 @@ export default function Admin() {
       )}
     </div>
   );
-}
-
-function secondStep(a: AdminAccount) {
-  const parts = [a.passkeys ? `${a.passkeys} ${a.passkeys === 1 ? 'passkey' : 'passkeys'}` : null, a.totp ? 'authenticator' : null, a.sso ? 'single sign-on' : null].filter(Boolean);
-  return parts.length ? parts.join(', ') : a.secondFactor ? 'set up' : 'not set up yet';
 }
 
 function Status({ ok, children }: { ok: boolean; children: React.ReactNode }) {

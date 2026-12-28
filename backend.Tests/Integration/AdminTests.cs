@@ -50,15 +50,16 @@ public class AdminTests(TestApp app)
     }
 
     [Fact]
-    public async Task ShowsAccountsAndTheServerWithoutAnyWriting()
+    public async Task ShowsAccountsByNameOnlyAndTheServer()
     {
         var admin = await AdminAsync();
         var other = await app.NewUserAsync();
         await other.Client.PutAsJsonAsync("/api/entries/2026-11-01", new { content = "private words here", baseVersion = 0 });
         var r = await Json(await admin.Client.GetAsync("/api/admin"));
         var them = r.GetProperty("accounts").EnumerateArray().First(a => a.GetProperty("userName").GetString() == other.UserName);
-        Assert.Equal(1, them.GetProperty("entries").GetInt32());
-        Assert.True(them.GetProperty("totp").GetBoolean());
+        // Nothing about how they use their journal (when, how much) or sign in.
+        Assert.Equal(["id", "locked", "role", "userName", "you"], them.EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal));
+        Assert.False(r.GetProperty("ai").TryGetProperty("users", out _));
         Assert.False(them.GetProperty("you").GetBoolean());
         Assert.True(r.GetProperty("accounts").EnumerateArray().First(a => a.GetProperty("userName").GetString() == admin.UserName).GetProperty("you").GetBoolean());
         Assert.True(r.GetProperty("email").GetBoolean());

@@ -24,6 +24,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'Turning AI tags off now offers to remove the ones already added.',
       'When private journals are shown, their entries appear closed, in the journal\'s color, with only the date and the journal\'s name. Choose Show to open one.',
       'Settings opens straight on a screen, with the others listed beside it (on a phone, in a picker at the top), instead of on a separate menu first.',
+      'The Admin page lists accounts by name only. It no longer shows when anyone last used their journal, how many entries they have, when they joined, or how they sign in.',
     ],
   },
   {

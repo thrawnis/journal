@@ -30,8 +30,9 @@ public static class AdminCommands
         }
         if (cmd == "users")
         {
-            foreach (var u in await db.Users.OrderBy(u => u.CreatedAt).ToListAsync())
-                Console.WriteLine($"{u.UserName,-32} created {u.CreatedAt:yyyy-MM-dd}  2-step: {(u.MfaEnrolled ? "yes" : "no")}  entries: {await db.Entries.CountAsync(e => e.UserId == u.Id && e.ContentEncrypted != "")}");
+            // Names, and who's locked out: nothing about how anyone uses their journal.
+            foreach (var u in await db.Users.OrderBy(u => u.NormalizedUserName).ToListAsync())
+                Console.WriteLine(u.UserName + (u.LockoutEnd > DateTimeOffset.UtcNow ? "  (locked)" : ""));
             return true;
         }
         if (args.Length < 2) { Console.Error.WriteLine($"Usage: {cmd} <username>"); return true; }
