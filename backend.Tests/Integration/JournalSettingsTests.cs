@@ -127,6 +127,10 @@ public class JournalSettingsTests(TestApp app)
         Assert.Equal(1, (await Json(await u.Client.GetAsync("/api/search?q=secret"))).GetProperty("total").GetInt32());
         Assert.Equal(HttpStatusCode.OK, (await u.Client.GetAsync($"/api/entries/{secretId}")).StatusCode);
 
+        // Its tag says it's private, so the app can show the entry closed.
+        Assert.Contains((await Json(await u.Client.GetAsync($"/api/entries/{secretId}"))).GetProperty("tags").EnumerateArray(),
+            t => t.GetProperty("private").GetBoolean() && t.GetProperty("kind").GetString() == "journal");
+
         // And hidden again.
         (await u.Client.PostAsync("/api/journals/private/hide", null)).EnsureSuccessStatusCode();
         Assert.DoesNotContain("My secret plans", await FeedTexts(u));

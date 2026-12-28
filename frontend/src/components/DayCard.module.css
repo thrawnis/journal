@@ -61,3 +61,7 @@
 .blurSuggest ul { margin: 6px 0 0; padding-left: 1.2em; }
 
 .partNote { margin: 10px 0 0; font-size: 0.8125rem; color: var(--muted); }
+
+/* Entries in private journals: a band and a light tint in the journal's color; closed until opened. */
+.secret { border-left: 5px solid var(--secret); background: color-mix(in srgb, var(--secret) 7%, var(--surface)); }
+.closed { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }

@@ -17,7 +17,7 @@ namespace Journal.Controllers;
 [ApiController]
 [Authorize]
 [Route("api/ai")]
-public class AiController(AppDbContext db, IAiClient ai, AiEntryProcessor processor, AiTagClassifier classifier, AiAskJobs asks, BusyTracker busy, AuditService audit, AiPrompts prompts) : ApiControllerBase
+public class AiController(AppDbContext db, IAiClient ai, AiEntryProcessor processor, AiTagClassifier classifier, AiAskJobs asks, BusyTracker busy, AuditService audit, AiPrompts prompts, AiTagTidier tidier) : ApiControllerBase
 {
     private async Task<(ApplicationUser? user, IActionResult? refusal)> AllowedAsync()
     {
@@ -91,6 +91,31 @@ public class AiController(AppDbContext db, IAiClient ai, AiEntryProcessor proces
             return Ok(new { people, places });
         }
         catch (AiUnavailableException ex) { return StatusCode(502, new { message = ex.Message }); }
+    }
+
+    /// <summary>
+    /// Sorts older, narrower AI tags into broad themes, a step at a time: call it again with <c>after</c> = the answer's
+    /// <c>next</c> until that's null. Sends only tag names.
+    /// </summary>
+    [HttpPost("tags/tidy")]
+    public async Task<IActionResult> TidyTags(CancellationToken ct, [FromQuery] int after = 0)
+    {
+        var (user, refusal) = await AllowedAsync();
+        if (refusal is not null) return refusal;
+        try
+        {
+            using var _ = busy.Ai();
+            return Ok(await tidier.StepAsync(user!.Id, after, ct));
+        }
+        catch (AiUnavailableException ex) { return StatusCode(502, new { message = ex.Message }); }
+    }
+
+    /// <summary>Removes the tags the AI added, everywhere. The person's own tags stay. Works even when AI is off.</summary>
+    [HttpDelete("tags")]
+    public async Task<IActionResult> DeleteTags()
+    {
+        await AiEntryProcessor.DeleteAiTagsAsync(db, UserId);
+        return NoContent();
     }
 
     /// <summary>Writing prompts for today, following up on the last couple of weeks' summaries.</summary>

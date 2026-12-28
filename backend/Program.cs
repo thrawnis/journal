@@ -177,6 +177,7 @@ builder.Services.AddHttpClient(AiClient.HttpClientName, (sp, c) =>
 builder.Services.AddSingleton<IAiClient, AiClient>();
 builder.Services.AddScoped<AiEntryProcessor>();
 builder.Services.AddScoped<AiTagClassifier>();
+builder.Services.AddScoped<AiTagTidier>();
 builder.Services.AddScoped<AiAskService>();
 builder.Services.AddSingleton<AiImportJobs>();
 builder.Services.AddSingleton<AiAskJobs>();

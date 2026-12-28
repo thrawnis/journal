@@ -35,6 +35,8 @@ public partial class TagService(AppDbContext db)
         {
             names[t.Id] = key.Decrypt(t.NameEncrypted, Purpose.TagName);
             if (t.Kind == TagKind.Journal) names.Journals[t.Id] = t.Color ?? Journals.DefaultColor;
+            if (t.Kind != TagKind.Topic) names.Kinds[t.Id] = t.Kind;
+            if (t.Private) names.Private.Add(t.Id);
         }
         return names;
     }
@@ -88,4 +90,8 @@ public partial class TagService(AppDbContext db)
 public class TagNames : Dictionary<int, string>
 {
     public Dictionary<int, string> Journals { get; } = [];
+    /// <summary>The private journals among them.</summary>
+    public HashSet<int> Private { get; } = [];
+    /// <summary>What the tags that aren't ordinary topics are.</summary>
+    public Dictionary<int, TagKind> Kinds { get; } = [];
 }

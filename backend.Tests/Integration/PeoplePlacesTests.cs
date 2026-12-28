@@ -42,7 +42,7 @@ public class PeoplePlacesTests(TestApp app)
         Assert.Equal(2, list[1].GetProperty("count").GetInt32());
         // Everyday topics aren't listed, but carry their kind in the tags list.
         var tags = (await Json(await u.Client.GetAsync("/api/tags"))).EnumerateArray().ToList();
-        Assert.Equal("topic", tags.First(t => t.GetProperty("name").GetString() == "daily life").GetProperty("kind").GetString());
+        Assert.Equal("topic", tags.First(t => t.GetProperty("name").GetString() == "family").GetProperty("kind").GetString());
 
         // Trashed entries don't count.
         await u.Client.DeleteAsync("/api/entries/2025-02-03");

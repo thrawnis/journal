@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { aiApi, entriesApi } from '../api/journal';
 import { errorMessage, statusOf } from '../api/client';
@@ -29,6 +29,9 @@ import { moodStore } from '../utils/moodStore';
 import { focusMode, isFocusKey } from '../utils/focusMode';
 import { hashJournals, journalPart, startPart } from '../utils/sections';
 import { tagStore } from '../utils/tagStore';
+import { journalColor } from '../utils/journals';
+import { privateJournalOf } from '../utils/privateEntry';
+import PrivateLabel from './PrivateLabel';
 import Icon from './Icon';
 import styles from './DayCard.module.css';
 
@@ -55,6 +58,8 @@ interface Props {
   journal?: TagSummary;
   /** With `startEditing`: opens with a new part for this journal started at the end. */
   addPart?: TagSummary;
+  /** An entry in a private journal starts closed (its date and journal only); with this it starts open. */
+  open?: boolean;
 }
 
 /** The server summarizes an entry 2 minutes after its last change, on a pass that runs every minute. */
@@ -68,10 +73,12 @@ const stateText: Record<SaveState, string> = {
   idle: '', pending: 'Editing…', saving: 'Saving…', saved: 'Saved', offline: 'Offline — will retry', error: 'Not saved', conflict: 'Changed elsewhere',
 };
 
-export default function DayCard({ date, entry, today, onEntryChange, startEditing, linkDate, highlightToday, showRating = true, continued = false, separate = false, journal, addPart }: Props) {
+export default function DayCard({ date, entry, today, onEntryChange, startEditing, linkDate, highlightToday, showRating = true, continued = false, separate = false, journal, addPart, open = false }: Props) {
   const { settings } = useAuth();
   const navigate = useNavigate();
   const [editing, setEditing] = useState(!!startEditing && !entry?.blurred);
+  // Whether an entry in a private journal has been opened or closed by hand here.
+  const [opened, setOpened] = useState<boolean | null>(startEditing ? true : null);
   const [saveState, setSaveState] = useState<SaveState>('idle');
   const [saveDetail, setSaveDetail] = useState<string>();
   const [conflict, setConflict] = useState<{ current: Entry | null } | null>(null);
@@ -117,9 +124,13 @@ export default function DayCard({ date, entry, today, onEntryChange, startEditin
   // A blurred entry is shown (to edit it) only once the person confirms it's them.
   const startEdit = async () => {
     if (blurredWhole && !blurShown && !(await revealBlurred())) return;
+    setOpened(true);
     setEditing(true);
   };
   const empty = !content.trim();
+  // Entries in private journals are shown closed, in the journal's color, until opened: none of the writing is on the page.
+  const secret = privateJournalOf(entry);
+  const closed = !!secret && !(opened ?? open) && !editing && !conflict;
   const allTags = useSyncExternalStore(tagStore.subscribe, tagStore.get);
   const [showWhole, setShowWhole] = useState(false);
   const part = useMemo(() => (journal
@@ -293,7 +304,7 @@ export default function DayCard({ date, entry, today, onEntryChange, startEditin
   };
 
   // The AI's suggestion of what to blur: nothing changes unless the person says yes.
-  const suggestion = !editing && entry?.blurSuggestion && !blurredWhole ? entry.blurSuggestion : null;
+  const suggestion = !closed && !editing && entry?.blurSuggestion && !blurredWhole ? entry.blurSuggestion : null;
   const blurParts = async () => {
     if (!entry || !suggestion) return;
     const next = blurQuotes(content, suggestion.parts.map(p => p.quote));
@@ -365,16 +376,29 @@ export default function DayCard({ date, entry, today, onEntryChange, startEditin
   }, [key, onEntryChange]);
 
   // Days are headed without this year's year ("Wednesday, December 16"); the full date stays in the card's label.
-  const shown = isPeriod ? name : continued ? `Another entry · ${cardDate(date, today)}` : cardDate(date, today);
+  const shown = isPeriod ? (closed && entry ? labelOf(entry) : name) : continued ? `Another entry · ${cardDate(date, today)}` : cardDate(date, today);
   const heading = useMemo(() => (
     <h2 className={`${styles.date} ${continued ? styles.dateSmall : ''}`}>
       {linkDate ? <Link to={entry ? entryPath(entry) : `/day/${date}`}>{shown}</Link> : shown}
     </h2>
   ), [date, entry, shown, linkDate, continued]);
 
+  const moodRow = showMood && (
+    <div className={styles.mood} role="group" aria-label={`How was ${isToday ? 'today' : 'this day'}?`}>
+      <span className={styles.moodLabel}>{isToday ? 'How was today?' : 'How was it?'}</span>
+      {MOODS.map(m => (
+        <button key={m} type="button" className={`${styles.moodBtn} ${mood === m ? styles.moodOn : ''}`}
+          style={mood === m ? { background: moodColor(m) } : undefined}
+          aria-pressed={mood === m} aria-label={moodLabel(m)} title={moodLabel(m)} onClick={() => void rate(m)}>
+          {m}
+        </button>
+      ))}
+    </div>
+  );
+
   const status = editing ? stateText[saveState] : '';
   return (
-    <article ref={articleRef} className={`card ${styles.card} ${highlightToday && isToday ? styles.today : ''}`} aria-label={name} data-date={date} data-precision={entry?.precision ?? 'day'} data-key={key}
+    <article ref={articleRef} className={`card ${styles.card} ${highlightToday && isToday ? styles.today : ''} ${secret ? styles.secret : ''}`} style={secret ? { '--secret': journalColor(secret.color) } as CSSProperties : undefined} aria-label={closed && entry ? labelOf(entry) : name} data-date={date} data-precision={entry?.precision ?? 'day'} data-key={key}
       onKeyDown={e => {
         if (editing && isFocusKey(e)) { e.preventDefault(); toggleFocus(); }
         else if (focused && e.key === 'Escape') { e.preventDefault(); focusMode.exit(articleRef.current); }
@@ -384,6 +408,8 @@ export default function DayCard({ date, entry, today, onEntryChange, startEditin
           {rel && !continued && <span className={styles.rel}>{rel}</span>}
           {heading}
         </div>
+        {closed && <button type="button" className="btn btn-small" onClick={() => setOpened(true)} aria-label={`Show the private entry for ${labelOf(entry!)}`}>Show</button>}
+        {!closed && <>
         <div className={styles.headRight}>
           {status && (
             <span className={`${styles.status} ${styles[saveState] ?? ''}`} role="status" aria-live="polite">
@@ -419,6 +445,7 @@ export default function DayCard({ date, entry, today, onEntryChange, startEditin
                 <div className={styles.menu} role="menu">
                   <button role="menuitem" type="button" onClick={() => { setMenuOpen(false); setShowPeriod(true); }}><Icon name="calendar" size={18} /> {isPeriod ? 'Date and title' : 'Change the date'}</button>
                   <button role="menuitem" type="button" onClick={() => { setMenuOpen(false); setShowHistory(true); }}><Icon name="history" size={18} /> Earlier versions</button>
+                  {secret && !editing && <button role="menuitem" type="button" onClick={() => { setMenuOpen(false); setOpened(false); }}><Icon name="lock" size={18} /> Close this entry</button>}
                   <button role="menuitem" type="button" disabled={blurBusy} onClick={() => void setBlurred(!blurredWhole)}>
                     <Icon name={blurredWhole ? 'eye' : 'blur'} size={18} /> {blurredWhole ? 'Stop blurring this entry' : 'Blur this entry'}
                   </button>
@@ -432,7 +459,7 @@ export default function DayCard({ date, entry, today, onEntryChange, startEditin
               )}
             </div>
           )}
-        </div>
+        </div></>}
       </header>
 
       {conflict && (
@@ -483,7 +510,8 @@ export default function DayCard({ date, entry, today, onEntryChange, startEditin
         <p className={styles.partNote}>This day has separate entries, from before a day had one. <Link to="/combine">Combine them</Link></p>
       )}
 
-      <div className={styles.body}>
+      {closed && <div className={styles.closed}><PrivateLabel journal={secret} />{moodRow}</div>}
+      {!closed && <><div className={styles.body}>
         {editing
           ? <Suspense fallback={<p className="muted"><span className="spinner" /> Opening the editor…</p>}>
             {empty && !typed && <StartHelp onInsert={insert} isDay={!isPeriod} />}
@@ -518,18 +546,7 @@ export default function DayCard({ date, entry, today, onEntryChange, startEditin
         <PhotoGallery entry={entry} onChange={onTags} blurred={blurredWhole} />
         <VoiceNotes entry={entry} onChange={onTags} onAddText={t => void appendText(t)} blurred={blurredWhole && !blurShown} />
         <div className={styles.actions}>
-        {showMood && (
-          <div className={styles.mood} role="group" aria-label={`How was ${isToday ? 'today' : 'this day'}?`}>
-            <span className={styles.moodLabel}>{isToday ? 'How was today?' : 'How was it?'}</span>
-            {MOODS.map(m => (
-              <button key={m} type="button" className={`${styles.moodBtn} ${mood === m ? styles.moodOn : ''}`}
-                style={mood === m ? { background: moodColor(m) } : undefined}
-                aria-pressed={mood === m} aria-label={moodLabel(m)} title={moodLabel(m)} onClick={() => void rate(m)}>
-                {m}
-              </button>
-            ))}
-          </div>
-        )}
+        {moodRow}
         <TagEditor date={key} tags={entry?.tags ?? []} onChange={onTags}>
           <AddPhotos entryKey={key} count={entry?.photos?.length ?? 0} onChange={onTags} />
           <RecordVoice entryKey={key} count={entry?.voiceNotes?.length ?? 0} onChange={onTags} />
@@ -552,7 +569,7 @@ export default function DayCard({ date, entry, today, onEntryChange, startEditin
             {entry.wordCount.toLocaleString()} {entry.wordCount === 1 ? 'word' : 'words'} · edited {timeAgo(entry.updatedAt)}
           </p>
         )}
-      </footer>
+      </footer></>}
 
       {showPeriod && entry && (
         <PeriodDialog entry={entry} defaultDate={entry.date} onClose={() => setShowPeriod(false)} beforeSave={async () => { await saverRef.current?.flush(); return !['offline', 'error', 'conflict'].includes(saverRef.current?.state ?? ''); }}

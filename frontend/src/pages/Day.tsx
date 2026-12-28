@@ -11,6 +11,8 @@ import { feedPath } from '../utils/period';
 import { separateDays } from '../utils/sections';
 import { tagStore } from '../utils/tagStore';
 import { previewOf } from '../utils/preview';
+import { privateJournalOf } from '../utils/privateEntry';
+import PrivateLabel from '../components/PrivateLabel';
 import DayCard from '../components/DayCard';
 import CalendarDialog from '../components/CalendarDialog';
 import Icon from '../components/Icon';
@@ -103,7 +105,7 @@ export default function Day() {
           {others.map(o => (
             <Link key={o.id} to={feedPath(o)} className={`card ${styles.other}`}>
               <span className={styles.year}>{o.date.slice(0, 4)}</span>
-              <span className={styles.otherText}><BlurredText text={o.summary ?? previewOf(o.content, 280)} blurred={isBlurred(o)} /></span>
+              <span className={styles.otherText}>{privateJournalOf(o) ? <PrivateLabel journal={privateJournalOf(o)!} /> : <BlurredText text={o.summary ?? previewOf(o.content, 280)} blurred={isBlurred(o)} />}</span>
               <span className={styles.readMore}>Read the whole entry</span>
             </Link>
           ))}

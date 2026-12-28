@@ -88,9 +88,13 @@ public class EntryService(AppDbContext db, EncryptionService encryption, TagServ
     /// <summary>An entry's tags as the app shows them: journals first (with their colors), then the rest, each by name.</summary>
     public static List<TagDto> TagDtos(IEnumerable<EntryTag> entryTags, Dictionary<int, string> tagNames) =>
         entryTags.Where(t => tagNames.ContainsKey(t.TagId))
-            .Select(t => (tagNames as TagNames)?.Journals.TryGetValue(t.TagId, out var color) == true
-                ? new TagDto(t.TagId, tagNames[t.TagId], t.Source.ToString().ToLowerInvariant(), true, color)
-                : new TagDto(t.TagId, tagNames[t.TagId], t.Source.ToString().ToLowerInvariant()))
+            .Select(t =>
+            {
+                var info = tagNames as TagNames;
+                var color = info?.Journals.GetValueOrDefault(t.TagId);
+                return new TagDto(t.TagId, tagNames[t.TagId], t.Source.ToString().ToLowerInvariant(), color is not null, color,
+                    info?.Private.Contains(t.TagId) == true, (info?.Kinds.GetValueOrDefault(t.TagId) ?? TagKind.Topic).ToString().ToLowerInvariant());
+            })
             .OrderBy(t => t.Journal ? 0 : 1).ThenBy(t => t.Name, StringComparer.OrdinalIgnoreCase).ToList();
 
     /// <summary>The day as the app shows it. <paramref name="ai"/> is the entry's AI data (pass it explicitly so it's never left out by accident).</summary>

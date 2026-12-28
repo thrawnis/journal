@@ -13,7 +13,7 @@ namespace Journal.Services.Ai;
 /// </summary>
 public class AiEntryProcessor(AppDbContext db, IAiClient ai, EntryService entries, TagService tags, ILogger<AiEntryProcessor> log)
 {
-    public const int MaxTagsFromAi = 5, MaxPeopleFromAi = 5, MaxPlacesFromAi = 3;
+    public const int MaxTagsFromAi = 2, MaxPeopleFromAi = 5, MaxPlacesFromAi = 3;
     public const int MaxCharsToAi = 12_000;
 
     public static string SystemPrompt => SystemPromptFor(BlurTopics.None);
@@ -41,11 +41,12 @@ public class AiEntryProcessor(AppDbContext db, IAiClient ai, EntryService entrie
             "Don't judge, warn or comment. Use {\"whole\": false, \"parts\": []} when there's nothing.";
         return "You help someone organize their private journal. Read one day's entry and reply with JSON only: " +
         "{\"summary\": string, \"tags\": string[], \"people\": string[], \"places\": string[]" + blurShape + "}. The summary is 1–3 sentences " +
-        "in the second person (\"You…\"), factual, warm, no advice, no information that isn't in the entry. Tags: up to 5 short " +
-        "lowercase topics (activities, feelings, themes). People: up to 5 people the writer mentions by name, as they're named " +
+        "in the second person (\"You…\"), factual, warm, no advice, no information that isn't in the entry. Tags: the one or two broad " +
+        "themes the entry is mostly about, chosen only from the list of themes given with it and copied exactly; [] when none clearly " +
+        "fits. Don't make up tags, and leave out anything mentioned only in passing. People: up to 5 people the writer mentions by name, as they're named " +
         "(first names are fine; not the writer, not \"mum\" or \"my boss\" unless that's how they're always called). Places: " +
         "up to 3 named places (towns, countries, parks, venues; not \"home\" or \"work\"). Use [] when there are none. " +
-        "Prefer the person's existing tags when they fit." + blurText;
+        "Name people and places as in the list of known ones when they're the same." + blurText;
     }
 
     /// <summary>The passages the reply suggests blurring (not yet checked against the text: see <see cref="Blur.Clean"/>).</summary>
@@ -63,14 +64,14 @@ public class AiEntryProcessor(AppDbContext db, IAiClient ai, EntryService entrie
         return new BlurSuggestion(whole, parts);
     }
 
-    public static string UserPrompt(DateOnly date, string plain, IEnumerable<string> existingTags) => UserPrompt(Period.Day(date), plain, existingTags);
+    public static string UserPrompt(DateOnly date, string plain, IEnumerable<string> themes) => UserPrompt(Period.Day(date), plain, themes, []);
 
-    public static string UserPrompt(Period period, string plain, IEnumerable<string> existingTags, string? title = null) =>
-        $"Existing tags: {string.Join(", ", existingTags.Take(150))}\n\n" +
+    public static string UserPrompt(Period period, string plain, IEnumerable<string> themes, IEnumerable<string> known, string? title = null) =>
+        $"Themes: {string.Join(", ", themes.Take(150))}\nKnown people and places: {string.Join(", ", known.Take(150))}\n\n" +
         $"Entry for {(period.IsDay ? period.Label : period.Precision == DatePrecision.Range ? $"{period.Label} (a range of days)" : $"sometime in {period.Label} (no exact day)")}" +
         $"{(string.IsNullOrWhiteSpace(title) ? "" : $", titled \"{title}\"")}:\n\"\"\"\n{(plain.Length > MaxCharsToAi ? plain[..MaxCharsToAi] + "…" : plain)}\n\"\"\"";
 
-    /// <summary>Parses the model's reply into a summary and cleaned tags.</summary>
+    /// <summary>Parses the model's reply into a summary and cleaned tags (not yet held to <see cref="Themes"/>).</summary>
     public static (string? summary, List<string> tags) ParseReply(string reply)
     {
         var json = AiClient.ExtractJson(reply);
@@ -86,7 +87,7 @@ public class AiEntryProcessor(AppDbContext db, IAiClient ai, EntryService entrie
                     var n = TagService.Normalize(name);
                     if (n.Length > 0 && n.Length <= 30 && !list.Contains(n, StringComparer.OrdinalIgnoreCase)) list.Add(n);
                 }
-        return (summary, list.Take(MaxTagsFromAi).ToList());
+        return (summary, list);
     }
 
     /// <summary>The people and places in the model's reply (cleaned like tags); a name in both counts as a person.</summary>
@@ -160,17 +161,19 @@ public class AiEntryProcessor(AppDbContext db, IAiClient ai, EntryService entrie
             string? summary = key.DecryptOrNull(data.SummaryEncrypted, Purpose.Summary);
             if (user.AiAutoSummary || user.AiAutoTags || blurTopics != BlurTopics.None)
             {
-                var existing = await tags.NamesAsync(user.Id, key);
-                // Journals are the person's own filing, not something the AI suggests.
+                // The AI picks from broad themes and the person's own tags; journals are the person's own filing.
+                var themes = await Themes.AllowedAsync(db, user.Id, key, ct);
+                var known = (await db.Tags.AsNoTracking().Where(t => t.UserId == user.Id && (t.Kind == TagKind.Person || t.Kind == TagKind.Place))
+                    .Select(t => t.NameEncrypted).ToListAsync(ct)).Select(n => key.Decrypt(n, Purpose.TagName)).OrderBy(n => n);
                 var reply = await ai.ChatAsync(
-                    [new ChatMessage("system", SystemPromptFor(blurTopics)), new ChatMessage("user", UserPrompt(Period.Of(entry), plain,
-                        existing.Where(n => !existing.Journals.ContainsKey(n.Key)).Select(n => n.Value).OrderBy(n => n), title))],
+                    [new ChatMessage("system", SystemPromptFor(blurTopics)), new ChatMessage("user", UserPrompt(Period.Of(entry), plain, themes.Values, known, title))],
                     json: true, ct);
                 var (newSummary, newTags) = ParseReply(reply);
                 var names = ParseNames(reply);
-                newTags = [.. names.Keys, .. newTags.Where(t => !names.ContainsKey(t))];
-                if (newSummary is null && newTags.Count == 0 && AiClient.ExtractJson(reply)?["blur"] is null)
+                // No theme fitting is an answer too, so only a reply without anything asked for is unreadable.
+                if (newSummary is null && AiClient.ExtractJson(reply) is var json && json?["tags"] is null && json?["blur"] is null)
                     throw new AiUnavailableException("The AI's reply couldn't be read.");
+                newTags = [.. names.Keys, .. newTags.Where(t => !names.ContainsKey(t)).Select(t => themes.GetValueOrDefault(t.ToLowerInvariant())).OfType<string>().Take(MaxTagsFromAi)];
                 // What to blur is only ever suggested: nothing changes until the person says yes.
                 data.BlurSuggestionEncrypted = blurTopics == BlurTopics.None || entry.Blurred ? null
                     : Blur.Seal(key, Blur.Clean(markdown, ParseBlur(reply), blurTopics, Blur.Rejected(key, data)));
@@ -239,11 +242,17 @@ public class AiEntryProcessor(AppDbContext db, IAiClient ai, EntryService entrie
     /// </summary>
     public static async Task<int> DeleteAiDataAsync(AppDbContext db, string userId)
     {
-        await db.EntryTags.Where(t => t.Source == TagSource.Ai && t.Entry.UserId == userId).ExecuteDeleteAsync();
+        await DeleteAiTagsAsync(db, userId);
+        var n = await db.EntryAiData.Where(a => a.UserId == userId).ExecuteDeleteAsync();
+        return n;
+    }
+
+    /// <summary>Removes every tag the AI added (topics, people and places) from every entry. The person's own tags are untouched.</summary>
+    public static async Task DeleteAiTagsAsync(AppDbContext db, string userId)
+    {
+        await db.EntryTags.Where(t => t.Source == TagSource.Ai && t.Tag.UserId == userId).ExecuteDeleteAsync();
         await db.Tags.Where(t => t.UserId == userId && !t.KindByUser && (t.Kind == TagKind.Person || t.Kind == TagKind.Place))
             .ExecuteUpdateAsync(s => s.SetProperty(t => t.Kind, TagKind.Topic));
-        var n = await db.EntryAiData.Where(a => a.UserId == userId).ExecuteDeleteAsync();
         await db.Tags.Where(t => t.UserId == userId && t.Kind != TagKind.Journal && !t.Entries.Any()).ExecuteDeleteAsync();
-        return n;
     }
 }

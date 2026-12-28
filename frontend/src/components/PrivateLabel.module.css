@@ -1,0 +1,4 @@
+.label {
+  display: inline-flex; align-items: center; gap: 6px; padding: 3px 12px 3px 10px; border-radius: 999px;
+  color: var(--journal-text); font-size: 0.8125rem; font-weight: 600; font-family: var(--font-ui, inherit);
+}

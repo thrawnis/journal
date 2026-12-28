@@ -198,6 +198,11 @@ public class FakeAi : IAiClient
                 .Select(m => $"{{\"line\":{m.Groups[1].Value},\"date\":\"{m.Groups[3].Value}\",\"heading\":{(m.Groups[2].Value == "Day" ? "true" : "false")}}}");
             return Task.FromResult("{\"days\":[" + string.Join(",", days) + "]}");
         }
+        if (system.Contains("under broad themes"))
+        {
+            var filed = new Dictionary<string, string> { ["hiking"] = "outdoors", ["trail snacks"] = "Outdoors", ["budget meeting"] = "work", ["dentist"] = "health", ["sunset"] = "none", ["Alex"] = "person", ["odd one"] = "gardening" };
+            return Task.FromResult("{\"themes\":" + JsonSerializer.Serialize(user.Split('\n').Where(filed.ContainsKey).ToDictionary(t => t, t => filed[t])) + "}");
+        }
         if (system.Contains("sort the tags"))
         {
             var names = user.Split('\n');
@@ -218,7 +223,7 @@ public class FakeAi : IAiClient
                     .Append(System.Text.Json.JsonSerializer.Serialize(new { quote = "Words that aren't in the entry.", topic = "health" }));
                 blur = ",\"blur\":{\"whole\":" + (entry.Contains("all about my health") ? "true" : "false") + ",\"parts\":[" + string.Join(",", parts) + "]}";
             }
-            return Task.FromResult("{\"summary\":\"You wrote about your day.\",\"tags\":[\"daily life\",\"Sam\"],\"people\":[\"Sam\"],\"places\":["
+            return Task.FromResult("{\"summary\":\"You wrote about your day.\",\"tags\":[\"" + ThemeReply + "\",\"daily life\",\"Sam\"],\"people\":[\"Sam\"],\"places\":["
                 + (entry.Contains("Lisbon") ? "\"Lisbon\"" : "") + "]" + blur + "}");
         }
         var dates = System.Text.RegularExpressions.Regex.Matches(user, @"(?:=== |\[)(\d{4}-\d{2}-\d{2})").Select(m => m.Groups[1].Value).ToList();
@@ -233,6 +238,8 @@ public class FakeAi : IAiClient
         return Task.FromResult(texts.Select(t => vocab.Select(w => t.Contains(w, StringComparison.OrdinalIgnoreCase) ? 1f : 0f).Append(0.01f).ToArray()).ToArray());
     }
 
+    /// <summary>The first topic every entry is tagged with.</summary>
+    public string ThemeReply { get; set; } = "family";
     public void Clear() { lock (Sent) Sent.Clear(); }
     public bool SawText(string s) { lock (Sent) return Sent.Any(x => x.Contains(s, StringComparison.Ordinal)); }
 }

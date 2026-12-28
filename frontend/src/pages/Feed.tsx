@@ -25,6 +25,8 @@ import { type CalendarMarks, type SeenCard, visibleCards, withDay } from '../uti
 import type { Precision } from '../api/types';
 import { entryName, feedPath, parseAnchor, periodLabel } from '../utils/period';
 import { previewOf } from '../utils/preview';
+import { privateJournalOf } from '../utils/privateEntry';
+import PrivateLabel from '../components/PrivateLabel';
 import Icon from '../components/Icon';
 import Goals from '../components/Goals';
 import type { GoalProgress } from '../utils/goals';
@@ -339,7 +341,7 @@ function Feed() {
             <ul>
               {onThisDay.slice(0, 5).map(e => (
                 <li key={e.id}>
-                  <Link to={feedPath(e)} title="Read the whole entry"><strong>{e.date.slice(0, 4)}</strong> — <BlurredText text={e.summary ?? previewOf(e.content)} blurred={isBlurred(e)} /></Link>
+                  <Link to={feedPath(e)} title="Read the whole entry"><strong>{e.date.slice(0, 4)}</strong> — {privateJournalOf(e) ? <PrivateLabel journal={privateJournalOf(e)!} /> : <BlurredText text={e.summary ?? previewOf(e.content)} blurred={isBlurred(e)} />}</Link>
                 </li>
               ))}
             </ul>
@@ -349,7 +351,8 @@ function Feed() {
         {items.map((it, i) => it.kind === 'gap'
           ? <div key={it.key} className={styles.gap} aria-hidden="true">{gapText(it.days)}</div>
           : <DayCard key={it.key} date={it.date} entry={it.entry} today={today} onEntryChange={onEntryChange} linkDate highlightToday journal={viewing} showRating={it.firstOfDay}
-              continued={sameDayAbove(items, i)} separate={separate.has(it.date)} />)}
+              continued={sameDayAbove(items, i)} separate={separate.has(it.date)}
+              open={(!!it.entry && it.entry.id === jumpTo) || (!!viewing && viewing.id === privateJournalOf(it.entry)?.id)} />)}
 
         {error && (
           <div className="notice notice-danger" role="alert">

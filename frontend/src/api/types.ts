@@ -6,6 +6,9 @@ export interface Tag {
   source: 'user' | 'ai' | 'import' | 'section';
   /** A journal: a tag of its own kind, shown first in its color. */
   journal?: boolean; color?: JournalColor | null;
+  /** A private journal: its entries are hidden until the person confirms it's them, then shown closed. */
+  private?: boolean;
+  kind?: 'topic' | 'person' | 'place' | 'journal';
 }
 
 /** The colors a journal can have (the same list as the server's). */

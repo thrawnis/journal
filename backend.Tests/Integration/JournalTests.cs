@@ -91,7 +91,7 @@ public class JournalTests(TestApp app)
         app.Ai.Clear();
         await u.Client.PostAsync("/api/ai/entries/2026-03-05/process", null);
         Assert.True(app.Ai.SawText(marker));
-        Assert.False(app.Ai.SawText("Existing tags: Sam"));
+        Assert.False(app.Ai.SawText("Known people and places: Sam"));
         var day = await Json(await u.Client.GetAsync("/api/entries/2026-03-05"));
         Assert.DoesNotContain(day.GetProperty("tags").EnumerateArray(), t => t.GetProperty("name").GetString() == "Sam");
         Assert.Empty((await Json(await u.Client.GetAsync("/api/tags/people"))).EnumerateArray());

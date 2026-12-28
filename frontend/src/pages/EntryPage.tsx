@@ -54,7 +54,7 @@ export default function EntryPage() {
       {mine.entry === undefined && !mine.error && <p className="muted"><span className="spinner" /> Loading…</p>}
       {mine.entry && (
         <DayCard key={mine.entry.id} date={mine.entry.date} entry={mine.entry} today={today} onEntryChange={onEntryChange}
-          startEditing={params.get('edit') === '1'} />
+          startEditing={params.get('edit') === '1'} open />
       )}
       {mine.entry && <Backlinks entryKey={mine.entry.id} />}
     </div>

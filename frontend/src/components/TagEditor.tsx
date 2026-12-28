@@ -12,12 +12,19 @@ import JournalPicker from './JournalPicker';
 import { MAX_TAG_LENGTH, MAX_TAGS, mergeTagNames, normalizeTag } from '../utils/tags';
 import styles from './TagEditor.module.css';
 
+/** "2 people, 1 place" */
+function namesLabel(names: Tag[]): string {
+  const people = names.filter(t => t.kind === 'person').length, places = names.length - people;
+  return [people && `${people} ${people === 1 ? 'person' : 'people'}`, places && `${places} ${places === 1 ? 'place' : 'places'}`].filter(Boolean).join(', ');
+}
+
 /** `date` is the entry's key: a day's date (the day is made if needed), or an entry id. `children` go at the end of the row (e.g. "Add photos"). */
 export default function TagEditor({ date, tags, onChange, children }: { date: string; tags: Tag[]; onChange: (e: Entry) => void; children?: ReactNode }) {
   const [adding, setAdding] = useState(false);
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const all = useSyncExternalStore(tagStore.subscribe, tagStore.get);
+  const [showNames, setShowNames] = useState(false);
   const listId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
   // The journal list is needed to show the journal menu.
@@ -57,6 +64,9 @@ export default function TagEditor({ date, tags, onChange, children }: { date: st
   const suggestions = all.filter(t => !isJournal(t) && !present.has(fold(t.name)));
   const journals = all.filter(isJournal);
   const sorted = journalsFirst(tags);
+  // People and places the AI noticed are for the People & places page; here they stay folded into one chip.
+  const names = sorted.filter(t => t.source === 'ai' && (t.kind === 'person' || t.kind === 'place'));
+  const visible = showNames ? sorted : sorted.filter(t => !names.includes(t));
 
   /** Puts the entry in a journal, or takes it out. */
   const toggleJournal = async (j: { name: string }, on: boolean) => {
@@ -80,7 +90,7 @@ export default function TagEditor({ date, tags, onChange, children }: { date: st
 
   return (
     <div className={styles.tags} aria-label="Tags">
-      {sorted.map(t => t.journal ? (
+      {visible.map(t => t.journal ? (
         <span key={t.id} className={`${styles.chip} ${styles.journal} ${t.source === 'section' ? styles.bySection : ''}`} style={{ background: journalColor(t.color) }}>
           <Link to={`/?journal=${t.id}`} className={styles.chipLink} title={t.source === 'section' ? `Part of this entry is in ${t.name} (from its hashtag)` : `Journal: ${t.name}`}>{t.source === 'section' && '#'}{t.name}</Link>
           {t.source !== 'section' && (
@@ -100,6 +110,12 @@ export default function TagEditor({ date, tags, onChange, children }: { date: st
           </button>
         </span>
       ))}
+      {names.length > 0 && (
+        <button type="button" className={styles.addBtn} aria-expanded={showNames} onClick={() => setShowNames(s => !s)}
+          title="People and places the AI noticed in this entry">
+          <Icon name="user" size={14} /> {showNames ? 'Hide names' : namesLabel(names)}
+        </button>
+      )}
       {adding ? (
         <span className={styles.addWrap}>
           <input ref={inputRef} className={styles.input} value={text} autoFocus list={listId} maxLength={MAX_TAG_LENGTH * 3}

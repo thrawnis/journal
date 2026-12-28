@@ -242,6 +242,22 @@ export const aiApi = {
       signal?.removeEventListener('abort', stop);
     }
   },
+  /**
+   * Sorts the narrower tags the AI added earlier into broad themes (only the tag names are sent), a step at a time;
+   * `onProgress` gets how many are still to go.
+   */
+  tidyTags: async (onProgress?: (remaining: number) => void): Promise<{ sorted: number; left: number }> => {
+    let after: number | null = 0, sorted = 0, left = 0;
+    while (after !== null) {
+      const r: { sorted: number; left: number; next: number | null; remaining: number } =
+        (await api.post('/ai/tags/tidy', null, { params: { after }, timeout: 300_000 })).data;
+      sorted += r.sorted; left += r.left; after = r.next;
+      if (after !== null) onProgress?.(r.remaining);
+    }
+    return { sorted, left };
+  },
+  /** Removes the tags the AI added, everywhere. The person's own stay. */
+  deleteTags: () => api.delete('/ai/tags'),
   /** Writing prompts for today, following up on recent entries' summaries. */
   prompts: (today: string) => api.post<{ prompts: string[] }>('/ai/prompts', null, { params: { today } }).then(r => r.data.prompts),
   /** Queues every entry whose AI processing failed, for the next background pass. */

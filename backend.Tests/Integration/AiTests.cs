@@ -306,7 +306,7 @@ public class AiTests(TestApp app)
         await u.Client.PutAsJsonAsync("/api/settings", new { aiEnabled = true });
         await u.Client.PutAsJsonAsync("/api/entries/2026-10-04", new { content = "with Sam", baseVersion = 0 });
         await u.Client.PostAsync("/api/ai/entries/2026-10-04/process", null);
-        await u.Client.PutAsJsonAsync("/api/entries/2026-10-04/tags", new { names = new[] { "daily life" } });   // user removes "Sam"
+        await u.Client.PutAsJsonAsync("/api/entries/2026-10-04/tags", new { names = new[] { "family" } });   // user removes "Sam"
         await u.Client.PutAsJsonAsync("/api/entries/2026-10-04", new { content = "with Sam, edited", baseVersion = 1 });
         await u.Client.PostAsync("/api/ai/entries/2026-10-04/process", null);
         var day = await Json(await u.Client.GetAsync("/api/entries/2026-10-04"));

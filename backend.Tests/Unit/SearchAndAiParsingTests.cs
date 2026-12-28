@@ -60,7 +60,7 @@ public class AiParsingTests
     {
         var (summary, tags) = AiEntryProcessor.ParseReply("Sure! ```json\n{\"summary\": \"You went hiking.\", \"tags\": [\"#Hiking\", \"Sam\", \"hiking\", \"\", \"outdoors\", \"a\", \"b\", \"c\"]}\n```");
         Assert.Equal("You went hiking.", summary);
-        Assert.Equal(["Hiking", "Sam", "outdoors", "a", "b"], tags);
+        Assert.Equal(["Hiking", "Sam", "outdoors", "a", "b", "c"], tags);
     }
 
     [Fact]
