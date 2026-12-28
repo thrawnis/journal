@@ -29,26 +29,33 @@ function app(path: string, auth = fakeAuth()) {
 }
 
 describe('Settings screens', () => {
-  it('lists the screens, each on its own page', async () => {
+  it('opens straight on a screen, with the others beside it and in a picker', async () => {
     const { router } = app('/settings');
-    const list = screen.getByRole('heading', { name: 'Settings' }).parentElement!;
-    for (const name of ['Profile', 'Appearance & writing', 'Reminders', 'AI', 'Import & export', 'Tags', 'Security', 'Trash', "What's new"])
-      expect(within(list).getByRole('link', { name: new RegExp(`^${name}`) })).toBeInTheDocument();
-    await userEvent.click(within(list).getByRole('link', { name: /^Appearance & writing/ }));
     expect(router.state.location.pathname).toBe('/settings/appearance');
     expect(await screen.findByRole('combobox', { name: 'Theme' })).toBeInTheDocument();
     expect(screen.queryByRole('combobox', { name: 'Time zone' })).not.toBeInTheDocument();
-    for (const l of screen.getAllByRole('link', { name: 'Settings' })) expect(l).toHaveAttribute('href', '/settings');
-    expect(screen.getByRole('navigation', { name: 'Settings' })).toContainElement(screen.getByRole('link', { name: 'Security' }));
+    const list = screen.getByRole('navigation', { name: 'Settings' });
+    const names = ['Profile', 'Appearance & writing', 'Reminders', 'AI', 'Import & export', 'Templates', 'Journals', 'Tags', 'Security', 'Trash', "What's new"];
+    expect(within(list).getAllByRole('link').map(l => l.textContent?.trim())).toEqual(names);
+    await userEvent.click(within(list).getByRole('link', { name: 'Profile' }));
+    expect(router.state.location.pathname).toBe('/settings/profile');
+
+    const picker = screen.getByRole('combobox', { name: 'Settings' });
+    expect(picker).toHaveDisplayValue('Profile');
+    expect(within(picker).getAllByRole('option').map(o => o.textContent)).toEqual(names);
+    await userEvent.selectOptions(picker, 'Tags');
+    expect(router.state.location.pathname).toBe('/settings/tags');
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Settings' }), 'Trash');
+    expect(router.state.location.pathname).toBe('/trash');
   });
 
-  it('sends old one-page links to their screen, and unknown screens back to the list', async () => {
+  it('sends old one-page links to their screen, and unknown screens to the first', async () => {
     const { router } = app('/settings#ai');
     await waitFor(() => expect(router.state.location.pathname).toBe('/settings/ai'));
     await router.navigate('/settings#account');
     await waitFor(() => expect(router.state.location.pathname).toBe('/settings/profile'));
     await router.navigate('/settings/nope');
-    await waitFor(() => expect(router.state.location.pathname).toBe('/settings'));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/settings/appearance'));
   });
 
   it('keeps import and export apart on one screen', () => {

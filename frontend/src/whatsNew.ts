@@ -23,6 +23,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'AI tags are calmer: each entry gets one or two broad themes, like family, work or outdoors, or tags you already use. The people and places it notices are folded into one small button. Settings → AI → "Redo AI tags" clears every tag AI added before and makes them again this way. Your own tags stay.',
       'Turning AI tags off now offers to remove the ones already added.',
       'When private journals are shown, their entries appear closed, in the journal\'s color, with only the date and the journal\'s name. Choose Show to open one.',
+      'Settings opens straight on a screen, with the others listed beside it (on a phone, in a picker at the top), instead of on a separate menu first.',
     ],
   },
   {

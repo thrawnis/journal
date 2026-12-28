@@ -1,4 +1,3 @@
-import { useEffect } from 'react';
 import { Link, NavLink, Navigate, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { usePageTitle } from '../../hooks/usePageTitle';
 import Icon from '../../components/Icon';
@@ -14,6 +13,8 @@ import ProfileSection from './ProfileSection';
 import { SETTINGS_LINKS, SETTINGS_SCREENS } from './screens';
 import styles from './Settings.module.css';
 
+const DEFAULT_SCREEN = 'appearance';
+
 const SCREENS: Record<string, () => React.ReactElement> = {
   profile: () => <ProfileSection />,
   appearance: () => <AppearanceSection />,
@@ -26,54 +27,25 @@ const SCREENS: Record<string, () => React.ReactElement> = {
   security: () => <SecuritySection />,
 };
 
-/** `/settings`: the list of settings screens. Old `/settings#ai`-style links go to their screen. */
+/** `/settings` opens the first screen after the profile (which has its own place in the account menu). Old `/settings#ai`-style links go to their screen. */
 export function SettingsHome() {
-  usePageTitle('Journal');
-  const { hash } = useLocation();
-  const navigate = useNavigate();
-  const old = hash ? SETTINGS_SCREENS.find(s => s.hash === hash.slice(1) || s.id === hash.slice(1)) : undefined;
-  useEffect(() => { if (old) navigate(`/settings/${old.id}`, { replace: true }); }, [old, navigate]);
-  if (old) return null;
-  return (
-    <div className={styles.home}>
-      <h1 className={styles.title}>Settings</h1>
-      <ul className={styles.menu}>
-        {SETTINGS_SCREENS.map(s => (
-          <li key={s.id}>
-            <Link to={`/settings/${s.id}`} className={`card ${styles.menuItem}`}>
-              <Icon name={s.icon} size={22} />
-              <span className={styles.menuText}><strong>{s.title}</strong><span>{s.blurb}</span></span>
-              <Icon name="forward" size={18} />
-            </Link>
-          </li>
-        ))}
-      </ul>
-      <ul className={styles.menu}>
-        {SETTINGS_LINKS.map(l => (
-          <li key={l.to}>
-            <Link to={l.to} className={`card ${styles.menuItem}`}>
-              <Icon name={l.icon} size={22} />
-              <span className={styles.menuText}><strong>{l.title}</strong><span>{l.blurb}</span></span>
-              <Icon name="forward" size={18} />
-            </Link>
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
+  const hash = useLocation().hash.slice(1);
+  const old = hash ? SETTINGS_SCREENS.find(s => s.hash === hash || s.id === hash) : undefined;
+  return <Navigate to={`/settings/${old?.id ?? DEFAULT_SCREEN}`} replace />;
 }
 
-/** `/settings/:screen`: one screen, with the other screens beside it on wide windows. */
+/** `/settings/:screen`: one screen, with the others beside it (wide windows) or in a picker above it (narrow ones). */
 export function SettingsScreen() {
   usePageTitle('Journal');
   const { screen = '' } = useParams();
+  const navigate = useNavigate();
   const info = SETTINGS_SCREENS.find(s => s.id === screen);
   const render = SCREENS[screen];
   if (!info || !render) return <Navigate to="/settings" replace />;
   return (
     <div className={styles.layout}>
       <nav className={styles.side} aria-label="Settings">
-        <Link to="/settings" className={styles.sideTitle}>Settings</Link>
+        <span className={styles.sideTitle}>Settings</span>
         {SETTINGS_SCREENS.map(s => (
           <NavLink key={s.id} to={`/settings/${s.id}`} className={({ isActive }) => `${styles.sideLink} ${isActive ? styles.sideActive : ''}`}>
             <Icon name={s.icon} size={18} /> {s.title}
@@ -85,7 +57,15 @@ export function SettingsScreen() {
         ))}
       </nav>
       <div className={styles.content}>
-        <p className={styles.back}><Link to="/settings"><Icon name="back" size={16} /> Settings</Link></p>
+        <label className={styles.picker}>
+          <span>Settings</span>
+          <select className="input" value={`/settings/${screen}`} onChange={e => navigate(e.target.value)}>
+            {SETTINGS_SCREENS.map(s => <option key={s.id} value={`/settings/${s.id}`}>{s.title}</option>)}
+            <optgroup label="More">
+              {SETTINGS_LINKS.map(l => <option key={l.to} value={l.to}>{l.title}</option>)}
+            </optgroup>
+          </select>
+        </label>
         <h1 className="sr-only">{info.title}</h1>
         {render()}
       </div>
