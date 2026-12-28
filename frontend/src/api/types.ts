@@ -164,7 +164,9 @@ export interface AskCoverage { approach: 'lookup' | 'all'; read: number; matched
 export interface AskResponse { answer: string; sources: AskSource[]; from: string | null; to: string | null; method: string; coverage?: AskCoverage | null }
 /** Where a question has got to while it's being answered. */
 export interface AskProgress { stage: string; done: number; total: number }
-export interface AiStatus { serverConfigured: boolean; semanticSearch: boolean; enabled: boolean; entries: number; processed: number; failed: number; lastError?: string | null }
+export interface AiStatus { serverConfigured: boolean; semanticSearch: boolean; enabled: boolean; entries: number; processed: number; failed: number; lastError?: string | null;
+  /** Entries still to be tagged again after a redo; tags that came with imports. */
+  retagging?: number; importedTags?: number }
 
 /** An entry read from an import file, as the review screen shows and edits it. <c>note</c> says why it should be checked. */
 export interface ParsedDay {

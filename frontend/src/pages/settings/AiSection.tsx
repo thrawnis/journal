@@ -19,9 +19,16 @@ export default function AiSection() {
   const { settings, update, error, saving } = useSettingsUpdate();
   const [status, setStatus] = useState<AiStatus | null>(null);
   const [busy, setBusy] = useState(false);
-  const [tidying, setTidying] = useState<string | null>(null);
+  const [withImported, setWithImported] = useState(false);
 
   useEffect(() => { aiApi.status().then(setStatus).catch(() => undefined); }, [settings?.aiEnabled]);
+  // While entries are being tagged again, the count keeps up.
+  const retagging = !!status?.retagging;
+  useEffect(() => {
+    if (!retagging) return;
+    const t = setInterval(() => { aiApi.status().then(setStatus).catch(() => undefined); }, 15_000);
+    return () => clearInterval(t);
+  }, [retagging]);
   if (!settings) return null;
 
   const turn = async (on: boolean) => {
@@ -42,20 +49,17 @@ export default function AiSection() {
     } catch (err) { await alertDialog(errorMessage(err, "The tags couldn't be removed.")); } finally { setBusy(false); }
   };
 
-  const tidy = async () => {
-    if (!(await confirmDialog('Sort the AI\'s older tags into broad themes?\n\nNarrow tags like “trail snacks” are replaced by a theme like “outdoors”, or removed when none fits. Only tags AI added are changed, never your own, and only the tag names are sent to the AI. This can\'t be undone.',
-      { title: 'Tidy up AI tags', confirmLabel: 'Tidy up' }))) return;
+  const redoTags = async () => {
+    if (!(await confirmDialog(`Clear the AI's tags and start over?\n\nEvery tag AI added${withImported ? ', and every tag that came with an import,' : ''} is removed now, including people and places. Then AI tags each entry again with broad themes, in the background. Tags you added yourself, journals and summaries stay. This can't be undone.`,
+      { title: 'Redo AI tags', confirmLabel: 'Clear and redo', danger: true }))) return;
     setBusy(true);
-    setTidying('Sorting tags…');
     try {
-      const r = await aiApi.tidyTags(n => setTidying(`Sorting tags… ${n} to go`));
-      await alertDialog(r.sorted + r.left === 0 ? 'There was nothing to tidy up.'
-        : `${r.sorted} ${r.sorted === 1 ? 'tag was' : 'tags were'} sorted.${r.left > 0 ? ` ${r.left} ${r.left === 1 ? 'was' : 'were'} left as ${r.left === 1 ? 'it was' : 'they were'}, because the AI wasn't sure.` : ''}`, { title: 'Done' });
-    } catch (err) { await alertDialog(errorMessage(err, "The tags couldn't all be sorted. What was done so far is kept; try again to go on.")); } finally {
-      setBusy(false);
-      setTidying(null);
+      const r = await aiApi.redoTags(withImported);
+      setWithImported(false);
       void tagStore.refresh().catch(() => undefined);
-    }
+      setStatus(await aiApi.status());
+      await alertDialog(`The old tags are gone. ${r.queued.toLocaleString()} ${r.queued === 1 ? 'entry is' : 'entries are'} waiting for new ones, newest first. With a lot of writing this can take a while; you can close the app meanwhile.`, { title: 'Started' });
+    } catch (err) { await alertDialog(errorMessage(err, "That couldn't be started.")); } finally { setBusy(false); }
   };
 
   const deleteData = async () => {
@@ -95,10 +99,15 @@ export default function AiSection() {
             help="Adds one or two broad themes (family, work, health…) or tags you already use, marked ✦, and notes the people and places you mention. Remove one and it won't be added again." />
           {on && settings.aiAutoTags && (
             <div className={styles.stat}>
-              <div>Have a lot of narrow AI tags from before? Sort them into the broad themes.</div>
-              <div><button type="button" className="btn btn-small" disabled={busy} onClick={() => void tidy()}>
-                {tidying ? <><span className="spinner" /> {tidying}</> : 'Tidy up AI tags'}
-              </button></div>
+              {!!status?.retagging && <div role="status"><b>{status.retagging.toLocaleString()}</b> {status.retagging === 1 ? 'entry' : 'entries'} still to be tagged again</div>}
+              <div>Clear every tag AI has added and make them again, by theme. Your own tags stay.</div>
+              {!!status?.importedTags && (
+                <label className="check">
+                  <input type="checkbox" checked={withImported} onChange={e => setWithImported(e.target.checked)} />
+                  <span>Also clear {status.importedTags === 1 ? 'the 1 tag' : `the ${status.importedTags.toLocaleString()} tags`} that came with imports (an export's AI tags come back as these)</span>
+                </label>
+              )}
+              <div><button type="button" className="btn btn-small" disabled={busy} onClick={() => void redoTags()}>Redo AI tags</button></div>
             </div>
           )}
           <Toggle id="ai-ask" label="Answer questions about my journal" checked={settings.aiSearch} disabled={!on || saving} onChange={v => void update({ aiSearch: v })}

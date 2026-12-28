@@ -242,20 +242,8 @@ export const aiApi = {
       signal?.removeEventListener('abort', stop);
     }
   },
-  /**
-   * Sorts the narrower tags the AI added earlier into broad themes (only the tag names are sent), a step at a time;
-   * `onProgress` gets how many are still to go.
-   */
-  tidyTags: async (onProgress?: (remaining: number) => void): Promise<{ sorted: number; left: number }> => {
-    let after: number | null = 0, sorted = 0, left = 0;
-    while (after !== null) {
-      const r: { sorted: number; left: number; next: number | null; remaining: number } =
-        (await api.post('/ai/tags/tidy', null, { params: { after }, timeout: 300_000 })).data;
-      sorted += r.sorted; left += r.left; after = r.next;
-      if (after !== null) onProgress?.(r.remaining);
-    }
-    return { sorted, left };
-  },
+  /** Clears the AI's tags (and, with `imported`, ones from imports) and queues every entry to be tagged again in the background. */
+  redoTags: (imported: boolean) => api.post<{ queued: number }>('/ai/tags/redo', { imported }).then(r => r.data),
   /** Removes the tags the AI added, everywhere. The person's own stay. */
   deleteTags: () => api.delete('/ai/tags'),
   /** Writing prompts for today, following up on recent entries' summaries. */

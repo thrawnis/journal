@@ -28,6 +28,8 @@ public class EntryAiData
     [MaxLength(200)] public string? EmbeddingModel { get; set; }
     /// <summary>The entry's ContentHash this was made from; differs from the entry's ContentHash when it's out of date.</summary>
     [MaxLength(64)] public string? ProcessedHash { get; set; }
+    /// <summary>The entry's AI tags are to be made again (the person asked to redo them); its summary and the rest stay.</summary>
+    public bool Retag { get; set; }
     public DateTime? ProcessedAt { get; set; }
     public DateTime? AttemptAt { get; set; }
     [MaxLength(300)] public string? Error { get; set; }

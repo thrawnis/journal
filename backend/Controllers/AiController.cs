@@ -17,7 +17,7 @@ namespace Journal.Controllers;
 [ApiController]
 [Authorize]
 [Route("api/ai")]
-public class AiController(AppDbContext db, IAiClient ai, AiEntryProcessor processor, AiTagClassifier classifier, AiAskJobs asks, BusyTracker busy, AuditService audit, AiPrompts prompts, AiTagTidier tidier) : ApiControllerBase
+public class AiController(AppDbContext db, IAiClient ai, AiEntryProcessor processor, AiTagClassifier classifier, AiAskJobs asks, BusyTracker busy, AuditService audit, AiPrompts prompts) : ApiControllerBase
 {
     private async Task<(ApplicationUser? user, IActionResult? refusal)> AllowedAsync()
     {
@@ -38,8 +38,12 @@ public class AiController(AppDbContext db, IAiClient ai, AiEntryProcessor proces
         // Why, in a sentence (no journal text: errors are about the AI server).
         var lastError = failed == 0 ? null : await q.Where(e => e.Ai != null && e.Ai.Error != null)
             .OrderByDescending(e => e.Ai!.AttemptAt).Select(e => e.Ai!.Error).FirstOrDefaultAsync();
+        // Entries still to be tagged again after a redo, and how many tags came with imports.
+        var retagging = user.AiEnabled && user.AiAutoTags ? await q.CountAsync(e => e.Ai != null && e.Ai.Retag) : 0;
+        var importedTags = await db.Tags.CountAsync(t => t.UserId == UserId && t.Kind != TagKind.Journal && t.Entries.Any(x => x.Source == TagSource.Import));
         return Ok(new
         {
+            retagging, importedTags,
             serverConfigured = ai.IsConfigured,
             semanticSearch = ai.EmbeddingsConfigured,
             enabled = user.AiEnabled,
@@ -93,21 +97,26 @@ public class AiController(AppDbContext db, IAiClient ai, AiEntryProcessor proces
         catch (AiUnavailableException ex) { return StatusCode(502, new { message = ex.Message }); }
     }
 
+    public record RedoTagsRequest(bool Imported = false);
+
     /// <summary>
-    /// Sorts older, narrower AI tags into broad themes, a step at a time: call it again with <c>after</c> = the answer's
-    /// <c>next</c> until that's null. Sends only tag names.
+    /// Starts the AI's tags over: clears them everywhere and queues every entry to be tagged again in the background.
+    /// The person's own tags stay; so do imported ones, unless <c>Imported</c> (an export's AI tags come back as imported).
     /// </summary>
-    [HttpPost("tags/tidy")]
-    public async Task<IActionResult> TidyTags(CancellationToken ct, [FromQuery] int after = 0)
+    [HttpPost("tags/redo")]
+    public async Task<IActionResult> RedoTags(RedoTagsRequest request)
     {
         var (user, refusal) = await AllowedAsync();
         if (refusal is not null) return refusal;
-        try
-        {
-            using var _ = busy.Ai();
-            return Ok(await tidier.StepAsync(user!.Id, after, ct));
-        }
-        catch (AiUnavailableException ex) { return StatusCode(502, new { message = ex.Message }); }
+        if (!user!.AiAutoTags) return Problem400("Turn on \"Tag entries by theme\" first.");
+        await using var tx = await db.Database.BeginTransactionAsync();
+        await AiEntryProcessor.DeleteAiTagsAsync(db, UserId, request.Imported, keepMarked: true);
+        // Trashed entries and those in hidden private journals too: a trashed one is tagged if it's restored.
+        var n = await db.EntryAiData.IgnoreQueryFilters().Where(a => a.UserId == UserId)
+            .ExecuteUpdateAsync(s => s.SetProperty(a => a.Retag, true).SetProperty(a => a.AttemptAt, (DateTime?)null));
+        await tx.CommitAsync();
+        await audit.LogAsync(UserId, "AI_TAGS_REDONE");
+        return Ok(new { queued = n });
     }
 
     /// <summary>Removes the tags the AI added, everywhere. The person's own tags stay. Works even when AI is off.</summary>
@@ -115,6 +124,7 @@ public class AiController(AppDbContext db, IAiClient ai, AiEntryProcessor proces
     public async Task<IActionResult> DeleteTags()
     {
         await AiEntryProcessor.DeleteAiTagsAsync(db, UserId);
+        await db.EntryAiData.IgnoreQueryFilters().Where(a => a.UserId == UserId && a.Retag).ExecuteUpdateAsync(s => s.SetProperty(a => a.Retag, false));
         return NoContent();
     }
 

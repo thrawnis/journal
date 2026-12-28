@@ -18,6 +18,9 @@ public class AiEntryProcessor(AppDbContext db, IAiClient ai, EntryService entrie
 
     public static string SystemPrompt => SystemPromptFor(BlurTopics.None);
 
+    private const string SummaryText = "The summary is 1–3 sentences " +
+        "in the second person (\"You…\"), factual, warm, no advice, no information that isn't in the entry. ";
+
     /// <summary>What each topic covers, as the AI is told.</summary>
     public static readonly IReadOnlyList<(BlurTopics Topic, string Name, string Covers)> BlurTopicText =
     [
@@ -40,14 +43,17 @@ public class AiEntryProcessor(AppDbContext db, IAiClient ai, EntryService entrie
             "between || marks (it's blurred already). Set \"whole\" to true only when most of the entry is about these topics. " +
             "Don't judge, warn or comment. Use {\"whole\": false, \"parts\": []} when there's nothing.";
         return "You help someone organize their private journal. Read one day's entry and reply with JSON only: " +
-        "{\"summary\": string, \"tags\": string[], \"people\": string[], \"places\": string[]" + blurShape + "}. The summary is 1–3 sentences " +
-        "in the second person (\"You…\"), factual, warm, no advice, no information that isn't in the entry. Tags: the one or two broad " +
+        "{\"summary\": string, \"tags\": string[], \"people\": string[], \"places\": string[]" + blurShape + "}. " + SummaryText + "Tags: the one or two broad " +
         "themes the entry is mostly about, chosen only from the list of themes given with it and copied exactly; [] when none clearly " +
         "fits. Don't make up tags, and leave out anything mentioned only in passing. People: up to 5 people the writer mentions by name, as they're named " +
         "(first names are fine; not the writer, not \"mum\" or \"my boss\" unless that's how they're always called). Places: " +
         "up to 3 named places (towns, countries, parks, venues; not \"home\" or \"work\"). Use [] when there are none. " +
         "Name people and places as in the list of known ones when they're the same." + blurText;
     }
+
+    /// <summary>The instructions when only the tags are made again (quicker, and the summary stays as it is).</summary>
+    public static string TagsPrompt =>
+        SystemPrompt.Replace("{\"summary\": string, \"tags\"", "{\"tags\"").Replace(SummaryText, "");
 
     /// <summary>The passages the reply suggests blurring (not yet checked against the text: see <see cref="Blur.Clean"/>).</summary>
     public static BlurSuggestion ParseBlur(string reply)
@@ -123,10 +129,12 @@ public class AiEntryProcessor(AppDbContext db, IAiClient ai, EntryService entrie
     /// Processes one entry. Never throws for AI failures: they're recorded in
     /// the entry's AI data. Writes only the AI's own table and AI-added tags,
     /// never the entry row, so it can't disturb what the person wrote.
+    /// In the <paramref name="background"/>, an entry that's up to date except for its tags (<see cref="EntryAiData.Retag"/>)
+    /// gets only those made again.
     /// </summary>
-    public async Task<bool> ProcessAsync(ApplicationUser user, Guid entryId, CancellationToken ct = default)
+    public async Task<bool> ProcessAsync(ApplicationUser user, Guid entryId, CancellationToken ct = default, bool background = false)
     {
-        var entry = await db.Entries.Include(e => e.Tags).Include(e => e.Ai)
+        var entry = await db.Entries.Include(e => e.Tags).ThenInclude(t => t.Tag).Include(e => e.Ai)
             .FirstOrDefaultAsync(e => e.Id == entryId && e.UserId == user.Id, ct);
         if (entry is null || !user.AiEnabled || !ai.IsConfigured) return false;
         var key = await entries.KeyAsync(user.Id);
@@ -137,10 +145,11 @@ public class AiEntryProcessor(AppDbContext db, IAiClient ai, EntryService entrie
         // A summary of an earlier version never survives: it's replaced below, or left out if
         // summaries are off or the AI gives none.
         if (data.ProcessedHash != hash) data.SummaryEncrypted = null;
+        var tagsOnly = background && data.Retag && data.ProcessedHash == hash;
         var title = entry.Precision == DatePrecision.Day ? null : EntryService.DecryptTitle(key, entry);
 
         if (data.ProcessedHash != hash) data.BlurSuggestionEncrypted = null;
-        var blurTopics = user.AiBlurSuggest ? (BlurTopics)user.AiBlurTopics & BlurTopics.All : BlurTopics.None;
+        var blurTopics = !tagsOnly && user.AiBlurSuggest ? (BlurTopics)user.AiBlurTopics & BlurTopics.All : BlurTopics.None;
 
         if (markdown.Length == 0)
         {
@@ -148,7 +157,8 @@ public class AiEntryProcessor(AppDbContext db, IAiClient ai, EntryService entrie
             data.BlurSuggestionEncrypted = null;
             data.EmbeddingEncrypted = null;
             data.EmbeddingModel = null;
-            foreach (var t in entry.Tags.Where(t => t.Source == TagSource.Ai).ToList()) entry.Tags.Remove(t);
+            foreach (var t in entry.Tags.Where(t => t.Source == TagSource.Ai && t.Tag.Kind != TagKind.Journal).ToList()) entry.Tags.Remove(t);
+            data.Retag = false;
             data.ProcessedHash = hash;
             data.ProcessedAt = DateTime.UtcNow;
             data.Error = null;
@@ -166,7 +176,7 @@ public class AiEntryProcessor(AppDbContext db, IAiClient ai, EntryService entrie
                 var known = (await db.Tags.AsNoTracking().Where(t => t.UserId == user.Id && (t.Kind == TagKind.Person || t.Kind == TagKind.Place))
                     .Select(t => t.NameEncrypted).ToListAsync(ct)).Select(n => key.Decrypt(n, Purpose.TagName)).OrderBy(n => n);
                 var reply = await ai.ChatAsync(
-                    [new ChatMessage("system", SystemPromptFor(blurTopics)), new ChatMessage("user", UserPrompt(Period.Of(entry), plain, themes.Values, known, title))],
+                    [new ChatMessage("system", tagsOnly ? TagsPrompt : SystemPromptFor(blurTopics)), new ChatMessage("user", UserPrompt(Period.Of(entry), plain, themes.Values, known, title))],
                     json: true, ct);
                 var (newSummary, newTags) = ParseReply(reply);
                 var names = ParseNames(reply);
@@ -175,17 +185,21 @@ public class AiEntryProcessor(AppDbContext db, IAiClient ai, EntryService entrie
                     throw new AiUnavailableException("The AI's reply couldn't be read.");
                 newTags = [.. names.Keys, .. newTags.Where(t => !names.ContainsKey(t)).Select(t => themes.GetValueOrDefault(t.ToLowerInvariant())).OfType<string>().Take(MaxTagsFromAi)];
                 // What to blur is only ever suggested: nothing changes until the person says yes.
-                data.BlurSuggestionEncrypted = blurTopics == BlurTopics.None || entry.Blurred ? null
+                if (!tagsOnly) data.BlurSuggestionEncrypted = blurTopics == BlurTopics.None || entry.Blurred ? null
                     : Blur.Seal(key, Blur.Clean(markdown, ParseBlur(reply), blurTopics, Blur.Rejected(key, data)));
 
-                if (user.AiAutoSummary && newSummary is not null)
+                if (!tagsOnly && user.AiAutoSummary && newSummary is not null)
                 {
                     summary = newSummary;
                     data.SummaryEncrypted = key.Encrypt(newSummary, Purpose.Summary);
                 }
-                if (user.AiAutoTags) await ApplyAiTagsAsync(user.Id, key, entry, newTags, names);
+                if (user.AiAutoTags)
+                {
+                    await ApplyAiTagsAsync(user.Id, key, entry, newTags, names);
+                    data.Retag = false;
+                }
             }
-            if (user.AiSearch && ai.EmbeddingsConfigured)
+            if (!tagsOnly && user.AiSearch && ai.EmbeddingsConfigured)
             {
                 var vector = (await ai.EmbedAsync([EmbeddingText(Period.Of(entry), plain, summary, title)], ct))[0];
                 data.EmbeddingEncrypted = key.EncryptBytes(Vectors.ToBytes(vector), Purpose.Embedding);
@@ -229,7 +243,7 @@ public class AiEntryProcessor(AppDbContext db, IAiClient ai, EntryService entrie
         // People and places: the AI marks a tag once; it never changes what the person chose, or one already marked.
         foreach (var t in wanted.Where(t => !t.KindByUser && t.Kind == TagKind.Topic))
             if (kinds.TryGetValue(key.Decrypt(t.NameEncrypted, Purpose.TagName), out var kind)) t.Kind = kind;
-        foreach (var t in entry.Tags.Where(t => t.Source == TagSource.Ai && !wantedIds.Contains(t.TagId)).ToList()) entry.Tags.Remove(t);
+        foreach (var t in entry.Tags.Where(t => t.Source == TagSource.Ai && t.Tag?.Kind != TagKind.Journal && !wantedIds.Contains(t.TagId)).ToList()) entry.Tags.Remove(t);
         foreach (var t in wanted)
             if (entry.Tags.All(x => x.TagId != t.Id) && entry.Tags.Count < TagService.MaxPerEntry)
                 entry.Tags.Add(new EntryTag { EntryId = entry.Id, TagId = t.Id, Source = TagSource.Ai });
@@ -247,10 +261,15 @@ public class AiEntryProcessor(AppDbContext db, IAiClient ai, EntryService entrie
         return n;
     }
 
-    /// <summary>Removes every tag the AI added (topics, people and places) from every entry. The person's own tags are untouched.</summary>
-    public static async Task DeleteAiTagsAsync(AppDbContext db, string userId)
+    /// <summary>
+    /// Removes every tag the AI added (topics, people and places) from every entry, and with <paramref name="imported"/>
+    /// the ones that came with imports. The person's own tags, and journals, are untouched. <paramref name="keepMarked"/> leaves
+    /// tags whose kind the person chose (a person, a place or neither), so that choice isn't lost before entries are tagged again.
+    /// </summary>
+    public static async Task DeleteAiTagsAsync(AppDbContext db, string userId, bool imported = false, bool keepMarked = false)
     {
-        await db.EntryTags.Where(t => t.Source == TagSource.Ai && t.Tag.UserId == userId).ExecuteDeleteAsync();
+        await db.EntryTags.Where(t => (t.Source == TagSource.Ai || (imported && t.Source == TagSource.Import))
+            && t.Tag.UserId == userId && t.Tag.Kind != TagKind.Journal && !(keepMarked && t.Tag.KindByUser)).ExecuteDeleteAsync();
         await db.Tags.Where(t => t.UserId == userId && !t.KindByUser && (t.Kind == TagKind.Person || t.Kind == TagKind.Place))
             .ExecuteUpdateAsync(s => s.SetProperty(t => t.Kind, TagKind.Topic));
         await db.Tags.Where(t => t.UserId == userId && t.Kind != TagKind.Journal && !t.Entries.Any()).ExecuteDeleteAsync();

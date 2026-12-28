@@ -38,7 +38,7 @@ public class AiBackgroundService(IServiceScopeFactory scopes, IAiClient ai, Busy
         var work = await db.Entries.AsNoTracking()
             .Where(e => e.User.AiEnabled && (e.User.AiAutoSummary || e.User.AiAutoTags || e.User.AiBlurSuggest || (e.User.AiSearch && embeddings)))
             .Where(e => e.UpdatedAt < settled)
-            .Where(e => e.Ai == null || e.Ai.ProcessedHash == null || e.Ai.ProcessedHash != e.ContentHash
+            .Where(e => e.Ai == null || e.Ai.ProcessedHash == null || e.Ai.ProcessedHash != e.ContentHash || (e.Ai.Retag && e.User.AiAutoTags)
                         || (embeddings && e.User.AiSearch && e.Ai.EmbeddingEncrypted == null && e.ContentEncrypted != ""))
             .Where(e => e.Ai == null || e.Ai.AttemptAt == null || e.Ai.AttemptAt < retry || e.Ai.AttemptAt < e.UpdatedAt)
             .OrderByDescending(e => e.EntryDate)
@@ -54,7 +54,7 @@ public class AiBackgroundService(IServiceScopeFactory scopes, IAiClient ai, Busy
             var sp = itemScope.ServiceProvider;
             var user = await sp.GetRequiredService<AppDbContext>().Users.FirstOrDefaultAsync(u => u.Id == item.UserId, ct);
             if (user is null || !user.AiEnabled) continue;
-            await sp.GetRequiredService<AiEntryProcessor>().ProcessAsync(user, item.Id, ct);
+            await sp.GetRequiredService<AiEntryProcessor>().ProcessAsync(user, item.Id, ct, background: true);
         }
         return true;
     }

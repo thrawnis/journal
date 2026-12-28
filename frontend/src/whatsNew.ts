@@ -20,7 +20,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'Anything that would have made a second entry for a day is added to the one that\'s there: an entry restored from the Trash, writing done offline, or an import. Moving an entry to a day that has one asks first.',
       'Days that still have separate entries stay as they are until you combine them (Settings → Journals). A private journal\'s entries stay apart, so they can stay hidden.',
       'A line now marks where each hashtag\'s part starts, in the journal\'s color, both reading and writing.',
-      'AI tags are calmer: each entry gets one or two broad themes, like family, work or outdoors, or tags you already use. The people and places it notices are folded into one small button. Settings → AI → "Tidy up AI tags" sorts the older, narrower tags into the same themes.',
+      'AI tags are calmer: each entry gets one or two broad themes, like family, work or outdoors, or tags you already use. The people and places it notices are folded into one small button. Settings → AI → "Redo AI tags" clears every tag AI added before and makes them again this way. Your own tags stay.',
       'Turning AI tags off now offers to remove the ones already added.',
       'When private journals are shown, their entries appear closed, in the journal\'s color, with only the date and the journal\'s name. Choose Show to open one.',
     ],

@@ -11,7 +11,7 @@ import { dialogStore } from '../utils/dialogs';
 
 vi.mock('../api/journal', () => ({
   entriesApi: { save: vi.fn(), setTags: vi.fn(), star: vi.fn(), moods: vi.fn(async () => []), mood: vi.fn() },
-  aiApi: { status: vi.fn(async () => ({ serverConfigured: true, semanticSearch: false, enabled: true, entries: 1, processed: 1, failed: 0, lastError: null })), tidyTags: vi.fn(), deleteTags: vi.fn(async () => undefined) },
+  aiApi: { status: vi.fn(async () => ({ serverConfigured: true, semanticSearch: false, enabled: true, entries: 1, processed: 1, failed: 0, lastError: null })), redoTags: vi.fn(), deleteTags: vi.fn(async () => undefined) },
   settingsApi: { update: vi.fn() },
   tagsApi: { list: vi.fn(async () => []) },
 }));
@@ -72,14 +72,21 @@ describe('AI tags', () => {
     expect(screen.getByRole('link', { name: 'Lisbon' })).toBeInTheDocument();
   });
 
-  it('tidies up older tags after asking, and says how it went', async () => {
+  it('clears and redoes the AI\'s tags after asking, with imported ones only if ticked', async () => {
     const user = userEvent.setup();
-    vi.mocked(aiApi.tidyTags).mockResolvedValue({ sorted: 12, left: 1 });
+    const st = { serverConfigured: true, semanticSearch: false, enabled: true, entries: 9, processed: 9, failed: 0, lastError: null, importedTags: 4 };
+    vi.mocked(aiApi.status).mockResolvedValueOnce({ ...st, retagging: 0 }).mockResolvedValueOnce({ ...st, retagging: 9 });
+    vi.mocked(aiApi.redoTags).mockResolvedValue({ queued: 9 });
     renderApp(<AiSection />, { auth: fakeAuth({}, { aiEnabled: true, aiAutoTags: true }) });
-    await user.click(screen.getByRole('button', { name: 'Tidy up AI tags' }));
-    expect(aiApi.tidyTags).not.toHaveBeenCalled();
-    await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Tidy up' }));
-    expect(await screen.findByText(/12 tags were sorted\. 1 was left as it was/)).toBeInTheDocument();
+    const imported = await screen.findByRole('checkbox', { name: /the 4 tags that came with imports/ });
+    expect(imported).not.toBeChecked();
+    await user.click(imported);
+    await user.click(screen.getByRole('button', { name: 'Redo AI tags' }));
+    expect(aiApi.redoTags).not.toHaveBeenCalled();
+    await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Clear and redo' }));
+    expect(await screen.findByText(/9 entries are waiting for new ones/)).toBeInTheDocument();
+    expect(aiApi.redoTags).toHaveBeenCalledWith(true);
+    expect(screen.getByText(/entries still to be tagged again/)).toBeInTheDocument();
   });
 
   it('offers to remove the AI\'s tags when they\'re turned off', async () => {

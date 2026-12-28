@@ -309,6 +309,9 @@ namespace Journal.Migrations
                     b.Property<string>("RejectedTagsEncrypted")
                         .HasColumnType("text");
 
+                    b.Property<bool>("Retag")
+                        .HasColumnType("boolean");
+
                     b.Property<string>("SummaryEncrypted")
                         .HasColumnType("text");
 

@@ -198,11 +198,6 @@ public class FakeAi : IAiClient
                 .Select(m => $"{{\"line\":{m.Groups[1].Value},\"date\":\"{m.Groups[3].Value}\",\"heading\":{(m.Groups[2].Value == "Day" ? "true" : "false")}}}");
             return Task.FromResult("{\"days\":[" + string.Join(",", days) + "]}");
         }
-        if (system.Contains("under broad themes"))
-        {
-            var filed = new Dictionary<string, string> { ["hiking"] = "outdoors", ["trail snacks"] = "Outdoors", ["budget meeting"] = "work", ["dentist"] = "health", ["sunset"] = "none", ["Alex"] = "person", ["odd one"] = "gardening" };
-            return Task.FromResult("{\"themes\":" + JsonSerializer.Serialize(user.Split('\n').Where(filed.ContainsKey).ToDictionary(t => t, t => filed[t])) + "}");
-        }
         if (system.Contains("sort the tags"))
         {
             var names = user.Split('\n');

@@ -2,11 +2,13 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Journal.Models;
+using Journal.Services.Ai;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Journal.Tests.Integration;
 
-/// <summary>The AI tags with a few broad themes (or the person's own tags), and older tags can be sorted into them.</summary>
+/// <summary>The AI tags with a few broad themes (or the person's own tags), and its tags can be cleared and made again.</summary>
 [Collection("app")]
 public class ThemeTests(TestApp app)
 {
@@ -59,75 +61,103 @@ public class ThemeTests(TestApp app)
         Assert.Equal("Sam:ai:person", await Tags(u, "2024-05-01"));
     }
 
-    [Fact]
-    public async Task TidyingSortsOldAiTagsIntoThemesAndLeavesThePersonsAlone()
+    private async Task RunBackgroundAsync()
     {
-        var u = await app.NewUserAsync();
-        var marker = "never-sent-" + Guid.NewGuid().ToString("N");
-        await Save(u, "2024-05-01", marker, "hiking", "trail snacks", "budget meeting", "dentist", "Alex", "odd one", "mine");
-        await Save(u, "2024-05-02", "Two.", "sunset", "hiking");
-        await Save(u, "2024-05-03", "Three.", "budget meeting", "outdoors");
-        await ByAi(u, "2024-05-01", "hiking", "trail snacks", "budget meeting", "dentist", "Alex", "odd one");
-        await ByAi(u, "2024-05-02", "sunset", "hiking");
-        await ByAi(u, "2024-05-03", "budget meeting");
-        var before = await Json(await u.Client.GetAsync("/api/entries/2024-05-01"));
-
-        // Not while AI is off.
-        Assert.Equal(HttpStatusCode.Forbidden, (await u.Client.PostAsync("/api/ai/tags/tidy", null)).StatusCode);
-        await u.Client.PutAsJsonAsync("/api/settings", new { aiEnabled = true });
-        app.Ai.Clear();
-        var r = await Json(await u.Client.PostAsync("/api/ai/tags/tidy", null));
-        Assert.Equal(6, r.GetProperty("sorted").GetInt32());
-        Assert.Equal(1, r.GetProperty("left").GetInt32());   // "gardening" isn't a theme: "odd one" stays
-        Assert.Equal(JsonValueKind.Null, r.GetProperty("next").ValueKind);
-        Assert.False(app.Ai.SawText(marker));
-        Assert.False(app.Ai.SawText("mine"));
-
-        // "odd one" still counts as one of the two topics, and most of the others were about the outdoors.
-        Assert.Equal("Alex:ai:person,mine:user:topic,odd one:ai:topic,outdoors:ai:topic", await Tags(u, "2024-05-01"));
-        Assert.Equal("outdoors:ai:topic", await Tags(u, "2024-05-02"));
-        Assert.Equal("outdoors:user:topic,work:ai:topic", await Tags(u, "2024-05-03"));
-        var names = (await Json(await u.Client.GetAsync("/api/tags"))).EnumerateArray().Select(t => t.GetProperty("name").GetString()).ToList();
-        Assert.DoesNotContain("hiking", names);
-        // The entry itself wasn't changed.
-        var after = await Json(await u.Client.GetAsync("/api/entries/2024-05-01"));
-        Assert.Equal(before.GetProperty("version").GetInt32(), after.GetProperty("version").GetInt32());
-        Assert.Equal(before.GetProperty("updatedAt").GetDateTime(), after.GetProperty("updatedAt").GetDateTime());
+        await app.WithDb(db => db.Entries.Where(e => e.UpdatedAt > DateTime.UtcNow.AddMinutes(-5)).ExecuteUpdateAsync(s => s.SetProperty(e => e.UpdatedAt, DateTime.UtcNow.AddMinutes(-10))));
+        var svc = new AiBackgroundService(app.Services.GetRequiredService<IServiceScopeFactory>(), app.Ai,
+            app.Services.GetRequiredService<Journal.Services.BusyTracker>(), app.Services.GetRequiredService<Microsoft.Extensions.Logging.ILogger<AiBackgroundService>>());
+        while (await svc.RunOnceAsync(CancellationToken.None)) { }
     }
 
     [Fact]
-    public async Task TidyingNeverBringsBackARemovedTagAndTouchesOnlyYourOwn()
+    public async Task RedoingClearsTheAisTagsAndMakesThemAgainWithoutTouchingAnythingElse()
     {
         var u = await app.NewUserAsync();
-        await u.Client.PutAsJsonAsync("/api/settings", new { aiEnabled = true });
-        await Save(u, "2024-05-01", "One.", "outdoors", "hiking");
-        await ByAi(u, "2024-05-01", "outdoors", "hiking");
-        await u.Client.PutAsJsonAsync("/api/entries/2024-05-01/tags", new { names = new[] { "hiking" } });   // no to "outdoors"
         var other = await app.NewUserAsync();
-        await Save(other, "2024-05-01", "Theirs.", "hiking");
-        await ByAi(other, "2024-05-01", "hiking");
+        foreach (var x in new[] { u, other })
+        {
+            await Save(x, "2024-05-01", "One.", "hiking", "trail snacks", "mine");
+            await x.Client.PutAsJsonAsync("/api/settings", new { aiEnabled = true });
+        }
+        await RunBackgroundAsync();
+        foreach (var x in new[] { u, other }) await ByAi(x, "2024-05-01", "hiking", "trail snacks");
+        // A tag from an import, and a journal that began as an AI tag.
+        await Save(u, "2024-05-02", "Two.", "from file", "Travels");
+        await RunBackgroundAsync();
+        await ByAi(u, "2024-05-02", "Travels");
+        var tags = (await Json(await u.Client.GetAsync("/api/tags"))).EnumerateArray().ToDictionary(t => t.GetProperty("name").GetString()!, t => t.GetProperty("id").GetInt32());
+        await app.WithDb(db => db.EntryTags.Where(t => t.TagId == tags["from file"]).ExecuteUpdateAsync(s => s.SetProperty(t => t.Source, TagSource.Import)));
+        (await u.Client.PutAsJsonAsync($"/api/tags/{tags["Travels"]}/kind", new { kind = "journal" })).EnsureSuccessStatusCode();
+        // A summary that isn't the one the AI would write now, to see that it stays.
+        var before = await app.WithDb(db => db.EntryAiData.AsNoTracking().Where(a => a.UserId == u.UserId).ToDictionaryAsync(a => a.EntryId));
 
-        await Json(await u.Client.PostAsync("/api/ai/tags/tidy", null));
-        Assert.Equal("", await Tags(u, "2024-05-01"));
-        Assert.Equal("hiking:ai:topic", await Tags(other, "2024-05-01"));
+        app.Ai.Clear();
+        Assert.Equal(2, (await Json(await u.Client.PostAsJsonAsync("/api/ai/tags/redo", new { }))).GetProperty("queued").GetInt32());
+        // Cleared at once...
+        Assert.Equal("mine:user:topic", await Tags(u, "2024-05-01"));
+        Assert.Equal("Travels:ai:journal,from file:import:topic", await Tags(u, "2024-05-02"));
+        var status = await Json(await u.Client.GetAsync("/api/ai/status"));
+        Assert.Equal(2, status.GetProperty("retagging").GetInt32());
+        Assert.Equal(1, status.GetProperty("importedTags").GetInt32());
+        Assert.Equal("You wrote about your day.", (await Json(await u.Client.GetAsync("/api/entries/2024-05-01"))).GetProperty("summary").GetString());
+
+        // ...and made again in the background.
+        await RunBackgroundAsync();
+        Assert.Equal("family:ai:topic,mine:user:topic,Sam:ai:person", await Tags(u, "2024-05-01"));
+        Assert.Equal("Travels:ai:journal,family:ai:topic,from file:import:topic,Sam:ai:person", await Tags(u, "2024-05-02"));
+        Assert.Equal(0, (await Json(await u.Client.GetAsync("/api/ai/status"))).GetProperty("retagging").GetInt32());
+        Assert.False(app.Ai.SawText("The summary is"));   // only tags were asked for
+        foreach (var a in await app.WithDb(db => db.EntryAiData.AsNoTracking().Where(a => a.UserId == u.UserId).ToListAsync()))
+        {
+            Assert.Equal(before[a.EntryId].SummaryEncrypted, a.SummaryEncrypted);
+            Assert.Equal(before[a.EntryId].EmbeddingEncrypted, a.EmbeddingEncrypted);
+        }
+        // Another person's tags are as they were.
+        Assert.Contains("hiking:ai:topic", await Tags(other, "2024-05-01"));
+
+        // Imported tags go only when asked.
+        await Json(await u.Client.PostAsJsonAsync("/api/ai/tags/redo", new { imported = true }));
+        Assert.Equal("Travels:ai:journal", await Tags(u, "2024-05-02"));
     }
 
     [Fact]
-    public async Task ManyTagsAreSortedInSteps()
+    public async Task ARedoThatFailsIsTriedAgainAndKeepsTheSummary()
     {
         var u = await app.NewUserAsync();
+        await Save(u, "2024-05-01", "One.");
         await u.Client.PutAsJsonAsync("/api/settings", new { aiEnabled = true });
-        for (var d = 1; d <= 3; d++)
-        {
-            var names = Enumerable.Range(0, 20).Select(i => $"t{d}-{i}").ToArray();
-            await Save(u, $"2024-06-0{d}", "x", names);
-            await ByAi(u, $"2024-06-0{d}", names);
-        }
-        var first = await Json(await u.Client.PostAsync("/api/ai/tags/tidy", null));
-        Assert.Equal(10, first.GetProperty("remaining").GetInt32());
-        var second = await Json(await u.Client.PostAsync($"/api/ai/tags/tidy?after={first.GetProperty("next").GetInt32()}", null));
-        Assert.Equal(10, second.GetProperty("left").GetInt32());
-        Assert.Equal(JsonValueKind.Null, second.GetProperty("next").ValueKind);
+        await RunBackgroundAsync();
+        await Json(await u.Client.PostAsJsonAsync("/api/ai/tags/redo", new { }));
+        app.Ai.FailSummaries = "The AI is down.";
+        try { await RunBackgroundAsync(); } finally { app.Ai.FailSummaries = null; }
+        Assert.Equal("", await Tags(u, "2024-05-01"));
+        Assert.Equal("You wrote about your day.", (await Json(await u.Client.GetAsync("/api/entries/2024-05-01"))).GetProperty("summary").GetString());
+        await Json(await u.Client.PostAsync("/api/ai/retry", null));
+        await RunBackgroundAsync();
+        Assert.Equal("family:ai:topic,Sam:ai:person", await Tags(u, "2024-05-01"));
+    }
+
+    [Fact]
+    public async Task RedoingRemembersWhatThePersonSaidIsntAPerson()
+    {
+        var u = await app.NewUserAsync();
+        await Save(u, "2024-05-01", "One.");
+        await u.Client.PutAsJsonAsync("/api/settings", new { aiEnabled = true });
+        await RunBackgroundAsync();
+        var sam = (await Json(await u.Client.GetAsync("/api/tags"))).EnumerateArray().First(t => t.GetProperty("name").GetString() == "Sam").GetProperty("id").GetInt32();
+        (await u.Client.PutAsJsonAsync($"/api/tags/{sam}/kind", new { kind = "topic" })).EnsureSuccessStatusCode();
+        await Json(await u.Client.PostAsJsonAsync("/api/ai/tags/redo", new { }));
+        await RunBackgroundAsync();
+        Assert.Equal("family:ai:topic,Sam:ai:topic", await Tags(u, "2024-05-01"));
+    }
+
+    [Fact]
+    public async Task RedoingNeedsAiAndThemeTagsOn()
+    {
+        var u = await app.NewUserAsync();
+        Assert.Equal(HttpStatusCode.Forbidden, (await u.Client.PostAsJsonAsync("/api/ai/tags/redo", new { })).StatusCode);
+        await u.Client.PutAsJsonAsync("/api/settings", new { aiEnabled = true, aiAutoTags = false });
+        Assert.Equal(HttpStatusCode.BadRequest, (await u.Client.PostAsJsonAsync("/api/ai/tags/redo", new { })).StatusCode);
     }
 
     [Fact]
