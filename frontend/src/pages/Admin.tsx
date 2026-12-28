@@ -8,6 +8,7 @@ import { usePageTitle } from '../hooks/usePageTitle';
 import { dateTime, timeAgo } from '../utils/dates';
 import { alertDialog, confirmDialog } from '../utils/dialogs';
 import { requestReauth } from '../utils/reauth';
+import AiLog from '../components/AiLog';
 import Icon from '../components/Icon';
 import styles from './Admin.module.css';
 
@@ -24,6 +25,8 @@ export default function Admin() {
   const [data, setData] = useState<AdminOverview | null>(null);
   const [error, setError] = useState<string>();
   const [checks, setChecks] = useState<{ email?: string; ai?: string }>({});
+
+  const [tested, setTested] = useState(0);
 
   const load = useCallback(() => {
     adminApi.overview().then(setData).catch(err => setError(errorMessage(err, "The admin page couldn't be loaded.")));
@@ -66,6 +69,7 @@ export default function Admin() {
       const said = what === 'email' ? `Sent to ${await adminApi.testEmail()}` : `The AI answered: “${await adminApi.testAi()}”`;
       setChecks(c => ({ ...c, [what]: said }));
     } catch (err) { setChecks(c => ({ ...c, [what]: errorMessage(err, "That didn't work.") })); }
+    if (what === 'ai') setTested(n => n + 1);   // the test is in the list of AI requests
   };
 
   return (
@@ -105,6 +109,8 @@ export default function Admin() {
               </dd>
             </dl>
           </section>
+
+          {(data.ai.configured || data.ai.transcribe) && <AiLog version={tested} />}
 
           <section className={`card ${styles.card}`} aria-labelledby="ad-accounts">
             <h2 id="ad-accounts">Accounts ({data.accounts.length})</h2>

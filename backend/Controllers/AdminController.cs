@@ -141,6 +141,15 @@ public class AdminController(AppDbContext db, UserManager<ApplicationUser> users
         catch (AiUnavailableException ex) { return StatusCode(502, new { message = ex.Message }); }
     }
 
+    /// <summary>The last requests to the AI server and how they went: nothing about whose they were or what was in them.</summary>
+    [HttpGet("ai-log")]
+    public async Task<IActionResult> AiRequests([FromServices] AiLog log)
+    {
+        if (await AdminAsync() is null) return Forbid();
+        var (since, ok, failed, entries) = log.Read();
+        return Ok(new { since, ok, failed, entries });
+    }
+
     private async Task<(ApplicationUser? me, ApplicationUser? target, IActionResult? refusal)> TargetAsync(string id, string? reauth, string? notYourself)
     {
         var me = await AdminAsync();

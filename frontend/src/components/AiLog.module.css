@@ -1,0 +1,18 @@
+.card { padding: 16px 20px; margin-top: 16px; }
+.head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.head h2 { font-size: 1.1rem; margin: 0; }
+.sum { margin: 8px 0; font-size: 0.9375rem; }
+.only { display: inline-flex; align-items: center; gap: 8px; font-size: 0.875rem; margin-bottom: 8px; cursor: pointer; }
+.list { list-style: none; margin: 0 0 8px; padding: 0; font-size: 0.875rem; }
+.list li { display: grid; grid-template-columns: 104px 1fr auto; gap: 4px 12px; padding: 8px 0; border-top: 1px solid var(--border); align-items: baseline; }
+.state { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); }
+.list li[data-state='ok'] .state { color: var(--ok); }
+.list li[data-state='failed'] .state { color: var(--warn); }
+.what { min-width: 0; overflow-wrap: anywhere; }
+.problem { display: block; color: var(--muted); }
+.list li[data-state='failed'] .problem { color: var(--text); }
+.facts { color: var(--muted); font-size: 0.8125rem; text-align: right; font-variant-numeric: tabular-nums; }
+@media (max-width: 720px) {
+  .list li { grid-template-columns: 104px 1fr; }
+  .facts { grid-column: 2; text-align: left; }
+}

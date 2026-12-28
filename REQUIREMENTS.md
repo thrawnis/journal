@@ -31,6 +31,7 @@ flexibility, ease of use.**
 ## Admin page
 - `/admin`, in the account menu for admins only (the first account; the Admin role).
 - Server: backup status (last good backup, its size, the last error, whether alerts are on), whether email, AI and single sign-on are set up (with "Send a test email" and "Test the AI", which sends no one's writing), and who can make accounts (first-only, open, closed; overrides `REGISTRATION_MODE`).
+- AI requests (when AI is set up): the last 200 requests to the AI server, newest first, to see whether it works: when, the type (text, meaning search, speech to text), the model, worked / failed / running / sent again / stopped, how long it took, tokens in and out, and for a failure a reason in the app's own words (never the server's, which can quote the writing). Counts since the app started, "Only show failed ones", Refresh. Never whose a request was, which feature it was for, or any text. Kept in memory only; a restart clears it.
 - Accounts: name, admin or not, and whether locked, in name order. Nothing about how others use their journal or sign in (no dates, last use, entry counts, sign-in methods, or who uses AI), and the server doesn't send it either; the `users` command lists the same. Commands: unlock, reset two-step sign-in, reset password (a temporary password shown once). Never on your own account (except unlock).
 - Every change needs a fresh identity check and is logged in both accounts' activity; resets sign the person out everywhere.
 - Never shows anyone's journal content.

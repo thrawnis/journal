@@ -28,6 +28,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'Journal labels and journal hashtags are now the same thing. The labels under an entry show the hashtags in it, and choosing a journal there writes its hashtag into the entry. Text above the first hashtag is in no journal.',
       'Entries you had put in a journal before now have its hashtag at the top. None of your words changed, and the text from before is in each entry\'s earlier versions. Private journals stay as they were: they hide the whole entry, so they have no hashtag.',
       'If you have a default journal, new writing starts under its hashtag.',
+      'The Admin page shows how the last requests to the AI server went: whether each worked, how long it took and what went wrong. It never shows whose they were or anything that was sent or answered.',
     ],
   },
   {

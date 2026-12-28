@@ -35,6 +35,8 @@ public record ChatMessage(string Role, string Content);
 public class AiUnavailableException(string message, Exception? inner = null) : Exception(message, inner)
 {
     /// <summary>The model said the request was longer than it can take (its context size).</summary>
+    /// <summary>What <see cref="AiLog"/> may say about it: a sentence of the app's own, without anything the server sent.</summary>
+    public string? ForLog { get; init; }
     public bool TooLong => Message == AiClient.TooLongMessage;
 }
 
@@ -52,7 +54,7 @@ public interface IAiClient
 }
 
 /// <summary>Talks to any OpenAI-compatible server (OpenAI, Ollama, LM Studio, vLLM, OpenRouter…).</summary>
-public partial class AiClient(IHttpClientFactory http, Microsoft.Extensions.Options.IOptions<AiOptions> options, ILogger<AiClient> log) : IAiClient
+public partial class AiClient(IHttpClientFactory http, Microsoft.Extensions.Options.IOptions<AiOptions> options, ILogger<AiClient> log, AiLog requests) : IAiClient
 {
     public const string HttpClientName = "ai";
     public const string TooLongMessage = "The text was too long for the AI model.";
@@ -96,38 +98,68 @@ public partial class AiClient(IHttpClientFactory http, Microsoft.Extensions.Opti
         return StripReasoning(text ?? throw new AiUnavailableException("The AI server returned an error."));
     }
 
+    private static AiUnavailableException Failure(string message, Exception? inner = null, string? forLog = null) => new(message, inner) { ForLog = forLog ?? message };
+
+    private AiUnavailableException Unreachable(Exception ex) =>
+        Failure("The AI server couldn't be reached.", ex, ex is TaskCanceledException ? $"No answer within {_o.TimeoutSeconds} seconds." : null);
+
+    /// <summary>An error reply as an exception: the person may see what the server said, the log only what the app made of it.</summary>
+    private static AiUnavailableException Refused(int status, string raw, string what = "returned an error") => status is 401 or 403
+        ? Failure("The AI server refused the API key.")
+        : Failure(Explain(status, raw, what), forLog: KnownReason(status, ServerMessage(raw)) ?? $"The AI server {what} ({status}).");
+
+    private static int? Tokens(JsonNode? reply, string name) => reply?["usage"] is JsonObject u && u[name] is JsonValue v && v.TryGetValue<int>(out var n) ? n : null;
+
+    /// <summary>Sends one chat request, kept in the AI log. Null: the server didn't take the request as it was (400).</summary>
     private async Task<string?> SendAsync(Dictionary<string, object?> body, int? contextTokens, CancellationToken ct)
+    {
+        var json = body.ContainsKey("response_format");
+        var entry = requests.Begin(AiLog.Text, _o.Model);
+        try
+        {
+            var text = await SendAsync(body, contextTokens, entry, ct);
+            if (text is null) entry.End(json ? AiLog.Retried : AiLog.Failed, json ? "The server didn't take the request as it was, so it was sent again without asking for JSON." : "The AI server returned an error (400).");
+            else if (StripReasoning(text).Length == 0) entry.End(AiLog.Failed, "The reply was empty.");
+            else if (json && ExtractJson(StripReasoning(text)) is null) entry.End(AiLog.Failed, "The model's reply wasn't in the format asked for.");
+            else entry.End(AiLog.Ok);
+            return text;
+        }
+        catch (Exception ex) { entry.Fail(ex, ct); throw; }
+    }
+
+    private async Task<string?> SendAsync(Dictionary<string, object?> body, int? contextTokens, AiLog.Request entry, CancellationToken ct)
     {
         using var client = http.CreateClient(HttpClientName);
         HttpResponseMessage res;
         try { res = await client.SendAsync(Request("/chat/completions", body), ct); }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested)
         {
-            throw new AiUnavailableException("The AI server couldn't be reached.", ex);
+            throw Unreachable(ex);
         }
         using (res)
         {
+            entry.Status = (int)res.StatusCode;
             var raw = await res.Content.ReadAsStringAsync(ct);
             if (!res.IsSuccessStatusCode)
             {
                 log.LogWarning("AI chat failed: {Status} {Body}", (int)res.StatusCode, raw.Length > 300 ? raw[..300] : raw);
-                if ((int)res.StatusCode is 401 or 403) throw new AiUnavailableException("The AI server refused the API key.");
-                var reason = Explain((int)res.StatusCode, raw);
-                if (reason == TooLongMessage) throw new AiUnavailableException(reason);
-                if ((int)res.StatusCode == 400) return null;
-                throw new AiUnavailableException(reason);
+                var refused = Refused((int)res.StatusCode, raw);
+                if ((int)res.StatusCode == 400 && !refused.TooLong) return null;
+                throw refused;
             }
             try
             {
                 var node = JsonNode.Parse(raw);
+                entry.TokensIn = Tokens(node, "prompt_tokens");
+                entry.TokensOut = Tokens(node, "completion_tokens");
                 // A prompt that filled the whole context was cut short by the server (Ollama does this without an error).
-                if (contextTokens is int limit && node?["usage"]?["prompt_tokens"] is JsonValue used && used.TryGetValue<int>(out var n) && Truncated(n, limit))
-                    throw new AiUnavailableException(TooLongMessage);
+                if (contextTokens is int limit && entry.TokensIn is int n && Truncated(n, limit))
+                    throw Failure(TooLongMessage);
                 return node?["choices"]?[0]?["message"]?["content"]?.GetValue<string>() ?? "";
             }
             catch (Exception ex) when (ex is JsonException or InvalidOperationException)
             {
-                throw new AiUnavailableException("The AI server's reply wasn't understood.", ex);
+                throw Failure("The AI server's reply wasn't understood.", ex);
             }
         }
     }
@@ -211,23 +243,37 @@ public partial class AiClient(IHttpClientFactory http, Microsoft.Extensions.Opti
     public async Task<float[][]> EmbedAsync(IReadOnlyList<string> texts, CancellationToken ct = default)
     {
         if (!EmbeddingsConfigured) throw new AiUnavailableException("No embedding model is set up on this server.");
+        var entry = requests.Begin(AiLog.Embedding, _o.EmbeddingModel);
+        try
+        {
+            var vectors = await EmbedAsync(texts, entry, ct);
+            entry.End(AiLog.Ok);
+            return vectors;
+        }
+        catch (Exception ex) { entry.Fail(ex, ct); throw; }
+    }
+
+    private async Task<float[][]> EmbedAsync(IReadOnlyList<string> texts, AiLog.Request entry, CancellationToken ct)
+    {
         using var client = http.CreateClient(HttpClientName);
         HttpResponseMessage res;
         try { res = await client.SendAsync(Request("/embeddings", new { model = _o.EmbeddingModel, input = texts }), ct); }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested)
         {
-            throw new AiUnavailableException("The AI server couldn't be reached.", ex);
+            throw Unreachable(ex);
         }
         using (res)
         {
+            entry.Status = (int)res.StatusCode;
             var raw = await res.Content.ReadAsStringAsync(ct);
             if (!res.IsSuccessStatusCode)
             {
                 log.LogWarning("AI embeddings failed: {Status} {Body}", (int)res.StatusCode, raw.Length > 300 ? raw[..300] : raw);
-                if ((int)res.StatusCode is 401 or 403) throw new AiUnavailableException("The AI server refused the API key.");
-                throw new AiUnavailableException(Explain((int)res.StatusCode, raw, "couldn't make embeddings"));
+                throw Refused((int)res.StatusCode, raw, "couldn't make embeddings");
             }
-            var data = JsonNode.Parse(raw)?["data"]?.AsArray() ?? throw new AiUnavailableException("The AI server's reply wasn't understood.");
+            var node = JsonNode.Parse(raw);
+            entry.TokensIn = Tokens(node, "prompt_tokens");
+            var data = node?["data"]?.AsArray() ?? throw Failure("The AI server's reply wasn't understood.");
             return data.OrderBy(d => d?["index"]?.GetValue<int>() ?? 0)
                 .Select(d => d!["embedding"]!.AsArray().Select(v => v!.GetValue<float>()).ToArray()).ToArray();
         }
@@ -240,6 +286,16 @@ public partial class AiClient(IHttpClientFactory http, Microsoft.Extensions.Opti
     /// </summary>
     public static string Explain(int status, string body, string what = "returned an error")
     {
+        var message = ServerMessage(body);
+        if (KnownReason(status, message) is { } known) return known;
+        var clean = Addresses().Replace(message.ReplaceLineEndings(" "), "…").Trim();
+        if (clean.StartsWith('{') || clean.StartsWith('<')) clean = "";   // an unreadable body (e.g. an HTML error page)
+        if (clean.Length > 140) clean = clean[..139] + "…";
+        return clean.Length == 0 ? $"The AI server {what} ({status})." : $"The AI server {what} ({status}): {clean}";
+    }
+
+    private static string ServerMessage(string body)
+    {
         string? message = null;
         try
         {
@@ -247,7 +303,12 @@ public partial class AiClient(IHttpClientFactory http, Microsoft.Extensions.Opti
             message = (node?["error"] is JsonObject e ? e["message"] : node?["error"] ?? node?["message"] ?? node?["detail"])?.ToString();
         }
         catch (Exception ex) when (ex is JsonException or InvalidOperationException) { }
-        message ??= body;
+        return message ?? body;
+    }
+
+    /// <summary>The app's own sentence for a common cause, or null.</summary>
+    private static string? KnownReason(int status, string message)
+    {
         var m = message.ToLowerInvariant();
         string? backend = m.Contains("ollama") ? "Ollama" : m.Contains("vllm") ? "vLLM" : m.Contains("lm studio") || m.Contains("lmstudio") ? "LM Studio" : null;
         if (m.Contains("cannot connect to host") || m.Contains("connect call failed") || m.Contains("connection refused")
@@ -262,10 +323,7 @@ public partial class AiClient(IHttpClientFactory http, Microsoft.Extensions.Opti
         if (m.Contains("context length") || m.Contains("context window") || m.Contains("too many tokens") || m.Contains("maximum context")
             || m.Contains("context size") || m.Contains("exceed_context"))
             return TooLongMessage;
-        var clean = Addresses().Replace(message.ReplaceLineEndings(" "), "…").Trim();
-        if (clean.StartsWith('{') || clean.StartsWith('<')) clean = "";   // an unreadable body (e.g. an HTML error page)
-        if (clean.Length > 140) clean = clean[..139] + "…";
-        return clean.Length == 0 ? $"The AI server {what} ({status})." : $"The AI server {what} ({status}): {clean}";
+        return null;
     }
 
     // Links, IP addresses, host:port and Python object reprs: not for people to read, and not to show them.

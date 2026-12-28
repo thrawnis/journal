@@ -15,7 +15,7 @@ public interface ITranscriber
 /// AI_TRANSCRIBE_MODEL, with AI_TRANSCRIBE_BASE_URL and AI_TRANSCRIBE_API_KEY when it isn't the main AI server
 /// (Ollama has no transcription).
 /// </summary>
-public class Transcriber(IHttpClientFactory http, Microsoft.Extensions.Options.IOptions<AiOptions> options, ILogger<Transcriber> log) : ITranscriber
+public class Transcriber(IHttpClientFactory http, Microsoft.Extensions.Options.IOptions<AiOptions> options, ILogger<Transcriber> log, AiLog requests) : ITranscriber
 {
     private readonly AiOptions _o = options.Value;
     private string? BaseUrl => string.IsNullOrWhiteSpace(_o.TranscribeBaseUrl) ? _o.BaseUrl : _o.TranscribeBaseUrl;
@@ -26,6 +26,20 @@ public class Transcriber(IHttpClientFactory http, Microsoft.Extensions.Options.I
     public async Task<string> TranscribeAsync(byte[] audio, string contentType, CancellationToken ct = default)
     {
         if (!IsConfigured) throw new AiUnavailableException("Transcription isn't set up on this server.");
+        var entry = requests.Begin(AiLog.Speech, _o.TranscribeModel);
+        try
+        {
+            var text = await SendAsync(audio, contentType, entry, ct);
+            entry.End(AiLog.Ok);   // (no words is an answer too: silence)
+            return text;
+        }
+        catch (Exception ex) { entry.Fail(ex, ct); throw; }
+    }
+
+    private static AiUnavailableException Failure(string message, Exception? inner = null) => new(message, inner) { ForLog = message };
+
+    private async Task<string> SendAsync(byte[] audio, string contentType, AiLog.Request entry, CancellationToken ct)
+    {
         using var form = new MultipartFormDataContent();
         var file = new ByteArrayContent(audio);
         file.Headers.ContentType = new MediaTypeHeaderValue(contentType);
@@ -37,17 +51,18 @@ public class Transcriber(IHttpClientFactory http, Microsoft.Extensions.Options.I
         try
         {
             using var res = await http.CreateClient(AiClient.HttpClientName).SendAsync(req, ct);
+            entry.Status = (int)res.StatusCode;
             var body = await res.Content.ReadAsStringAsync(ct);
             if (!res.IsSuccessStatusCode)
             {
                 log.LogWarning("Transcription failed: {Status}", (int)res.StatusCode);
-                throw new AiUnavailableException($"The transcription server said {(int)res.StatusCode}.");
+                throw Failure($"The transcription server said {(int)res.StatusCode}.");
             }
             using var doc = JsonDocument.Parse(body);
             return doc.RootElement.TryGetProperty("text", out var t) ? (t.GetString() ?? "").Trim() : "";
         }
-        catch (HttpRequestException ex) { throw new AiUnavailableException("The transcription server couldn't be reached.", ex); }
-        catch (TaskCanceledException ex) when (!ct.IsCancellationRequested) { throw new AiUnavailableException("The transcription server took too long.", ex); }
-        catch (JsonException ex) { throw new AiUnavailableException("The transcription server's answer couldn't be read.", ex); }
+        catch (HttpRequestException ex) { throw Failure("The transcription server couldn't be reached.", ex); }
+        catch (TaskCanceledException ex) when (!ct.IsCancellationRequested) { throw Failure("The transcription server took too long.", ex); }
+        catch (JsonException ex) { throw Failure("The transcription server's answer couldn't be read.", ex); }
     }
 }

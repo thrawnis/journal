@@ -30,6 +30,7 @@ const paths: Record<string, string> = {
   check: 'M5 12l5 5L20 7',
   cloudOff: 'M3 3l18 18M8 8a5 5 0 0 0-3 9h10M14 6a5 5 0 0 1 5 5a4 4 0 0 1 1 7',
   warn: 'M12 4l9 16H3zM12 10v4M12 17h.01',
+  clock: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3 2',
   send: 'M4 12l16-8l-6 16l-3-7z',
   up: 'M12 19V5M5 12l7-7l7 7',
   bold: 'M7 5h6a3.5 3.5 0 0 1 0 7H7zM7 12h7a3.5 3.5 0 0 1 0 7H7z',

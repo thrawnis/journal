@@ -68,6 +68,21 @@ public class AdminTests(TestApp app)
     }
 
     [Fact]
+    public async Task ShowsHowAiRequestsWentToAdminsOnly()
+    {
+        var admin = await AdminAsync();
+        var other = await app.NewUserAsync();
+        Assert.Equal(HttpStatusCode.Forbidden, (await other.Client.GetAsync("/api/admin/ai-log")).StatusCode);
+        app.Services.GetRequiredService<Journal.Services.Ai.AiLog>().Begin("text", "test-model").End("failed", "The reply was empty.");
+        var r = await Json(await admin.Client.GetAsync("/api/admin/ai-log"));
+        Assert.True(r.GetProperty("failed").GetInt32() >= 1);
+        var e = r.GetProperty("entries")[0];
+        // How it went, and nothing about whose it was or what it was for.
+        Assert.Equal(["at", "id", "kind", "model", "ms", "problem", "state", "status", "tokensIn", "tokensOut"], e.EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal));
+        Assert.Equal(("test-model", "failed", "The reply was empty."), (e.GetProperty("model").GetString(), e.GetProperty("state").GetString(), e.GetProperty("problem").GetString()));
+    }
+
+    [Fact]
     public async Task ResetsAnotherAccountsSecondFactorAfterAnIdentityCheck()
     {
         var admin = await AdminAsync();

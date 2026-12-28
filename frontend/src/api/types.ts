@@ -249,6 +249,13 @@ export interface AdminAccount {
 }
 export interface BackupHealth { state: 'unknown' | 'ok' | 'failing' | 'stale'; lastSuccess: string | null; lastFile: string | null; lastSize: string | null; lastFailure: string | null; lastError: string | null }
 export type RegistrationMode = 'first-only' | 'open' | 'closed';
+/** One request to the AI server: how it went, never whose it was or what was in it. */
+export interface AiLogEntry {
+  id: number; at: string; kind: 'text' | 'embedding' | 'speech'; model: string; state: 'running' | 'ok' | 'failed' | 'retried' | 'stopped';
+  ms: number; status: number | null; tokensIn: number | null; tokensOut: number | null; problem: string | null;
+}
+/** `ok` and `failed` count since the app started; `entries` are the last ones, newest first. */
+export interface AiLog { since: string; ok: number; failed: number; entries: AiLogEntry[] }
 export interface AdminOverview {
   accounts: AdminAccount[]; backup: BackupHealth; backupAlerts: boolean; email: boolean;
   ai: { configured: boolean; embeddings: boolean; transcribe?: boolean }; sso: boolean; registration: RegistrationMode;

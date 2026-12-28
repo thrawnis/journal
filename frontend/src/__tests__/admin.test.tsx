@@ -8,7 +8,7 @@ import { requestReauth } from '../utils/reauth';
 import { fakeAuth, renderApp } from '../test/render';
 
 vi.mock('../api/journal', () => ({
-  adminApi: { overview: vi.fn(), resetMfa: vi.fn(), resetPassword: vi.fn(), unlock: vi.fn(), setRegistration: vi.fn(), testEmail: vi.fn(), testAi: vi.fn() },
+  adminApi: { overview: vi.fn(), resetMfa: vi.fn(), resetPassword: vi.fn(), unlock: vi.fn(), setRegistration: vi.fn(), testEmail: vi.fn(), testAi: vi.fn(), aiLog: vi.fn() },
 }));
 vi.mock('../utils/reauth', async orig => ({ ...(await orig<typeof import('../utils/reauth')>()), requestReauth: vi.fn(async () => 'reauth-1') }));
 
@@ -22,7 +22,7 @@ const overview = (patch: Partial<AdminOverview> = {}): AdminOverview => ({
   ...patch,
 });
 
-beforeEach(() => { vi.clearAllMocks(); vi.mocked(adminApi.overview).mockResolvedValue(overview()); });
+beforeEach(() => { vi.clearAllMocks(); vi.mocked(adminApi.overview).mockResolvedValue(overview()); vi.mocked(adminApi.aiLog).mockResolvedValue({ since: '2026-12-28T08:00:00Z', ok: 0, failed: 0, entries: [] }); });
 const admin = () => fakeAuth({ role: 'Admin' });
 
 describe('the admin page', () => {
@@ -80,5 +80,32 @@ describe('the admin page', () => {
     expect(await screen.findByText('Sent to owner@example.com')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Test the AI' }));
     expect(await screen.findByText('The AI server is down.')).toBeInTheDocument();
+    // The test shows up among the AI requests.
+    await waitFor(() => expect(adminApi.aiLog).toHaveBeenCalledTimes(2));
+  });
+
+  it('lists how the last AI requests went, failed ones alone if asked', async () => {
+    const user = userEvent.setup();
+    const e = { at: new Date().toISOString(), kind: 'text' as const, model: 'llama3', ms: 2500, status: 200, tokensIn: 1200, tokensOut: 80, problem: null };
+    vi.mocked(adminApi.aiLog).mockResolvedValue({ since: '2026-12-28T08:00:00Z', ok: 11, failed: 1, entries: [
+      { ...e, id: 99, state: 'failed', status: 500, tokensIn: null, tokensOut: null, problem: 'The AI server returned an error (500).' },
+      ...Array.from({ length: 11 }, (_, i) => ({ ...e, id: i, state: 'ok' as const }))] });
+    renderApp(<Admin />, { auth: admin() });
+    const box = await screen.findByRole('region', { name: 'AI requests' });
+    expect(await within(box).findByText('11 worked, 1 failed')).toBeInTheDocument();
+    expect(within(box).getAllByRole('listitem')).toHaveLength(10);
+    expect(within(box).getAllByRole('listitem')[1]).toHaveTextContent('Worked');
+    expect(within(box).getAllByRole('listitem')[1]).toHaveTextContent('2.5 s · 1,200 tokens in, 80 out');
+    await user.click(within(box).getByRole('button', { name: 'Show all 12' }));
+    expect(within(box).getAllByRole('listitem')).toHaveLength(12);
+    await user.click(within(box).getByRole('checkbox', { name: 'Only show failed ones' }));
+    expect(within(box).getAllByRole('listitem').map(l => l.textContent)).toEqual([expect.stringContaining('The AI server returned an error (500).')]);
+  });
+
+  it('leaves the AI requests out when AI is not set up', async () => {
+    vi.mocked(adminApi.overview).mockResolvedValue(overview({ ai: { configured: false, embeddings: false } }));
+    renderApp(<Admin />, { auth: admin() });
+    await screen.findByText('bob');
+    expect(adminApi.aiLog).not.toHaveBeenCalled();
   });
 });
