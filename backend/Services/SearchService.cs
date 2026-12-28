@@ -138,6 +138,8 @@ public partial class SearchService(AppDbContext db, EntryService entries, TagSer
         if (filters.NoSummary) candidates = candidates.Where(e => e.ContentEncrypted != "" && (e.Ai == null || e.Ai.SummaryEncrypted == null || e.Ai.ProcessedHash != e.ContentHash));
         var list = await candidates.OrderByDescending(e => e.EntryDate).ThenBy(Period.RankOf).ThenByDescending(e => e.CreatedAt).ToListAsync();
 
+        // Hashtag lines aren't searched as writing: the journals they name are, below, like the other tags.
+        var hashtags = await tags.HashtagsAsync(userId, key);
         var hits = new List<SearchHit>();
         foreach (var e in list)
         {
@@ -146,7 +148,7 @@ public partial class SearchService(AppDbContext db, EntryService entries, TagSer
             var summary = EntryService.CurrentSummary(key, e, e.Ai);
             var title = e.Precision == DatePrecision.Day ? null : EntryService.DecryptTitle(key, e);
             if (markdown.Length == 0 && e.Tags.Count == 0 && string.IsNullOrEmpty(title) && !e.Starred) continue;
-            var plain = Blur.StripMarks(MarkdownText.ToPlainText(markdown));
+            var plain = Blur.StripMarks(MarkdownText.ToPlainText(JournalSections.WithoutHashtags(markdown, hashtags)));
             var entryTagNames = e.Tags.Select(x => tagNames.GetValueOrDefault(x.TagId)).OfType<string>().ToList();
             var folded = Fold(plain);
             var foldedExtra = Fold(string.Join(" ", entryTagNames) + " " + (summary ?? "") + " " + title);

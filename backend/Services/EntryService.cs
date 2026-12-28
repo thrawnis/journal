@@ -193,12 +193,11 @@ public class EntryService(AppDbContext db, EncryptionService encryption, TagServ
         var entry = await r.In(db.Entries.Include(e => e.Tags).Include(e => e.Ai), userId).FirstOrDefaultAsync();
         if (entry is not null || r.Date is not { } date) return entry;
         entry = new JournalEntry { UserId = userId, EntryDate = date, ContentHash = ContentHash(await KeyAsync(userId), "") };
-        await PutInDefaultJournalAsync(entry);
         db.Entries.Add(entry);
         return entry;
     }
 
-    /// <summary>The person's default journal, while it's still a journal that isn't private (new entries go in it).</summary>
+    /// <summary>The person's default journal, while it's still a journal that isn't private: new writing starts with its hashtag (put there by the app's editor; here for writing that comes in whole).</summary>
     public async Task<int?> DefaultJournalAsync(string userId)
     {
         var id = await db.Users.Where(u => u.Id == userId).Select(u => u.DefaultJournalId).FirstOrDefaultAsync();
@@ -206,11 +205,34 @@ public class EntryService(AppDbContext db, EncryptionService encryption, TagServ
         return await db.Tags.AnyAsync(t => t.Id == id && t.UserId == userId && t.Kind == TagKind.Journal && !t.Private) ? id : null;
     }
 
-    /// <summary>A new entry the person made goes in their default journal (not imported ones: they bring their own).</summary>
-    private async Task PutInDefaultJournalAsync(JournalEntry entry)
+    /// <summary>
+    /// Turns the entry's ticked journals into hashtags in its text (<see cref="JournalSections.File"/>); a private journal stays
+    /// ticked. The text before is kept in the earlier versions, the version goes up, and a summary still fits (only hashtags changed).
+    /// The entry's tags and AI data must be loaded; saved by the caller.
+    /// </summary>
+    public async Task WriteHashtagsAsync(UserKey key, JournalEntry entry, IReadOnlyDictionary<string, int> journals, Func<int, string> name)
     {
-        if (await DefaultJournalAsync(entry.UserId) is { } id && entry.Tags.All(t => t.TagId != id))
-            entry.Tags.Add(new EntryTag { EntryId = entry.Id, TagId = id, Source = TagSource.User });
+        var ids = journals.Values.ToHashSet();
+        var ticked = entry.Tags.Where(t => t.Source != TagSource.Section && ids.Contains(t.TagId)).ToList();
+        if (ticked.Count == 0) return;
+        var old = Decrypt(key, entry);
+        var text = Normalize(JournalSections.File(old, journals, ticked.Select(t => t.TagId).OrderBy(name, StringComparer.OrdinalIgnoreCase), name));
+        if (text.Length > MaxContentChars) return;
+        if (text != old) await RetextAsync(key, entry, old, text);
+        var named = JournalSections.Named(text, journals);
+        foreach (var t in ticked.Where(t => named.Contains(t.TagId))) t.Source = TagSource.Section;
+    }
+
+    /// <summary>New text for an entry that differs only in its hashtags: what the AI made from it still fits.</summary>
+    public async Task RetextAsync(UserKey key, JournalEntry entry, string old, string text)
+    {
+        await KeepRevisionAsync(key, entry, old, text, "hashtags");
+        var hash = ContentHash(key, text);
+        if (entry.Ai is { } ai && ai.ProcessedHash == entry.ContentHash) ai.ProcessedHash = hash;
+        entry.ContentEncrypted = text.Length == 0 ? "" : key.Encrypt(text, Purpose.EntryContent);
+        entry.ContentHash = hash;
+        entry.WordCount = MarkdownText.WordCount(text);
+        entry.Version++;
     }
 
     /// <summary>
@@ -238,7 +260,7 @@ public class EntryService(AppDbContext db, EncryptionService encryption, TagServ
 
     /// <summary>
     /// Files the entry in the journals its hashtags name (<see cref="JournalSections"/>), and out of those whose hashtag is
-    /// gone. Journals ticked under the entry aren't touched. The entry's tags must be loaded; saved with the entry's own change.
+    /// gone. Private journals (ticked under the entry) aren't touched. The entry's tags must be loaded; saved with the entry's own change.
     /// </summary>
     public async Task SyncSectionsAsync(UserKey key, JournalEntry entry, string text)
     {
@@ -246,6 +268,7 @@ public class EntryService(AppDbContext db, EncryptionService encryption, TagServ
         if (!filed && !text.Contains('#')) return;
         var named = JournalSections.Named(text, await tags.HashtagsAsync(entry.UserId, key));
         foreach (var t in entry.Tags.Where(t => t.Source == TagSource.Section && !named.Contains(t.TagId)).ToList()) entry.Tags.Remove(t);
+        foreach (var t in entry.Tags.Where(t => named.Contains(t.TagId))) t.Source = TagSource.Section;
         foreach (var id in named.Where(id => entry.Tags.All(t => t.TagId != id)))
             entry.Tags.Add(new EntryTag { EntryId = entry.Id, TagId = id, Source = TagSource.Section });
     }
@@ -275,7 +298,6 @@ public class EntryService(AppDbContext db, EncryptionService encryption, TagServ
                 ContentEncrypted = key.Encrypt(text, Purpose.EntryContent),
                 ContentHash = hash, WordCount = MarkdownText.WordCount(text),
             };
-            await PutInDefaultJournalAsync(entry);
             await SyncSectionsAsync(key, entry, text);
             db.Entries.Add(entry);
             await db.SaveChangesAsync();
@@ -349,12 +371,20 @@ public class EntryService(AppDbContext db, EncryptionService encryption, TagServ
     /// <summary>
     /// Creates an entry: a day's (the caller checked it has none, <see cref="DayCombiner.TakenByAsync"/>), or one for a range,
     /// month or year (any number of each). A title is optional (days have none); the text can be written later.
-    /// It goes in <paramref name="journal"/>, or the person's default one.
+    /// It goes in <paramref name="journal"/>: by its hashtag, or ticked when it's private. With none given, text without hashtags
+    /// goes in the person's default one (not imports: they bring their own).
     /// </summary>
     public async Task<JournalEntry> CreateAsync(string userId, Period period, string? title, string? content, string reason = "edit", int? journal = null)
     {
         var key = await KeyAsync(userId);
         var text = Normalize(content);
+        var hashtags = await tags.HashtagsAsync(userId, key);
+        var into = journal ?? (reason != "import" && text.Length > 0 && JournalSections.Named(text, hashtags).Count == 0 ? await DefaultJournalAsync(userId) : null);
+        if (into is { } file && hashtags.Values.Contains(file))
+        {
+            var names = await tags.NamesAsync(userId, key);
+            text = Normalize(JournalSections.File(text, hashtags, [file], id => names[id]));
+        }
         if (text.Length > MaxContentChars) throw new ArgumentException("This entry is too long (over 1,000,000 characters).");
         var t = period.IsDay ? "" : NormalizeTitle(title);
         var entry = new JournalEntry
@@ -366,7 +396,6 @@ public class EntryService(AppDbContext db, EncryptionService encryption, TagServ
         };
         period.ApplyTo(entry);
         if (journal is { } j) entry.Tags.Add(new EntryTag { EntryId = entry.Id, TagId = j, Source = TagSource.User });
-        else if (reason != "import") await PutInDefaultJournalAsync(entry);
         await SyncSectionsAsync(key, entry, text);
         db.Entries.Add(entry);
         await db.SaveChangesAsync();
@@ -395,27 +424,23 @@ public class EntryService(AppDbContext db, EncryptionService encryption, TagServ
 
     /// <summary>
     /// Sets the tags the user chose for an entry (a day that doesn't exist yet is created). AI tags the user removes are
-    /// remembered so the AI won't add them back. Null when an entry named by id doesn't exist.
+    /// remembered so the AI won't add them back. Journals are hashtags in the text: one named here gets its hashtag, and one left out
+    /// stays as long as its hashtag does (private journals are ticked, so they come and go here). Null when an entry named by id doesn't exist.
     /// </summary>
     public async Task<JournalEntry?> SetTagsAsync(string userId, EntryRef r, IEnumerable<string> names)
     {
         var key = await KeyAsync(userId);
         var entry = await r.In(db.Entries.Include(e => e.Tags).Include(e => e.Ai), userId).FirstOrDefaultAsync();
-        var made = false;
         if (entry is null)
         {
             if (r.Date is not { } date) return null;
             // Tagging a day before writing in it creates the (empty) day.
             entry = new JournalEntry { UserId = userId, EntryDate = date, ContentHash = ContentHash(key, "") };
-            await PutInDefaultJournalAsync(entry);
             db.Entries.Add(entry);
             await db.SaveChangesAsync();
-            made = true;
         }
         var wanted = await tags.GetOrCreateAsync(userId, key, names.Take(TagService.MaxPerEntry));
         var wantedIds = wanted.Select(t => t.Id).ToHashSet();
-        // A day made by tagging it keeps the default journal it was put in.
-        if (made) wantedIds.UnionWith(entry.Tags.Select(t => t.TagId));
         var names2 = await tags.NamesAsync(userId, key);
 
         var removedAi = entry.Tags.Where(t => t.Source == TagSource.Ai && !wantedIds.Contains(t.TagId)).Select(t => names2.GetValueOrDefault(t.TagId)).OfType<string>().ToList();
@@ -425,14 +450,10 @@ public class EntryService(AppDbContext db, EncryptionService encryption, TagServ
             rejected.UnionWith(removedAi.Select(n => n.ToLowerInvariant()));
             AiDataFor(entry).RejectedTagsEncrypted = key.Encrypt(JsonSerializer.Serialize(rejected.Take(200)), Purpose.RejectedTags);
         }
-        // A journal with a hashtag in the text stays while the hashtag does; ticking it puts the text above the hashtags in it too.
-        var named = JournalSections.Named(Decrypt(key, entry), await tags.HashtagsAsync(userId, key));
-        foreach (var t in entry.Tags.Where(t => !wantedIds.Contains(t.TagId)).ToList())
-            if (named.Contains(t.TagId)) t.Source = TagSource.Section;
-            else entry.Tags.Remove(t);
-        foreach (var t in entry.Tags.Where(t => t.Source == TagSource.Section && wantedIds.Contains(t.TagId))) t.Source = TagSource.User;
+        foreach (var t in entry.Tags.Where(t => !wantedIds.Contains(t.TagId) && t.Source != TagSource.Section).ToList()) entry.Tags.Remove(t);
         foreach (var t in wanted.Where(t => entry.Tags.All(x => x.TagId != t.Id)))
             entry.Tags.Add(new EntryTag { EntryId = entry.Id, TagId = t.Id, Source = TagSource.User });
+        await WriteHashtagsAsync(key, entry, await tags.HashtagsAsync(userId, key), id => names2[id]);
         entry.UpdatedAt = DateTime.UtcNow;
         await db.SaveChangesAsync();
         await tags.DeleteUnusedAsync(userId);

@@ -30,8 +30,8 @@ export default function PeriodDialog({ entry, defaultDate, kinds = ['day', 'rang
   /** Saves what's being written first; false when it couldn't be. */
   beforeSave?: () => Promise<boolean>;
   onClose: () => void;
-  /** `add`: the day had this entry already, to add to; in the journal chosen, if any. */
-  onSaved: (e: Entry, add?: { journal?: TagSummary }) => void;
+  /** `start`: the journal chosen, if any: writing starts under its hashtag (or, in a day that had this entry already, a new part does). */
+  onSaved: (e: Entry, start?: { journal?: TagSummary }) => void;
 }) {
   const start = entry?.date ?? defaultDate;
   const [kind, setKind] = useState<Precision>(entry?.precision ?? initialKind ?? kinds[0]);
@@ -67,7 +67,7 @@ export default function PeriodDialog({ entry, defaultDate, kinds = ['day', 'rang
     try {
       if (entry && beforeSave && !(await beforeSave())) { setError("What you just wrote isn't saved yet. Try again in a moment."); setBusy(false); return; }
       if (entry) { onSaved(await entriesApi.setPeriod(entry.id, period, t)); return; }
-      onSaved(await entriesApi.create(period, t, chosen?.id));
+      onSaved(await entriesApi.create(period, t, chosen?.private ? chosen.id : undefined), { journal: chosen });
     } catch (err) {
       let problem = err;
       const there = takenBy(err);

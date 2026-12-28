@@ -281,13 +281,6 @@ public class ImportService(AppDbContext db, EntryService entries, TagService tag
         foreach (var t in found)
             if (entry.Tags.All(x => x.TagId != t.Id) && entry.Tags.Count < TagService.MaxPerEntry)
                 entry.Tags.Add(new EntryTag { EntryId = entry.Id, TagId = t.Id, Source = TagSource.Import });
-        // Files list all of an entry's journals together; the ones its hashtags name are there for their sections.
-        if (journalTags.Count > 0)
-        {
-            await db.SaveChangesAsync();
-            var named = JournalSections.Named(entries.Decrypt(key, entry), await tags.HashtagsAsync(userId, key));
-            foreach (var t in entry.Tags.Where(t => t.Source == TagSource.Import && named.Contains(t.TagId))) t.Source = TagSource.Section;
-        }
         // An imported summary describes the imported text: it's kept only if that's exactly what the
         // entry holds now (otherwise it would be out of date, and the entry is summarized afresh).
         if (item.Summary is not null && EntryService.CurrentSummary(key, entry, entry.Ai) is null
@@ -300,6 +293,16 @@ public class ImportService(AppDbContext db, EntryService entries, TagService tag
             data.ProcessedAt = DateTime.UtcNow;
         }
         await db.SaveChangesAsync();
+        // The file's journals its text has no hashtags for (files list them all together) get theirs. The summary above still fits.
+        if (journalTags.Count > 0)
+        {
+            var hashtags = await tags.HashtagsAsync(userId, key);
+            var named = JournalSections.Named(entries.Decrypt(key, entry), hashtags);
+            foreach (var t in entry.Tags.Where(t => t.Source == TagSource.Import && named.Contains(t.TagId))) t.Source = TagSource.Section;
+            var names = await tags.NamesAsync(userId, key);
+            await entries.WriteHashtagsAsync(key, entry, hashtags, id => names[id]);
+            await db.SaveChangesAsync();
+        }
     }
 
     private static string Preview(string markdown)

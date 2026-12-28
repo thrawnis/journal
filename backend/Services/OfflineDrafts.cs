@@ -125,7 +125,9 @@ public class OfflineDrafts(AppDbContext db, EntryService entries, DayCombiner da
     /// <summary>A new entry, or for a day that has one, the writing added to it (once, if the draft is sent again).</summary>
     private async Task<DraftResult> NewAsync(string userId, string id, Period p, string text)
     {
-        if (p.IsDay && await days.TakenByAsync(userId, p.Start, []) is { } there && await days.AddAsync(userId, there.Id, text, [], "offline") is not null)
+        // (Added like new writing: what's under no hashtag goes in the default journal.)
+        if (p.IsDay && await days.TakenByAsync(userId, p.Start, []) is { } there
+            && await days.AddAsync(userId, there.Id, text, await entries.DefaultJournalAsync(userId) is { } j ? [j] : [], "offline") is not null)
             return new DraftResult(id, "added", p.Label);
         await entries.CreateAsync(userId, p, null, text, reason: "offline");
         return new DraftResult(id, "new", p.Label);

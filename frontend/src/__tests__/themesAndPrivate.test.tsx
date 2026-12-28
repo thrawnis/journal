@@ -64,7 +64,7 @@ describe('AI tags', () => {
     vi.mocked(entriesApi.setTags).mockResolvedValue(makeEntry('2026-12-01', 'x'));
     const tags: Tag[] = [{ id: 1, name: 'family', source: 'ai', kind: 'topic' }, { id: 2, name: 'Sam', source: 'ai', kind: 'person' }, { id: 3, name: 'Alex', source: 'ai', kind: 'person' },
       { id: 4, name: 'Lisbon', source: 'ai', kind: 'place' }, { id: 5, name: 'Grandma', source: 'user', kind: 'person' }];
-    renderApp(<TagEditor date="2026-12-01" tags={tags} onChange={vi.fn()} />);
+    renderApp(<TagEditor date="2026-12-01" tags={tags} onChange={vi.fn()} onJournal={vi.fn()} />);
     expect(screen.getAllByRole('link').map(l => l.textContent)).toEqual(['family', 'Grandma']);
     await user.click(screen.getByRole('button', { name: 'Remove tag family' }));
     expect(entriesApi.setTags).toHaveBeenCalledWith('2026-12-01', expect.arrayContaining(['Sam', 'Alex', 'Lisbon', 'Grandma']));

@@ -10,7 +10,7 @@ import BlurredText from './BlurredText';
 import styles from './RevisionsDialog.module.css';
 
 const reasons: Record<string, string> = {
-  edit: 'While editing', import: 'Before an import', restore: 'Before restoring', 'big-change': 'Before a big change',
+  edit: 'While editing', import: 'Before an import', restore: 'Before restoring', 'big-change': 'Before a big change', hashtags: 'Before a journal hashtag changed',
 };
 
 export default function RevisionsDialog({ date, label, onClose, onRestored, beforeRestore, blurred }: {

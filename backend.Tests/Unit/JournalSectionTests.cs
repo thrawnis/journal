@@ -43,7 +43,6 @@ public class JournalSectionTests
     {
         var p = Combine(([1], "Budget.\n"), ([], "Woke early.\n"), ([2], "Dinner.\n"), ([1], "Late call.\n"), ([2, 1], "Office party.\n"));
         Assert.Equal("Woke early.\n\n#Work\n\nBudget.\n\nLate call.\n\n#Family\n\nDinner.\n\n#Family #Work\n\nOffice party.\n", p.Content);
-        Assert.Empty(p.Ticked);
         // What it wrote is read back the same.
         Assert.Equal(": Woke early.|1: Budget. Late call.|2: Dinner.|2+1: Office party.",
             string.Join("|", JournalSections.Split(p.Content, J).Select(s => $"{string.Join("+", s.Journals)}: {s.Text.Replace("\n\n", " ")}")));
@@ -57,14 +56,41 @@ public class JournalSectionTests
     }
 
     [Fact]
-    public void NoHashtagsWhenItAllBelongsTogether()
+    public void WritingOfTheSameJournalGoesUnderOneHashtag()
     {
-        Assert.Equal(("a\n\nb\n", 0), (Combine(([], "a\n"), ([], "b\n")).Content, Combine(([], "a"), ([], "b")).Ticked.Count));
-        var work = Combine(([1], "a\n"), ([1], "b\n"));
-        Assert.Equal("a\n\nb\n", work.Content);
-        Assert.Equal([1], work.Ticked);
-        // Nothing written, only (say) photos: the journals are ticked.
-        Assert.Equal([1, 2], Combine(([1], ""), ([2], "")).Ticked);
+        Assert.Equal("a\n\nb\n", Combine(([], "a\n"), ([], "b\n")).Content);
+        Assert.Equal("#Work\n\na\n\nb\n", Combine(([1], "a\n"), ([1], "b\n")).Content);
+        // Nothing written, only (say) photos.
+        Assert.Equal("#Work\n\n#Family\n", Combine(([1], ""), ([2], "")).Content);
+        Assert.Equal("", Combine(([], ""), ([], "")).Content);
+    }
+
+    private static string File(string text, params int[] ids) => JournalSections.File(text, J, ids, id => Names[id]);
+
+    [Fact]
+    public void FilingWritesTheHashtagOverTextNoHashtagCovers()
+    {
+        Assert.Equal("#Work\n\nStandup.\n", File("Standup.\n", 1));
+        Assert.Equal("#Work #Family\n\nStandup.\n\n#Work\n\nLate call.\n", File("Standup.\n\n#Work\n\nLate call.\n", 1, 2));
+        // All covered already: only what's missing, at the end.
+        Assert.Equal("#Work\n\nStandup.\n\n#Family\n", File("#Work\n\nStandup.\n", 1, 2));
+        Assert.Equal("#Work\n\nStandup.\n", File("#Work\n\nStandup.\n", 1));
+        Assert.Equal("#Work\n", File("", 1));
+        Assert.Equal("Standup.\n", File("Standup.\n", 99));
+        Assert.Equal("Standup.\n", JournalSections.File("Standup.\n", J, [1], _ => "C #x"));
+    }
+
+    [Fact]
+    public void UnfilingNeedsTheWholeEntryInTheJournal()
+    {
+        string? Un(string text) => JournalSections.Unfile(text, J, 1, id => Names[id]) is { } t ? Journal.Services.EntryService.Normalize(t) : null;
+        Assert.Equal("Standup.\n", Un("#Work\n\nStandup.\n"));
+        Assert.Equal("#Family\n\nParty.\n", Un("#Work #Family\n\nParty.\n"));
+        Assert.Equal("a\n\n#Family\n\nb\n", Un("#Work\n\na\n\n#Family #Work\n\nb\n"));
+        Assert.Null(Un("Morning.\n\n#Work\n\nStandup.\n"));
+        Assert.Null(Un("#Work\n\nStandup.\n\n#Family\n\nDinner.\n"));
+        // Without its hashtag, "b" would become part of Family.
+        Assert.Null(Un("#Family #Work\n\na\n\n#Work\n\nb\n"));
     }
 
     [Fact]

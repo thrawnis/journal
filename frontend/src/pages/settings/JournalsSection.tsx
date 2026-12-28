@@ -88,7 +88,7 @@ export default function JournalsSection() {
 
   const setPrivate = async (j: TagSummary, on: boolean) => {
     if (on && !(await confirmDialog(
-      `Make "${j.name}" private?\n\nIts entries are hidden from your journal, search, On this day and Ask until you choose "Show private" and confirm it's you. They're still in your exports while shown, and imports still find them.`,
+      `Make "${j.name}" private?\n\nIts hashtags are taken out of the text (a private journal holds whole entries), and its entries are hidden from your journal, search, On this day and Ask until you choose "Show private" and confirm it's you. They're still in your exports while shown, and imports still find them.`,
       { confirmLabel: 'Make it private' }))) return;
     // Its entries would appear without a check: show private journals first.
     if (!on && privateJournals.hidden() && !(await privateJournals.show().catch(() => false))) return;
@@ -110,19 +110,18 @@ export default function JournalsSection() {
     <section id="journals" className={`card ${styles.section}`}>
       <h2>Journals</h2>
       <p className={styles.lead}>
-        Keep separate journals, like Travel or Work, side by side. An entry can be in none, one or several of them:
-        choose them under the entry, next to its tags. The journal picker at the top of your journal shows one at a time.
+        Keep separate journals, like Travel or Work, side by side. The journal picker at the top of your journal shows one at a time.
       </p>
       {journals.length > 0 && (
         <p>
-          One entry can also cover several journals: put a journal's hashtag, like <strong>#{journals.find(j => !j.private)?.name ?? 'Work'}</strong>, on
-          a line of its own, and what's below it goes in that journal, up to the next hashtag. Do you have days with separate entries from before?{' '}
+          Writing goes in a journal by its hashtag: put <strong>#{journals.find(j => !j.private)?.name ?? 'Work'}</strong> on a line of its own, and
+          what's below it is in that journal, up to the next hashtag. Choosing a journal under an entry writes the hashtag for you. Do you have days with separate entries from before?{' '}
           <Link to="/combine">Combine them into one entry a day</Link>
         </p>
       )}
       {journals.length > 0 && (
         <p className="hint">
-          New entries can go into a journal of your choice. A private journal stays hidden until you choose "Show private" and confirm it's you.
+          New entries can start in a journal of your choice. A private journal has no hashtag: it's chosen under the entry, hides the whole entry, and stays hidden until you choose "Show private" and confirm it's you.
           {reminders && !remindersOn && <> To be reminded about a journal, turn on <Link to="/settings/reminders">email reminders</Link> first.</>}
         </p>
       )}

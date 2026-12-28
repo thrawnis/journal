@@ -23,7 +23,7 @@ public class BookExportTests(TestApp app)
 
         var book = await (await u.Client.GetAsync($"/api/export?format=json&journal={trip}")).Content.ReadFromJsonAsync<JsonElement>();
         var only = Assert.Single(book.GetProperty("entries").EnumerateArray());
-        Assert.Equal("On the road", only.GetProperty("content").GetString()!.Trim());
+        Assert.Equal("#Trip\n\nOn the road", only.GetProperty("content").GetString()!.Trim());
         Assert.Equal(5, only.GetProperty("mood").GetInt32());
 
         // Another person's journal id finds nothing of theirs.

@@ -25,6 +25,9 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'When private journals are shown, their entries appear closed, in the journal\'s color, with only the date and the journal\'s name. Choose Show to open one.',
       'Settings opens straight on a screen, with the others listed beside it (on a phone, in a picker at the top), instead of on a separate menu first.',
       'The Admin page lists accounts by name only. It no longer shows when anyone last used their journal, how many entries they have, when they joined, or how they sign in.',
+      'Journal labels and journal hashtags are now the same thing. The labels under an entry show the hashtags in it, and choosing a journal there writes its hashtag into the entry. Text above the first hashtag is in no journal.',
+      'Entries you had put in a journal before now have its hashtag at the top. None of your words changed, and the text from before is in each entry\'s earlier versions. Private journals stay as they were: they hide the whole entry, so they have no hashtag.',
+      'If you have a default journal, new writing starts under its hashtag.',
     ],
   },
   {

@@ -69,13 +69,15 @@ public class JournalsController(AppDbContext db, PrivateJournals privateJournals
         if (request.Private && await db.Users.AnyAsync(u => u.Id == UserId && u.DefaultJournalId == id))
             return Problem400("Your default journal can't be private. Choose another default first.");
         if (tag.Private == request.Private) return Ok(new { id, @private = tag.Private });
-        // Private journals hide whole entries: a hashtag's section would take the rest of its day with it.
-        if (request.Private && await sections.CountAsync(UserId, id) is > 0 and var n)
-            return Problem400($"{(n == 1 ? "1 entry has" : $"{n} entries have")} a part with this journal's hashtag, and a private journal can only hide whole entries. Take the hashtag out of {(n == 1 ? "it" : "them")} first.");
+        await using var tx = await db.Database.BeginTransactionAsync();
+        // Private journals hide whole entries, ticked instead of by hashtag: a part would take the rest of its day with it.
+        if (request.Private && await sections.TickWholeAsync(UserId, id) is > 0 and var n)
+            return Problem400($"{(n == 1 ? "1 entry has" : $"{n} entries have")} only a part with this journal's hashtag, and a private journal can only hide whole entries. Take the hashtag out of {(n == 1 ? "it" : "them")} first.");
         tag.Private = request.Private;
         await db.SaveChangesAsync();
-        // Hashtags count again for a journal that's no longer private.
+        // Hashtags count again for a journal that's no longer private, and its entries get them.
         if (!request.Private) await sections.ResyncAsync(UserId);
+        await tx.CommitAsync();
         await audit.LogAsync(UserId, request.Private ? "JOURNAL_MADE_PRIVATE" : "JOURNAL_MADE_PUBLIC");
         return Ok(new { id, @private = tag.Private });
     }

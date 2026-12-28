@@ -39,7 +39,7 @@ Entries are stored as Markdown, so they stay portable.
   `#tags`, date ranges, stars and ratings, and save searches to run again. Or
   jump to any day from the calendar.
 - **Several journals.** Keep journals like Travel or Work side by side, each
-  in its own color; an entry can be in any number of them, and the journal
+  in its own color; an entry can be in any number of them (by hashtag, below), and the journal
   shows all of them or one at a time. New entries can go into a default
   journal, a journal can be private (hidden until you confirm it's you), and
   a journal can email you when you haven't written in it for a while.

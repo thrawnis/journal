@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { entriesApi } from '../api/journal';
 import { errorMessage, statusOf } from '../api/client';
 import type { Entry } from '../api/types';
 import { useToday } from '../hooks/useToday';
 import { usePageTitle } from '../hooks/usePageTitle';
+import { tagStore } from '../utils/tagStore';
 import DayCard from '../components/DayCard';
 import Backlinks from '../components/Backlinks';
 import styles from './Periods.module.css';
@@ -22,6 +23,8 @@ export default function EntryPage() {
   const today = useToday();
   const navigate = useNavigate();
   const [loaded, setLoaded] = useState<{ id: string; entry?: Entry | null; error?: string }>({ id: '' });
+  const tags = useSyncExternalStore(tagStore.subscribe, tagStore.get);
+  const part = tags.find(t => String(t.id) === params.get('part'));   // the journal its writing starts in
   const mine = loaded.id === id ? loaded : { id };
 
   useEffect(() => {
@@ -54,7 +57,7 @@ export default function EntryPage() {
       {mine.entry === undefined && !mine.error && <p className="muted"><span className="spinner" /> Loading…</p>}
       {mine.entry && (
         <DayCard key={mine.entry.id} date={mine.entry.date} entry={mine.entry} today={today} onEntryChange={onEntryChange}
-          startEditing={params.get('edit') === '1'} open />
+          startEditing={params.get('edit') === '1'} addPart={part} open />
       )}
       {mine.entry && <Backlinks entryKey={mine.entry.id} />}
     </div>

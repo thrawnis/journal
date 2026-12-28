@@ -11,7 +11,7 @@ import { editorExtensions, roundTrip } from '../components/editorExtensions';
 import { entriesApi, journalsApi, tagsApi } from '../api/journal';
 import type { CombineDay, TagSummary } from '../api/types';
 import { renderMarkdown } from '../utils/markdown';
-import { hashtagLine, journalPart, separateDays, startPart, separateHashtags, splitSections } from '../utils/sections';
+import { addJournal, hashtagLine, journalPart, removeJournal, separateDays, startIn, startPart, separateHashtags, splitSections, withoutHashtags } from '../utils/sections';
 import { tagStore } from '../utils/tagStore';
 import { makeEntry, renderApp } from '../test/render';
 
@@ -74,6 +74,7 @@ describe('journal hashtags', () => {
     renderApp(<DayCard date="2026-03-01" entry={entry} today="2026-03-05" onEntryChange={() => {}} startEditing addPart={work} />);
     const box = await screen.findByRole('textbox', { name: /Journal entry for/ });
     await waitFor(() => expect([...box.querySelectorAll('p')].map(p => p.textContent)).toEqual(['Up early.', '#Work', '']));
+    await act(() => new Promise(r => setTimeout(r, 1200)));
     expect(entriesApi.save).not.toHaveBeenCalled();
   });
 
@@ -119,14 +120,79 @@ describe('journal hashtags', () => {
     expect(screen.getByText('Dinner.')).toBeInTheDocument();
   });
 
-  it('never sends hashtag journals as ticked ones, and doesn\'t offer to take them out', async () => {
+  it('writes the hashtag over an entry without any, and otherwise starts a part at the end', () => {
+    expect(addJournal('', J, 'Work')).toEqual({ text: '#Work\n', whole: false });
+    expect(addJournal('Budget.\n', J, 'Work')).toEqual({ text: '#Work\n\nBudget.\n', whole: true });
+    expect(addJournal('#Work\n\nBudget.\n', J, 'Family')).toEqual({ text: '#Work\n\nBudget.\n\n#Family\n', whole: false });
+    expect(addJournal('#work\n\nBudget.\n', J, 'Work')).toBeNull();
+  });
+
+  it('takes a hashtag out unless its part would end up in another journal', () => {
+    expect(removeJournal('#Work\n\nBudget.\n', J, 'Work')).toBe('Budget.\n');
+    expect(removeJournal('#Work #Family\n\nParty.\n', J, 'Work')).toBe('#Family\n\nParty.\n');
+    expect(removeJournal('#Work\n\nBudget.\n\n#Family\n', J, 'Family')).toBe('#Work\n\nBudget.\n\n');
+    expect(removeJournal('#Work\n\nBudget.\n\n#Family\n\nDinner.\n', J, 'Work')).toBe('Budget.\n\n#Family\n\nDinner.\n');
+    expect(removeJournal('#Work\n\nBudget.\n\n#Family\n\nDinner.\n', J, 'Family')).toBeNull();
+    expect(removeJournal('Up early.\n\n#Work\n\nBudget.\n', J, 'Work')).toBe('Up early.\n\n\nBudget.\n');
+    expect(withoutHashtags('#Work\n\nBudget.\n\n#Nope', J)).toBe('Budget.\n\n#Nope');
+    expect(startIn('Work', J, '#Family\n\nx')).toBe('#Family\n\nx');
+    expect(startIn('Work', J, 'Grateful for:')).toBe('#Work\n\nGrateful for:');
+  });
+
+  const section = (t: TagSummary) => ({ id: t.id, name: t.name, source: 'section' as const, journal: true, color: t.color });
+
+  it('chooses a journal under an entry by writing its hashtag, not by a tag', async () => {
+    const user = userEvent.setup(), onEntryChange = vi.fn();
+    const entry = makeEntry('2026-03-01', 'Budget.\n', 4, { id: 'e1' });
+    const saved = makeEntry('2026-03-01', '#Work\n\nBudget.\n', 5, { id: 'e1', tags: [section(work)] });
+    vi.mocked(entriesApi.save).mockResolvedValue({ entry: saved } as never);
+    renderApp(<DayCard date="2026-03-01" entry={entry} today="2026-03-05" onEntryChange={onEntryChange} />);
+    await user.click(screen.getByRole('button', { name: 'Add to a journal' }));
+    await user.click(screen.getByRole('menuitemcheckbox', { name: '#Work' }));
+    await waitFor(() => expect(entriesApi.save).toHaveBeenCalledWith('e1', '#Work\n\nBudget.\n', 4));
+    expect(entriesApi.setTags).not.toHaveBeenCalled();
+    await waitFor(() => expect(onEntryChange).toHaveBeenCalledWith('e1', saved));
+  });
+
+  it('starts a part for another journal in the editor, and says when a hashtag is for the text to change', async () => {
     const user = userEvent.setup();
+    const entry = makeEntry('2026-03-01', '#Work\n\nBudget.\n\n#R&amp;D\\_x\n\nLab.\n', 1, { id: 'e1', tags: [section(work), section(odd)] });
+    vi.mocked(entriesApi.save).mockResolvedValue({ entry } as never);
+    renderApp(<DayCard date="2026-03-01" entry={entry} today="2026-03-05" onEntryChange={() => {}} />);
+    // The labels are the hashtags.
+    expect(screen.getAllByRole('link').map(l => l.textContent)).toEqual(expect.arrayContaining(['#R&D_x', '#Work']));
+    await user.click(screen.getByRole('button', { name: 'Journals' }));
+    expect(screen.getByRole('menuitemcheckbox', { name: /#R&D_x.*change it in the text/ })).toBeDisabled();
+    expect(screen.getByRole('menuitemcheckbox', { name: '#Work' })).toBeEnabled();
+    await user.click(screen.getByRole('menuitemcheckbox', { name: '#Family' }));
+    const box = await screen.findByRole('textbox', { name: /Journal entry for/ });
+    await waitFor(() => expect([...box.querySelectorAll('p')].map(p => p.textContent).slice(-2)).toEqual(['#Family', '']));
+    await waitFor(() => expect(entriesApi.save).toHaveBeenCalledWith('e1', expect.stringMatching(/Lab\.\n\n#Family\n$/), 1), { timeout: 3000 });
+  });
+
+  it('starts new writing under the default journal\'s hashtag, saved only once something is written', async () => {
+    vi.mocked(tagsApi.list).mockResolvedValue([{ ...work, isDefault: true }, family]);
+    await tagStore.refresh();
+    renderApp(<DayCard date="2026-03-01" entry={null} today="2026-03-05" onEntryChange={() => {}} startEditing />);
+    const box = await screen.findByRole('textbox', { name: /Journal entry for/ });
+    await waitFor(() => expect([...box.querySelectorAll('p')].map(p => p.textContent)).toEqual(['#Work', '']));
+    await act(() => new Promise(r => setTimeout(r, 1200)));   // longer than a save waits
+    expect(entriesApi.save).not.toHaveBeenCalled();
+  });
+
+  it('ticks private journals, which have no hashtag, and takes a journal\'s name typed as a tag for the journal', async () => {
+    const user = userEvent.setup(), onJournal = vi.fn();
     vi.mocked(entriesApi.setTags).mockResolvedValue(makeEntry('2026-03-01', 'x'));
-    renderApp(<TagEditor date="2026-03-01" onChange={() => {}} tags={[{ id: 1, name: 'Work', source: 'section', journal: true, color: 'green' }, { id: 9, name: 'food', source: 'user' }]} />);
-    expect(screen.queryByRole('button', { name: /Take out of the Work/ })).not.toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: /journal/i }));
-    await user.click(screen.getByRole('menuitemcheckbox', { name: 'Family' }));
-    expect(entriesApi.setTags).toHaveBeenLastCalledWith('2026-03-01', ['food', 'Family']);
+    renderApp(<TagEditor date="2026-03-01" onChange={() => {}} onJournal={onJournal} tags={[section(work), { id: 9, name: 'food', source: 'user' }]} />);
+    await user.click(screen.getByRole('button', { name: 'Journals' }));
+    await user.click(screen.getByRole('menuitemcheckbox', { name: /Secret/ }));
+    expect(entriesApi.setTags).toHaveBeenLastCalledWith('2026-03-01', ['food', 'Secret']);
+    expect(onJournal).not.toHaveBeenCalled();
+    await user.keyboard('{Escape}');
+    await user.click(screen.getByRole('button', { name: 'Add tag' }));
+    await user.type(screen.getByLabelText('New tag'), 'family{Enter}');
+    await waitFor(() => expect(onJournal).toHaveBeenCalledWith('Family', true));
+    expect(entriesApi.setTags).toHaveBeenCalledTimes(1);
   });
 });
 

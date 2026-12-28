@@ -30,7 +30,11 @@ export default function NewEntryButton({ className }: { className?: string }) {
       </button>
       {open && (
         <PeriodDialog defaultDate={today} journal={journal} onClose={() => setOpen(false)}
-          onSaved={(e, add) => { setOpen(false); navigate(e.precision === 'day' ? `/day/${e.date}?edit=${e.id}${add?.journal && !add.journal.private ? `&part=${add.journal.id}` : ''}` : `${entryPath(e)}?edit=1`); }} />
+          onSaved={(e, start) => {
+            setOpen(false);
+            const part = start?.journal && !start.journal.private ? `&part=${start.journal.id}` : '';
+            navigate(`${e.precision === 'day' ? `/day/${e.date}?edit=${e.id}` : `${entryPath(e)}?edit=1`}${part}`);
+          }} />
       )}
     </>
   );

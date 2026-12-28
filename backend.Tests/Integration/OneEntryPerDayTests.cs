@@ -48,7 +48,8 @@ public class OneEntryPerDayTests(TestApp app)
 
         // A blank day's entry can start in a journal; only the person's own.
         var work = await NewJournal(u, "Work");
-        Assert.Equal("Work:user", Tags(await Json(await u.Client.PostAsJsonAsync("/api/entries", new { period = "2025-03-02", journal = work }))));
+        var started = await Json(await u.Client.PostAsJsonAsync("/api/entries", new { period = "2025-03-02", journal = work }));
+        Assert.Equal(("Work:section", "#Work\n"), (Tags(started), Text(started)));
         var other = await app.NewUserAsync();
         Assert.Equal(HttpStatusCode.BadRequest, (await other.Client.PostAsJsonAsync("/api/entries", new { period = "2025-03-02", journal = work })).StatusCode);
     }
@@ -73,7 +74,7 @@ public class OneEntryPerDayTests(TestApp app)
 
         var no = await u.Client.PutAsJsonAsync($"/api/entries/{moving}/period", new { period = "2025-03-01" });
         Assert.Equal(HttpStatusCode.Conflict, no.StatusCode);
-        Assert.Equal("Call.\n", Text(Assert.Single(await Day(u, "2025-03-02"))));
+        Assert.Equal("#Work\n\nCall.\n", Text(Assert.Single(await Day(u, "2025-03-02"))));
 
         // Someone else can't do it.
         var other = await app.NewUserAsync();
@@ -94,7 +95,7 @@ public class OneEntryPerDayTests(TestApp app)
     }
 
     [Fact]
-    public async Task AWholeEntrysJournalBecomesItsHashtagWhenOtherWritingJoins()
+    public async Task OtherWritingJoinsAnEntryWithoutChangingItsJournals()
     {
         var u = await app.NewUserAsync();
         await NewJournal(u, "Work");
@@ -104,14 +105,14 @@ public class OneEntryPerDayTests(TestApp app)
         var one = await Json(await u.Client.PutAsJsonAsync($"/api/entries/{b}/period", new { period = "2025-03-01", combine = true }));
         Assert.Equal("Sunny.\n\n#Work\n\nBudget.\n", Text(one));
         Assert.Equal("Work:section", Tags(one));
-        // More of the same journal's is simply added, no hashtag needed.
+        // More of the same journal's goes under the same hashtag.
         await Save(u, "2025-04-01", "Budget.");
         await Tag(u, "2025-04-01", "Work");
         var c = await Save(u, "2025-04-02", "Call.");
         await Tag(u, c, "Work");
         one = await Json(await u.Client.PutAsJsonAsync($"/api/entries/{c}/period", new { period = "2025-04-01", combine = true }));
-        Assert.Equal("Budget.\n\nCall.\n", Text(one));
-        Assert.Equal("Work:user", Tags(one));
+        Assert.Equal("#Work\n\nBudget.\n\nCall.\n", Text(one));
+        Assert.Equal("Work:section", Tags(one));
     }
 
     [Fact]

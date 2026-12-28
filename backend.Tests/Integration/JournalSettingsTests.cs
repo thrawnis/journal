@@ -36,7 +36,7 @@ public class JournalSettingsTests(TestApp app)
         (await Json(await u.Client.GetAsync("/api/entries?limit=50"))).GetProperty("entries").EnumerateArray().Select(e => e.GetProperty("content").GetString()!.Trim()).ToList();
 
     [Fact]
-    public async Task NewEntriesGoInTheDefaultJournalButImportsDont()
+    public async Task NewWritingStartsInTheDefaultJournalButImportsDont()
     {
         var u = await app.NewUserAsync();
         var travel = await NewJournal(u, "Travel");
@@ -44,16 +44,16 @@ public class JournalSettingsTests(TestApp app)
         var listed = (await Json(await u.Client.GetAsync("/api/tags"))).EnumerateArray().Single(t => t.GetProperty("id").GetInt32() == travel);
         Assert.True(listed.GetProperty("isDefault").GetBoolean());
 
-        // Writing in a blank day, making an entry, and tagging a blank day.
-        Assert.Equal(["Travel"], JournalNames(await Save(u, "2025-04-01", "First day")));
-        var made = await Json(await u.Client.PostAsJsonAsync("/api/entries", new { period = "2025-04", title = "April" }));
+        // Writing that comes in whole gets its hashtag; the editor puts it there for the rest, so what's saved is kept as it is.
+        var made = await Json(await u.Client.PostAsJsonAsync("/api/entries", new { period = "2025-04", title = "April", content = "Spring." }));
+        Assert.Equal("#Travel\n\nSpring.\n", made.GetProperty("content").GetString());
         Assert.Equal(["Travel"], JournalNames(made));
+        Assert.Empty(JournalNames(await Save(u, "2025-04-01", "First day")));
+        // Nothing written yet (an entry just made, a blank day tagged): no hashtag, so it doesn't count as written.
+        Assert.Equal("", (await Json(await u.Client.PostAsJsonAsync("/api/entries", new { period = "2025-05" }))).GetProperty("content").GetString());
         var tagged = await Json(await u.Client.PutAsJsonAsync("/api/entries/2025-04-02/tags", new { names = new[] { "beach" } }));
-        Assert.Equal(["Travel"], JournalNames(tagged));
+        Assert.Empty(JournalNames(tagged));
         Assert.Contains(tagged.GetProperty("tags").EnumerateArray(), t => t.GetProperty("name").GetString() == "beach");
-        // It can still be taken out.
-        var outOf = await Json(await u.Client.PutAsJsonAsync("/api/entries/2025-04-02/tags", new { names = new[] { "beach" } }));
-        Assert.Empty(JournalNames(outOf));
 
         // Imported entries bring their own journals.
         var file = Encoding.UTF8.GetBytes("# Monday, May 5, 2025\n\nImported day\n");

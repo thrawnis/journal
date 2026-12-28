@@ -151,7 +151,9 @@ public class AiEntryProcessor(AppDbContext db, IAiClient ai, EntryService entrie
         if (data.ProcessedHash != hash) data.BlurSuggestionEncrypted = null;
         var blurTopics = !tagsOnly && user.AiBlurSuggest ? (BlurTopics)user.AiBlurTopics & BlurTopics.All : BlurTopics.None;
 
-        if (markdown.Length == 0)
+        // What the AI is given: the writing without journal hashtags (journals are the person's own filing, and their names stay here).
+        var writing = JournalSections.WithoutHashtags(markdown, await tags.HashtagsAsync(user.Id, key));
+        if (writing.Trim().Length == 0)
         {
             data.SummaryEncrypted = null;
             data.BlurSuggestionEncrypted = null;
@@ -165,7 +167,7 @@ public class AiEntryProcessor(AppDbContext db, IAiClient ai, EntryService entrie
             return await SaveAsync(user.Id, ct);
         }
 
-        var plain = MarkdownText.ToPlainText(markdown);
+        var plain = MarkdownText.ToPlainText(writing);
         try
         {
             string? summary = key.DecryptOrNull(data.SummaryEncrypted, Purpose.Summary);

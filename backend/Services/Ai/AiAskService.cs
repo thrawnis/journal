@@ -188,10 +188,11 @@ public partial class AiAskService(AppDbContext db, IAiClient ai, EntryService en
         var useRatings = plan.Ratings && ratingDays > 0;
         var ratings = useRatings ? await entries.MoodsAsync(user.Id, candidates.Where(e => e.Precision == DatePrecision.Day).Select(e => e.EntryDate)) : [];
         var planTags = plan.Tags.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var hashtags = await tags.HashtagsAsync(user.Id, key);
         var docs = candidates.Select(e =>
         {
             var markdown = entries.Decrypt(key, e);
-            var plain = Blur.StripMarks(MarkdownText.ToPlainText(markdown));
+            var plain = Blur.StripMarks(MarkdownText.ToPlainText(JournalSections.WithoutHashtags(markdown, hashtags)));   // (journal names aren't sent)
             var summary = EntryService.CurrentSummary(key, e, e.Ai);
             var entryTags = e.Tags.Where(t => !tagNames.Journals.ContainsKey(t.TagId)).Select(t => tagNames.GetValueOrDefault(t.TagId)).OfType<string>().ToList();
             var title = e.Precision == DatePrecision.Day ? null : EntryService.DecryptTitle(key, e);

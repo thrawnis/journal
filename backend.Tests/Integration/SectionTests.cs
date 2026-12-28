@@ -1,6 +1,8 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Journal.Services;
+using Microsoft.EntityFrameworkCore;
 
 namespace Journal.Tests.Integration;
 
@@ -40,8 +42,7 @@ public class SectionTests(TestApp app)
         var feed = await Json(await u.Client.GetAsync($"/api/entries?tags={work}"));
         Assert.Single(feed.GetProperty("entries").EnumerateArray());
 
-        // Ticking a journal puts the whole entry's own text in it; unticking leaves its section.
-        Assert.Equal("Family:section,Work:user", Tags(await SetTags(u, "2026-03-01", "Work")));
+        // Hashtags are the only way in or out: leaving a journal out of the tags changes nothing.
         Assert.Equal("Family:section,Work:section", Tags(await SetTags(u, "2026-03-01")));
         // The hashtag goes, and so does the journal.
         await Save(u, "2026-03-01", "Up early.\n\n#Family\n\nDinner.", e.GetProperty("version").GetInt32());
@@ -66,7 +67,8 @@ public class SectionTests(TestApp app)
         Assert.Equal(2, e.GetProperty("version").GetInt32());
         Assert.Equal("Office:section", Tags(e));
 
-        // A private journal can only hide whole entries.
+        // A private journal can only hide whole entries: one only partly in it is in the way.
+        await Save(u, "2026-03-05", "Morning.\n\n#Office\n\nCalls.");
         Assert.Equal(HttpStatusCode.BadRequest, (await u.Client.PutAsJsonAsync($"/api/journals/{work}/private", new { @private = true })).StatusCode);
 
         (await u.Client.PostAsJsonAsync($"/api/tags/{work}/merge", new { intoId = job })).EnsureSuccessStatusCode();
@@ -78,6 +80,85 @@ public class SectionTests(TestApp app)
         await NewJournal(u, "Job");
         (await u.Client.DeleteAsync($"/api/tags/{job}")).EnsureSuccessStatusCode();
         Assert.Equal("", Tags(await Get(u, "2026-03-01")));
+    }
+
+    [Fact]
+    public async Task NamingAJournalAsATagWritesItsHashtag()
+    {
+        var u = await app.NewUserAsync();
+        await NewJournal(u, "Work");
+        await NewJournal(u, "Family");
+        await Save(u, "2026-03-01", "Budget.");
+        var e = await SetTags(u, "2026-03-01", "Work", "money");
+        Assert.Equal(("#Work\n\nBudget.\n", "Work:section,money:user", 2), (e.GetProperty("content").GetString(), Tags(e), e.GetProperty("version").GetInt32()));
+        e = await SetTags(u, "2026-03-01", "Work", "Family");
+        Assert.Equal(("#Work\n\nBudget.\n\n#Family\n", "Family:section,Work:section"), (e.GetProperty("content").GetString(), Tags(e)));
+        // The text from before is kept.
+        Assert.Equal(2, (await Json(await u.Client.GetAsync("/api/entries/2026-03-01/revisions"))).GetArrayLength());
+        // Not a name that couldn't be written as a hashtag.
+        Assert.Equal(HttpStatusCode.BadRequest, (await u.Client.PostAsJsonAsync("/api/tags/journals", new { name = "C #1" })).StatusCode);
+    }
+
+    [Fact]
+    public async Task EntriesFiledByTickingGetTheirHashtagsAtStartup()
+    {
+        var u = await app.NewUserAsync();
+        var work = await NewJournal(u, "Work");
+        var family = await NewJournal(u, "Family");
+        var diary = await NewJournal(u, "Diary");
+        await Json(await u.Client.PutAsJsonAsync("/api/journals/default", new { id = work }));
+        await Json(await u.Client.PutAsJsonAsync($"/api/journals/{diary}/private", new { @private = true }));
+        async Task Tick(string key, params int[] ids)
+        {
+            var id = Guid.Parse((await Get(u, key)).GetProperty("id").GetString()!);
+            await app.WithDb(async db =>
+            {
+                foreach (var j in ids)
+                    if (await db.EntryTags.FirstOrDefaultAsync(t => t.EntryId == id && t.TagId == j) is { } there) there.Source = Journal.Models.TagSource.User;
+                    else db.EntryTags.Add(new Journal.Models.EntryTag { EntryId = id, TagId = j, Source = Journal.Models.TagSource.User });
+                return await db.SaveChangesAsync();
+            });
+        }
+        await Save(u, "2026-03-01", "Budget.\n\n#Family\n\nDinner."); await Tick("2026-03-01", work, family);
+        await Save(u, "2026-03-02", "Hidden."); await Tick("2026-03-02", diary);
+        await SetTags(u, "2026-03-03", "beach"); await Tick("2026-03-03", work);
+        await Save(u, "2026-03-04", "Trashed."); await Tick("2026-03-04", work);
+        await u.Client.DeleteAsync("/api/entries/2026-03-04");
+
+        var log = Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance;
+        await JournalHashtagUpgrade.RunAsync(app.Services, log);
+        await JournalHashtagUpgrade.RunAsync(app.Services, log);   // once is enough
+
+        var e = await Get(u, "2026-03-01");
+        Assert.Equal(("#Family #Work\n\nBudget.\n\n#Family\n\nDinner.\n", "Family:section,Work:section", 2), (e.GetProperty("content").GetString(), Tags(e), e.GetProperty("version").GetInt32()));
+        var before = Assert.Single((await Json(await u.Client.GetAsync("/api/entries/2026-03-01/revisions"))).EnumerateArray());
+        Assert.Equal("hashtags", before.GetProperty("reason").GetString());
+        // A blank day only in the default journal stays blank; private journals stay ticked; the Trash is done too.
+        Assert.Equal(("", "beach:user"), ((await Get(u, "2026-03-03")).GetProperty("content").GetString(), Tags(await Get(u, "2026-03-03"))));
+        Assert.Equal(1, await app.WithDb(db => db.EntryTags.IgnoreQueryFilters().CountAsync(t => t.TagId == diary && t.Source == Journal.Models.TagSource.User)));
+        var trashed = Assert.Single((await Json(await u.Client.GetAsync("/api/trash"))).EnumerateArray());
+        Assert.Equal("Trashed.", trashed.GetProperty("preview").GetString());
+        (await u.Client.PostAsync($"/api/trash/{trashed.GetProperty("id").GetString()}/restore", null)).EnsureSuccessStatusCode();
+        Assert.Equal("#Work\n\nTrashed.\n", (await Get(u, "2026-03-04")).GetProperty("content").GetString());
+    }
+
+    [Fact]
+    public async Task APrivateJournalTakesItsHashtagsOutAndGivesThemBack()
+    {
+        var u = await app.NewUserAsync();
+        var diary = await NewJournal(u, "Diary");
+        await NewJournal(u, "Work");
+        await Save(u, "2026-03-01", "#Diary\n\nThoughts.");
+        await Save(u, "2026-03-02", "#Work #Diary\n\nQuitting?");
+        await Json(await u.Client.PutAsJsonAsync($"/api/journals/{diary}/private", new { @private = true }));
+        Assert.Empty(await Day(u, "2026-03-01"));
+        Assert.Empty(await Day(u, "2026-03-02"));
+        (await u.Client.PostAsJsonAsync("/api/journals/private/show", new { reauthToken = await TestApp.ReauthAsync(u) })).EnsureSuccessStatusCode();
+        Assert.Equal(("Thoughts.\n", "Diary:user"), ((await Day(u, "2026-03-01"))[0].GetProperty("content").GetString(), Tags((await Day(u, "2026-03-01"))[0])));
+        Assert.Equal(("#Work\n\nQuitting?\n", "Diary:user,Work:section"), ((await Day(u, "2026-03-02"))[0].GetProperty("content").GetString(), Tags((await Day(u, "2026-03-02"))[0])));
+        await Json(await u.Client.PutAsJsonAsync($"/api/journals/{diary}/private", new { @private = false }));
+        Assert.Equal(("#Diary\n\nThoughts.\n", "Diary:section"), ((await Get(u, "2026-03-01")).GetProperty("content").GetString(), Tags(await Get(u, "2026-03-01"))));
+        Assert.Equal("Diary:section,Work:section", Tags(await Get(u, "2026-03-02")));
     }
 
     [Theory]

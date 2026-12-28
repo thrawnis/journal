@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState, useSyncExternalStore, type Keyboard
 import { Link } from 'react-router-dom';
 import { entriesApi, tagsApi } from '../api/journal';
 import { errorMessage } from '../api/client';
-import type { Entry, Tag } from '../api/types';
+import type { Entry, Tag, TagSummary } from '../api/types';
 import { tagStore } from '../utils/tagStore';
 import { fold } from '../utils/wildcard';
 import { alertDialog } from '../utils/dialogs';
@@ -18,8 +18,15 @@ function namesLabel(names: Tag[]): string {
   return [people && `${people} ${people === 1 ? 'person' : 'people'}`, places && `${places} ${places === 1 ? 'place' : 'places'}`].filter(Boolean).join(', ');
 }
 
-/** `date` is the entry's key: a day's date (the day is made if needed), or an entry id. `children` go at the end of the row (e.g. "Add photos"). */
-export default function TagEditor({ date, tags, onChange, children }: { date: string; tags: Tag[]; onChange: (e: Entry) => void; children?: ReactNode }) {
+/**
+ * `date` is the entry's key: a day's date (the day is made if needed), or an entry id. `children` go at the end of the row (e.g. "Add photos").
+ * Journals are hashtags in the text, shown here: `onJournal` writes or takes out one's hashtag, and `canLeave` says whether
+ * that can be done from here. Private journals are ticked instead (they hide the whole entry).
+ */
+export default function TagEditor({ date, tags, onChange, onJournal, canLeave = () => false, children }: {
+  date: string; tags: Tag[]; onChange: (e: Entry) => void;
+  onJournal: (name: string, on: boolean) => Promise<void> | void; canLeave?: (name: string) => boolean; children?: ReactNode;
+}) {
   const [adding, setAdding] = useState(false);
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
@@ -30,7 +37,7 @@ export default function TagEditor({ date, tags, onChange, children }: { date: st
   // The journal list is needed to show the journal menu.
   useEffect(() => { tagStore.ensure(); }, []);
 
-  // Journals named by a hashtag in the text come and go with it, so they're never sent: only what the person chose here.
+  // Journals come and go with their hashtags, so they're never sent: only what the person chose here (private ones included).
   const chosen = tags.filter(t => t.source !== 'section');
 
   const save = async (names: string[]) => {
@@ -49,8 +56,11 @@ export default function TagEditor({ date, tags, onChange, children }: { date: st
     const parts = text.split(/[,\n]/).map(normalizeTag).filter(Boolean);
     setText('');
     if (!parts.length) return;
-    const names = mergeTagNames(chosen.map(t => t.name), parts);
+    // A journal's name typed as a tag means the journal.
+    const named = journals.filter(j => !j.private && parts.some(p => fold(p) === fold(j.name)));
+    const names = mergeTagNames(chosen.map(t => t.name), parts.filter(p => !named.some(j => fold(p) === fold(j.name))));
     if (names.length !== chosen.length) await save(names);
+    for (const j of named) if (!present.has(fold(j.name))) await onJournal(j.name, true);
     inputRef.current?.focus();
   };
 
@@ -69,30 +79,42 @@ export default function TagEditor({ date, tags, onChange, children }: { date: st
   const visible = showNames ? sorted : sorted.filter(t => !names.includes(t));
 
   /** Puts the entry in a journal, or takes it out. */
-  const toggleJournal = async (j: { name: string }, on: boolean) => {
+  const toggleJournal = async (j: TagSummary, on: boolean) => {
+    if (!j.private && !chosen.some(t => t.id === j.id)) {
+      setBusy(true);
+      try { await onJournal(j.name, on); } finally { setBusy(false); }
+      return;
+    }
     await save(on ? mergeTagNames(chosen.map(t => t.name), [j.name]) : chosen.filter(t => fold(t.name) !== fold(j.name)).map(t => t.name));
   };
 
   /** Makes a journal (or uses the one with that name) and puts the entry in it. */
   const newJournal = async (name: string) => {
     const existing = journals.find(j => fold(j.name) === fold(name));
-    if (existing) return chosen.some(t => fold(t.name) === fold(name)) || await save(mergeTagNames(chosen.map(t => t.name), [existing.name]));
+    if (existing) {
+      if (!present.has(fold(name))) await toggleJournal(existing, true);
+      return true;
+    }
     setBusy(true);
     try {
       await tagsApi.newJournal(name, nextColor(journals));
+      await tagStore.refresh();   // so its hashtag is known
     } catch (err) {
       setBusy(false);
       await alertDialog(errorMessage(err, "The journal couldn't be made."));
       return false;
     }
-    return save(mergeTagNames(chosen.map(t => t.name), [name]));
+    // (A tag that already had the name became the journal: an entry with it has the hashtag now.)
+    try { if (!present.has(fold(name))) await onJournal(name, true); else onChange(await entriesApi.get(date)); } catch { /* shown when next loaded */ }
+    setBusy(false);
+    return true;
   };
 
   return (
     <div className={styles.tags} aria-label="Tags">
       {visible.map(t => t.journal ? (
-        <span key={t.id} className={`${styles.chip} ${styles.journal} ${t.source === 'section' ? styles.bySection : ''}`} style={{ background: journalColor(t.color) }}>
-          <Link to={`/?journal=${t.id}`} className={styles.chipLink} title={t.source === 'section' ? `Part of this entry is in ${t.name} (from its hashtag)` : `Journal: ${t.name}`}>{t.source === 'section' && '#'}{t.name}</Link>
+        <span key={t.id} className={`${styles.chip} ${styles.journal} ${t.source === 'section' ? styles.hashtag : ''}`} style={{ background: journalColor(t.color) }}>
+          <Link to={`/?journal=${t.id}`} className={styles.chipLink} title={`Journal: ${t.name}`}>{t.source === 'section' && '#'}{t.name}</Link>
           {t.source !== 'section' && (
             <button type="button" className={styles.remove} aria-label={`Take out of the ${t.name} journal`} disabled={busy}
               onClick={() => void save(chosen.filter(x => x.id !== t.id).map(x => x.name))}>
@@ -131,7 +153,7 @@ export default function TagEditor({ date, tags, onChange, children }: { date: st
           </button>
         )
       )}
-      <JournalPicker journals={journals} inJournals={chosen.filter(t => t.journal).map(t => t.name)} byHashtag={tags.filter(t => t.source === 'section').map(t => t.name)} busy={busy}
+      <JournalPicker journals={journals} inJournals={tags.filter(t => t.journal).map(t => t.name)} fixed={tags.filter(t => t.source === 'section' && !canLeave(t.name)).map(t => t.name)} busy={busy}
         canAdd={tags.length < MAX_TAGS} onToggle={toggleJournal} onCreate={newJournal} />
       {children}
     </div>

@@ -84,6 +84,7 @@ public class TagsController(AppDbContext db, EntryService entries, TagService ta
         var tag = await db.Tags.FirstOrDefaultAsync(t => t.Id == id && t.UserId == UserId);
         if (tag is null) return NotFound();
         if (Hidden(tag)) return HiddenProblem();
+        if (kind == TagKind.Journal && !JournalSections.CanMark((await entries.KeyAsync(UserId)).Decrypt(tag.NameEncrypted, Purpose.TagName))) return OddName();
         tag.Kind = kind;
         tag.KindByUser = true;
         tag.Color = kind == TagKind.Journal ? tag.Color ?? Journals.DefaultColor : null;
@@ -96,6 +97,8 @@ public class TagsController(AppDbContext db, EntryService entries, TagService ta
         return Ok(new { id, kind = KindName(kind) });
     }
 
+    private IActionResult OddName() => Problem400("Leave out the \"#\": a journal's name is also its hashtag, and couldn't be written with that.");
+
     /// <summary>
     /// A new journal (a tag of its own kind, with a color). A tag that already has the name becomes the journal,
     /// so its entries are in it at once.
@@ -105,6 +108,7 @@ public class TagsController(AppDbContext db, EntryService entries, TagService ta
     {
         var name = TagService.Normalize(request.Name);
         if (name.Length == 0) return Problem400("Give the journal a name.");
+        if (!JournalSections.CanMark(name)) return OddName();
         if (request.Color is not null && Journals.ValidColor(request.Color) is null) return Problem400("Choose one of the colors.");
         var key = await entries.KeyAsync(UserId);
         var tag = (await tags.GetOrCreateAsync(UserId, key, [name]))[0];
@@ -142,7 +146,7 @@ public class TagsController(AppDbContext db, EntryService entries, TagService ta
         var index = TagService.IndexOf(key, name);
         if (index != tag.NameIndex && await db.Tags.AnyAsync(t => t.UserId == UserId && t.NameIndex == index))
             return Conflict(new { message = $"A tag named \"{name}\" already exists. Merge them instead." });
-        if (!JournalSections.CanMark(name) && await sections.CountAsync(UserId, id) > 0) return Problem400("Leave out the \"#\": this journal's hashtag is used in entries, and couldn't be written with that name.");
+        if (tag.Kind == TagKind.Journal && !JournalSections.CanMark(name)) return OddName();
         // A journal's hashtags in entries are renamed with it.
         await using var tx = await db.Database.BeginTransactionAsync();
         if (tag.Kind == TagKind.Journal) await sections.RenameHashtagsAsync(UserId, id, name);
@@ -163,9 +167,9 @@ public class TagsController(AppDbContext db, EntryService entries, TagService ta
         var into = await db.Tags.FirstOrDefaultAsync(t => t.Id == request.IntoId && t.UserId == UserId);
         if (from is null || into is null) return NotFound();
         if (Hidden(from)) return HiddenProblem();
-        if (into.Kind == TagKind.Journal && into.Private && await sections.CountAsync(UserId, id) > 0)
-            return Problem400("Some entries have a part with this journal's hashtag, and a private journal can only hide whole entries.");
         await using var tx = await db.Database.BeginTransactionAsync();
+        if (from.Kind == TagKind.Journal && into.Kind == TagKind.Journal && into.Private && await sections.TickWholeAsync(UserId, id) > 0)
+            return Problem400("Some entries have only a part with this journal's hashtag, and a private journal can only hide whole entries.");
         if (into.Kind == TagKind.Topic && !into.KindByUser && from.Kind != TagKind.Topic)
             (into.Kind, into.KindByUser, into.Color, into.Private, into.ReminderDays, into.ReminderSince) = (from.Kind, from.KindByUser, from.Color, from.Private, from.ReminderDays, from.ReminderSince);
         // Merged into another journal, its hashtags take that journal's name; otherwise they become plain text.

@@ -72,6 +72,51 @@ export function splitSections<J extends HashJournal>(text: string, journals: J[]
 /** The hashtag line for these journals, as Markdown. */
 export const hashtagLine = (names: string[]) => names.map(n => `#${n.replace(/\\/g, '\\\\').replace(/&/g, '&amp;').replace(/([*_`[\]~])/g, '\\$1').replace(/</g, '&lt;')}`).join(' ');
 
+/** The writing alone, without its hashtag lines. */
+export function withoutHashtags(text: string, journals: HashJournal[]): string {
+  if (!journals.length || !mayHaveSections(text)) return text;
+  return [...readLines(text, journals)].filter(l => !l.marker).map(l => l.line).join('\n').replace(/^\n+/, '');
+}
+
+/**
+ * Puts an entry in a journal by writing its hashtag: over all of it when it has no hashtags yet (`whole`), otherwise as a
+ * new part at the end, to write in. Null when it's in that journal already.
+ */
+export function addJournal(text: string, journals: HashJournal[], name: string): { text: string; whole: boolean } | null {
+  const line = hashtagLine([name]);
+  if (!text.trim()) return { text: `${line}\n`, whole: false };
+  const sections = splitSections(text, journals);
+  if (sections.some(s => s.journals.some(j => fold(j.name) === fold(name)))) return null;
+  if (sections.every(s => !s.journals.length)) return { text: `${line}\n\n${text.replace(/^\n+/, '')}`, whole: true };
+  return { text: `${text.trimEnd()}\n\n${line}\n`, whole: false };
+}
+
+/**
+ * The text without a journal's hashtags, or null when that would put writing in another journal (a part with no hashtag
+ * of its own runs on from the one before it): then it's for the person to sort out in the text.
+ */
+export function removeJournal(text: string, journals: HashJournal[], name: string): string | null {
+  const out: string[] = [];
+  let filed = false, bare = false;   // the part above is in a journal; and it runs on into the part whose hashtag was just taken out
+  for (const { line, marker } of readLines(text, journals)) {
+    if (!marker) {
+      if (bare && line.trim()) return null;
+      out.push(line);
+      continue;
+    }
+    const rest = marker.filter(j => fold(j.name) !== fold(name));
+    bare = !rest.length && filed;
+    if (rest.length === marker.length) out.push(line);
+    else if (rest.length) out.push(hashtagLine(rest.map(j => j.name)));
+    if (rest.length) filed = true;
+  }
+  return out.join('\n').replace(/^\n+/, '');
+}
+
+/** The start of new writing in this journal, over text (a template, say) that has no hashtag of its own at the top. */
+export const startIn = (name: string, journals: HashJournal[], text = '') =>
+  (splitSections(text, journals)[0]?.journals.length ? text : `${hashtagLine([name])}\n${text ? `\n${text}` : ''}`);
+
 /** Puts a blank line after each hashtag line, so the rich editor keeps it as a line of its own. */
 export function separateHashtags(text: string, journals: HashJournal[]): string {
   if (!journals.length || !mayHaveSections(text)) return text;
@@ -105,8 +150,8 @@ export function separateDays(entries: Entry[], tags: TagSummary[]): Set<string> 
 }
 
 /**
- * The part of an entry that belongs to one journal: its hashtag's sections and, when the journal is ticked under the
- * entry, the text above the first hashtag. Null when that's all of it (or there's nothing to go by): show the whole entry.
+ * The part of an entry that belongs to one journal: its hashtag's sections and, when the journal is ticked (a private one),
+ * the text above the first hashtag. Null when that's all of it (or there's nothing to go by): show the whole entry.
  */
 export function journalPart(content: string, journals: HashJournal[], name: string, ticked: boolean): string | null {
   if (!mayHaveSections(content)) return null;

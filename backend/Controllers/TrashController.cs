@@ -17,10 +17,11 @@ public class TrashController(Trash trash, EntryService entries, TagService tags,
     {
         var key = await entries.KeyAsync(UserId);
         var list = await trash.Of(UserId).AsNoTracking().OrderByDescending(e => e.DeletedAt).Take(1000).ToListAsync();
+        var hashtags = await tags.HashtagsAsync(UserId, key);
         return Ok(list.Select(e =>
         {
             var md = entries.Decrypt(key, e);
-            var plain = Blur.StripMarks(MarkdownText.ToPlainText(md)).Trim();
+            var plain = Blur.StripMarks(MarkdownText.ToPlainText(JournalSections.WithoutHashtags(md, hashtags))).Trim();
             return new
             {
                 id = e.Id,

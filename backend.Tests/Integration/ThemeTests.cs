@@ -95,7 +95,7 @@ public class ThemeTests(TestApp app)
         Assert.Equal(2, (await Json(await u.Client.PostAsJsonAsync("/api/ai/tags/redo", new { }))).GetProperty("queued").GetInt32());
         // Cleared at once...
         Assert.Equal("mine:user:topic", await Tags(u, "2024-05-01"));
-        Assert.Equal("Travels:ai:journal,from file:import:topic", await Tags(u, "2024-05-02"));
+        Assert.Equal("Travels:section:journal,from file:import:topic", await Tags(u, "2024-05-02"));
         var status = await Json(await u.Client.GetAsync("/api/ai/status"));
         Assert.Equal(2, status.GetProperty("retagging").GetInt32());
         Assert.Equal(1, status.GetProperty("importedTags").GetInt32());
@@ -104,7 +104,7 @@ public class ThemeTests(TestApp app)
         // ...and made again in the background.
         await RunBackgroundAsync();
         Assert.Equal("family:ai:topic,mine:user:topic,Sam:ai:person", await Tags(u, "2024-05-01"));
-        Assert.Equal("Travels:ai:journal,family:ai:topic,from file:import:topic,Sam:ai:person", await Tags(u, "2024-05-02"));
+        Assert.Equal("Travels:section:journal,family:ai:topic,from file:import:topic,Sam:ai:person", await Tags(u, "2024-05-02"));
         Assert.Equal(0, (await Json(await u.Client.GetAsync("/api/ai/status"))).GetProperty("retagging").GetInt32());
         Assert.False(app.Ai.SawText("The summary is"));   // only tags were asked for
         foreach (var a in await app.WithDb(db => db.EntryAiData.AsNoTracking().Where(a => a.UserId == u.UserId).ToListAsync()))
@@ -117,7 +117,7 @@ public class ThemeTests(TestApp app)
 
         // Imported tags go only when asked.
         await Json(await u.Client.PostAsJsonAsync("/api/ai/tags/redo", new { imported = true }));
-        Assert.Equal("Travels:ai:journal", await Tags(u, "2024-05-02"));
+        Assert.Equal("Travels:section:journal", await Tags(u, "2024-05-02"));
     }
 
     [Fact]

@@ -205,6 +205,7 @@ using (var scope = app.Services.CreateScope())
     if (db.Database.IsRelational()) db.Database.Migrate();
     await KeyRotation.RunAsync(db, encryption, app.Logger);
 }
+await JournalHashtagUpgrade.RunAsync(app.Services, app.Logger);
 
 // ── Admin commands: docker compose exec api dotnet Journal.Api.dll <command> ──
 if (args.Length > 0 && await AdminCommands.TryRunAsync(app.Services, args)) return;

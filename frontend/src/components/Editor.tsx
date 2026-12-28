@@ -88,6 +88,7 @@ function suggest(text: string, journals: TagSummary[]): TagSummary[] {
 
 function RichEditor({ initial: given, onChange, onBlur, autoFocus, placeholder, onModeChange, onLossy, label, blurHidden, onReveal, newLineAtEnd, dictation }: Props & { onLossy: () => void }) {
   const baseline = useRef<string | null>(null);
+  const opening = useRef(false);
   const journals = hashJournals(useSyncExternalStore(tagStore.subscribe, tagStore.get));
   const [initial] = useState(() => separateHashtags(given, journals));
   useEffect(() => { tagStore.ensure(); }, []);
@@ -111,6 +112,7 @@ function RichEditor({ initial: given, onChange, onBlur, autoFocus, placeholder, 
       const md = e.getMarkdown();
       // The editor's own re-spelling of the loaded text isn't a change by the person.
       if (md === baseline.current) return;
+      if (opening.current && baseline.current !== null) { baseline.current = md; return; }   // nor is the new line below it
       baseline.current = null;
       onChange(md);
     },
@@ -126,11 +128,13 @@ function RichEditor({ initial: given, onChange, onBlur, autoFocus, placeholder, 
     const id = requestAnimationFrame(() => {
       if (editor.isDestroyed) return;
       focusDom(editor);
+      opening.current = true;
       editor.commands.command(({ tr, state }) => {
         if (newLineAtEnd) tr.insert(tr.doc.content.size, state.schema.nodes.paragraph.create());
         tr.setSelection(Selection.atEnd(tr.doc));
         return true;
       });
+      opening.current = false;
     });
     return () => cancelAnimationFrame(id);
   }, [editor, autoFocus]); // eslint-disable-line react-hooks/exhaustive-deps

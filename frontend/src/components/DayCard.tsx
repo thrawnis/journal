@@ -27,7 +27,7 @@ import { entryName, entryPath, isPeriodEntry, labelOf, rangeEnd, feedPath } from
 import { MOODS, moodColor, moodLabel } from '../utils/mood';
 import { moodStore } from '../utils/moodStore';
 import { focusMode, isFocusKey } from '../utils/focusMode';
-import { hashJournals, journalPart, startPart } from '../utils/sections';
+import { addJournal, hashJournals, journalPart, removeJournal, startIn, startPart } from '../utils/sections';
 import { tagStore } from '../utils/tagStore';
 import { journalColor } from '../utils/journals';
 import { privateJournalOf } from '../utils/privateEntry';
@@ -133,6 +133,14 @@ export default function DayCard({ date, entry, today, onEntryChange, startEditin
   const closed = !!secret && !(opened ?? open) && !editing && !conflict;
   const allTags = useSyncExternalStore(tagStore.subscribe, tagStore.get);
   const [showWhole, setShowWhole] = useState(false);
+  // New writing starts in a journal, by its hashtag: the one being viewed, or the default one.
+  const newIn = secret ? undefined : [addPart, journal, allTags.find(t => t.isDefault)].find(t => t && !t.private && hashJournals(allTags).some(j => j.id === t.id));
+  if (editing && empty && !typed && !inserted && newIn) {
+    // (Only shown so far: it's saved with the first words.)
+    setInserted({ text: startIn(newIn.name, hashJournals(allTags)), prompt: true });
+    setEditorKey(k => k + 1);
+  }
+  const inNew = (text: string) => (newIn ? startIn(newIn.name, hashJournals(allTags), text) : text);
   const part = useMemo(() => (journal
     ? journalPart(content, hashJournals(allTags), journal.name, entry?.tags.some(t => t.id === journal.id && t.source !== 'section') ?? false)
     : null), [journal, content, allTags, entry?.tags]);
@@ -235,7 +243,29 @@ export default function DayCard({ date, entry, today, onEntryChange, startEditin
     const s = saverRef.current;
     if (s) await s.flush();
     const base = (s ? s.text : entryRef.current?.content ?? '').trimEnd();
-    insert(base ? `${base}\n\n${text}` : text, false);
+    insert(base ? `${base}\n\n${text}` : inNew(text), false);
+  };
+  // Puts the entry in a journal, or takes it out, by its hashtag in the text: an edit like any other.
+  const setJournal = async (journalName: string, on: boolean) => {
+    if (blurredWhole && !blurShown && !(await revealBlurred())) return;
+    const s = saverRef.current;
+    if (s) await s.flush();
+    const before = s ? s.text : entryRef.current?.content ?? '';
+    const known = hashJournals(tagStore.get());
+    const added = on ? addJournal(before, known, journalName) : null;
+    const next = on ? added?.text : removeJournal(before, known, journalName);
+    if (next === undefined || next === null) return;
+    // A new part opens in the editor, ready to write in.
+    if (s || (added && !added.whole)) { insert(next, !!added && !added.whole); return; }
+    try {
+      const r = await saveEntry(keyRef.current, next, entryRef.current?.version ?? 0);
+      if (r.entry) onEntryChange(key, r.entry);
+    } catch (err) {
+      if (err instanceof ConflictError) {
+        if (err.current) onEntryChange(key, err.current);
+        await alertDialog('This entry was just changed on another device, so its journal wasn\'t. Have a look and try again.');
+      } else await alertDialog(errorMessage(err, "The journal couldn't be changed."));
+    }
   };
 
   // Blurred text hidden again (timed out, "Blur again"): a blurred entry being edited closes, saved, so it's blurred again.
@@ -514,7 +544,7 @@ export default function DayCard({ date, entry, today, onEntryChange, startEditin
       {!closed && <><div className={styles.body}>
         {editing
           ? <Suspense fallback={<p className="muted"><span className="spinner" /> Opening the editor…</p>}>
-            {empty && !typed && <StartHelp onInsert={insert} isDay={!isPeriod} />}
+            {empty && !typed && <StartHelp onInsert={(t, prompt) => insert(inNew(t), prompt)} isDay={!isPeriod} />}
             <Editor key={editorKey} initial={inserted?.text ?? content} newLineAtEnd={inserted?.prompt} mode={mode} onModeChange={changeMode} autoFocus dictation={dictationMode(settings)}
               label={`Journal entry for ${name}`}
               placeholder={isToday ? 'How was today?' : isPeriod ? 'What do you remember?' : 'What happened this day?'}
@@ -523,7 +553,7 @@ export default function DayCard({ date, entry, today, onEntryChange, startEditin
               blurHidden={!blurShown} onReveal={() => void revealBlurred()} /></Suspense>
           : empty
             ? <>
-                <StartHelp onInsert={insert} isDay={!isPeriod} />
+                <StartHelp onInsert={(t, prompt) => insert(inNew(t), prompt)} isDay={!isPeriod} />
                 <button type="button" className={styles.empty} onClick={() => void startEdit()}>
                   {isToday ? 'How was today? Tap to write…' : 'Nothing written yet. Tap to write…'}
                 </button>
@@ -547,7 +577,8 @@ export default function DayCard({ date, entry, today, onEntryChange, startEditin
         <VoiceNotes entry={entry} onChange={onTags} onAddText={t => void appendText(t)} blurred={blurredWhole && !blurShown} />
         <div className={styles.actions}>
         {moodRow}
-        <TagEditor date={key} tags={entry?.tags ?? []} onChange={onTags}>
+        <TagEditor date={key} tags={entry?.tags ?? []} onChange={onTags} onJournal={setJournal}
+          canLeave={n => removeJournal(content, hashJournals(allTags), n) !== null}>
           <AddPhotos entryKey={key} count={entry?.photos?.length ?? 0} onChange={onTags} />
           <RecordVoice entryKey={key} count={entry?.voiceNotes?.length ?? 0} onChange={onTags} />
         </TagEditor>

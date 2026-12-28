@@ -27,18 +27,17 @@ public record SkippedDay(string Date, string Reason);
 /// </summary>
 public class DayCombiner(AppDbContext db, EntryService entries, TagService tags)
 {
-    /// <summary>What a day's entries become together. <c>Ticked</c>: journals the whole entry goes in.</summary>
-    public record Plan(string Content, List<int> Ticked, string? Problem);
+    /// <summary>What a day's entries become together.</summary>
+    public record Plan(string Content, string? Problem);
 
     /// <summary>
     /// Writing in no journal comes first, then each journal's in the order they first appear; writing is only moved, never
-    /// changed or dropped. When it all belongs to the same journals, no hashtags are needed.
+    /// changed or dropped.
     /// </summary>
     /// <param name="keepFirst">Adding to an entry: the first one's parts stay where they are, and the rest join the last part of the same journals.</param>
     public static Plan Compose(IReadOnlyList<(IReadOnlyList<int> Ticked, string Text)> day, IReadOnlyDictionary<string, int> journals, Func<int, string> name, bool keepFirst = false)
     {
         var groups = new List<(List<int> ids, List<string> texts)>();
-        var hashtags = false;   // the first entry's own hashtags, which stay
         for (var n = 0; n < day.Count; n++)
         {
             var (ticked, text) = day[n];
@@ -47,23 +46,19 @@ public class DayCombiner(AppDbContext db, EntryService entries, TagService tags)
                 if (s.Text.Trim().Length == 0) continue;
                 var ids = s.Journals.Count > 0 ? s.Journals : ticked;
                 var at = keepFirst && n == 0 ? -1 : groups.FindLastIndex(g => g.ids.ToHashSet().SetEquals(ids));
-                if (keepFirst && n == 0 && s.Journals.Count > 0) hashtags = true;
                 if (at < 0) { groups.Add((ids.ToList(), [])); at = groups.Count - 1; }
                 groups[at].texts.Add(JournalSections.Closed(s.Text));
             }
         }
         // Journals with nothing written in them that day (only photos, say) keep a hashtag of their own at the end.
         var all = day.SelectMany(e => e.Ticked.Concat(JournalSections.Split(e.Text, journals).SelectMany(s => s.Journals))).Distinct().ToList();
-        if (groups.Count == 0) return new Plan("", all, null);
         var bare = all.Where(id => groups.All(g => !g.ids.Contains(id))).ToList();
-        if (groups.Count == 1 && bare.Count == 0 && !hashtags) return new Plan(EntryService.Normalize(string.Join("\n\n", groups[0].texts)), groups[0].ids, null);
-
         if (all.Select(name).FirstOrDefault(n => !JournalSections.CanMark(n)) is { } odd)
-            return new Plan("", [], $"The journal \"{odd}\" can't be written as a hashtag. Rename it first.");
+            return new Plan("", $"The journal \"{odd}\" can't be written as a hashtag. Rename it first.");
         var parts = groups.OrderBy(g => g.ids.Count == 0 ? 0 : 1).Select(g =>
             (g.ids.Count == 0 ? "" : JournalSections.Line(g.ids.Select(name)) + "\n\n") + string.Join("\n\n", g.texts))
             .Concat(bare.Select(id => JournalSections.Line([name(id)])));
-        return new Plan(EntryService.Normalize(string.Join("\n\n", parts)), [], null);
+        return new Plan(EntryService.Normalize(string.Join("\n\n", parts)), null);
     }
 
     private record Context(UserKey Key, Dictionary<string, int> Journals, TagNames Names, int[] Private);
@@ -128,8 +123,7 @@ public class DayCombiner(AppDbContext db, EntryService entries, TagService tags)
             CreatedAt = day.Min(e => e.CreatedAt), UpdatedAt = day.Max(e => e.UpdatedAt),
             Starred = day.Any(e => e.Starred), Blurred = day.Any(e => e.Blurred),
         };
-        foreach (var id in plan.Ticked) one.Tags.Add(new EntryTag { EntryId = one.Id, TagId = id, Source = TagSource.User });
-        foreach (var id in JournalSections.Named(plan.Content, c.Journals).Where(id => !plan.Ticked.Contains(id)))
+        foreach (var id in JournalSections.Named(plan.Content, c.Journals))
             one.Tags.Add(new EntryTag { EntryId = one.Id, TagId = id, Source = TagSource.Section });
         // Its other tags: all of theirs. One the person added anywhere stays theirs (the AI doesn't take it off again).
         foreach (var g in day.SelectMany(e => e.Tags).Where(t => !c.Names.Journals.ContainsKey(t.TagId)).GroupBy(t => t.TagId))
@@ -214,12 +208,12 @@ public class DayCombiner(AppDbContext db, EntryService entries, TagService tags)
             // Private journals aren't hashtags: the whole entry is in them (and so is what's added).
             var plan = Compose([(Ticked(c, e).Except(c.Private).ToList(), have), (journals.Except(c.Private).ToList(), text)], c.Journals, x => c.Names[x], keepFirst: true);
             if (plan.Problem is not null)
-                plan = new Plan(EntryService.Normalize(JournalSections.Closed(have).TrimEnd() + "\n\n" + text), Ticked(c, e).Union(journals).ToList(), null);
-            foreach (var t in e.Tags.Where(t => c.Names.Journals.ContainsKey(t.TagId) && !c.Private.Contains(t.TagId)))
-                if (plan.Ticked.Contains(t.TagId)) { if (t.Source == TagSource.Section) t.Source = TagSource.User; }
-                else t.Source = TagSource.Section;   // its hashtag has it now
-            foreach (var j in plan.Ticked.Where(j => e.Tags.All(t => t.TagId != j)).ToList())
-                e.Tags.Add(new EntryTag { EntryId = e.Id, TagId = j, Source = TagSource.User });
+            {
+                // (A journal whose name can't be a hashtag, from before that was refused: ticked until it's renamed.)
+                plan = new Plan(EntryService.Normalize(JournalSections.Closed(have).TrimEnd() + "\n\n" + text), null);
+                foreach (var j in journals.Where(j => e.Tags.All(t => t.TagId != j)).ToList())
+                    e.Tags.Add(new EntryTag { EntryId = e.Id, TagId = j, Source = TagSource.User });
+            }
             if ((await entries.SaveAsync(userId, EntryRef.Of(id), plan.Content, e.Version, reason)).Status == SaveStatus.Conflict) continue;
             await db.SaveChangesAsync();   // (unchanged text: only its journals)
             return e;
@@ -265,7 +259,7 @@ public class DayCombiner(AppDbContext db, EntryService entries, TagService tags)
         return await db.Entries.AsNoTracking().Include(e => e.Tags).Include(e => e.Photos).Include(e => e.VoiceNotes).AsSplitQuery().FirstOrDefaultAsync(e => e.Id == into);
     }
 
-    /// <summary>The journals an entry is in as a whole (not by its hashtags).</summary>
+    /// <summary>The journals an entry is in as a whole, not by its hashtags (private ones).</summary>
     public async Task<List<int>> JournalsOfAsync(Guid id) =>
         await db.EntryTags.Where(t => t.EntryId == id && t.Source != TagSource.Section && t.Tag.Kind == TagKind.Journal).Select(t => t.TagId).ToListAsync();
 
