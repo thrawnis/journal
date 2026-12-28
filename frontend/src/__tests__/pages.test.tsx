@@ -567,7 +567,7 @@ describe('Month and year entries', () => {
     await user.type(year, '2019');
     await user.type(screen.getByLabelText('Title (optional)'), 'Moving house');
     await user.click(screen.getByRole('button', { name: 'Create' }));
-    expect(entriesApi.create).toHaveBeenCalledWith('2019-06', 'Moving house');
+    expect(entriesApi.create).toHaveBeenCalledWith('2019-06', 'Moving house', undefined);
     expect(await screen.findByRole('heading', { name: 'Moving house' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: '2019' })).toBeInTheDocument();
     // It opens ready to write.

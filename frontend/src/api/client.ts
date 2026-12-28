@@ -1,5 +1,5 @@
 import axios, { type AxiosError, type InternalAxiosRequestConfig } from 'axios';
-import type { Tokens } from './types';
+import type { Entry, Tokens } from './types';
 
 let accessToken: string | null = null;
 let expiresAt = 0;
@@ -82,6 +82,12 @@ export function errorMessage(err: unknown, fallback = 'Something went wrong. Ple
   if (e?.response?.status === 429) return 'Too many requests. Please wait a moment and try again.';
   return fallback;
 }
+
+/** The entry a day already has, when a second one for it was refused (409 `day_taken`). */
+export const takenBy = (err: unknown): Entry | undefined => {
+  const data = (err as { response?: { data?: { code?: string; entry?: Entry } } } | undefined)?.response?.data;
+  return data?.code === 'day_taken' ? data.entry : undefined;
+};
 
 export const statusOf = (err: unknown): number | undefined => (err as { response?: { status?: number } })?.response?.status;
 

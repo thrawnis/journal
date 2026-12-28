@@ -13,11 +13,10 @@ public class SectionTests(TestApp app)
         (await Json(await u.Client.PostAsJsonAsync("/api/tags/journals", new { name }))).GetProperty("id").GetInt32();
     private static async Task<JsonElement> Save(TestApp.User u, string key, string content, int v = 0) =>
         (await Json(await u.Client.PutAsJsonAsync($"/api/entries/{key}", new { content, baseVersion = v })));
-    private static async Task<string> Create(TestApp.User u, string date, string content, params string[] tags)
+    private async Task<string> Create(TestApp.User u, string date, string content, params string[] tags)
     {
-        var e = await Json(await u.Client.PostAsJsonAsync("/api/entries", new { period = date }));
-        var id = e.GetProperty("id").GetString()!;
-        if (content.Length > 0) await Save(u, id, content, e.GetProperty("version").GetInt32());
+        var id = await app.ExtraEntryAsync(u, date);
+        if (content.Length > 0) await Save(u, id, content, 1);
         if (tags.Length > 0) await SetTags(u, id, tags);
         return id;
     }

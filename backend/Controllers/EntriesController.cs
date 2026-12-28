@@ -13,7 +13,7 @@ namespace Journal.Controllers;
 [ApiController]
 [Authorize]
 [Route("api/entries")]
-public class EntriesController(AppDbContext db, EntryService entries, TagService tags, AuditService audit, AuthSessions sessions) : ApiControllerBase
+public class EntriesController(AppDbContext db, EntryService entries, TagService tags, AuditService audit, AuthSessions sessions, DayCombiner days) : ApiControllerBase
 {
     public static bool TryDate(string? s, out DateOnly date) =>
         DateOnly.TryParseExact(s, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out date)
@@ -145,14 +145,24 @@ public class EntriesController(AppDbContext db, EntryService entries, TagService
         return Ok(list.Select(e => entries.ToDto(key, e, e.Tags, names, e.Ai)));
     }
 
-    /// <summary>A new entry: another one for a day, or one for a range of days, a month or a year.</summary>
+    /// <summary>409 <c>day_taken</c>: the day has its entry already (<c>entry</c>), so there won't be a second one.</summary>
+    private async Task<IActionResult> DayTakenAsync(JournalEntry there) => Conflict(new
+    {
+        code = "day_taken", message = $"{Period.Of(there).Label} already has an entry.",
+        entry = await DtoAsync(await entries.KeyAsync(UserId), there),
+    });
+
+    /// <summary>A new entry: a day's, when it has none yet, or one for a range of days, a month or a year. Optionally in a journal.</summary>
     [HttpPost]
     [RequestSizeLimit(4_000_000)]
     public async Task<IActionResult> Create(CreateEntryRequest request)
     {
         if (!Period.TryParse(request.Period, out var p)) return BadPeriod();
+        if (request.Journal is { } j && (db.HiddenJournalIds.Contains(j) || !await db.Tags.AnyAsync(t => t.Id == j && t.UserId == UserId && t.Kind == TagKind.Journal)))
+            return Problem400("That journal doesn't exist.");
+        if (p.IsDay && await days.TakenByAsync(UserId, p.Start, request.Journal is { } id ? [id] : []) is { } there) return await DayTakenAsync(there);
         JournalEntry e;
-        try { e = await entries.CreateAsync(UserId, p, request.Title, request.Content); }
+        try { e = await entries.CreateAsync(UserId, p, request.Title, request.Content, journal: request.Journal); }
         catch (ArgumentException ex) { return Problem400(ex.Message); }
         await audit.LogAsync(UserId, "ENTRY_CREATED", p.Precision.ToString().ToLowerInvariant());
         var key = await entries.KeyAsync(UserId);
@@ -237,13 +247,28 @@ public class EntriesController(AppDbContext db, EntryService entries, TagService
         return Ok(new { status = result.Status.ToString().ToLowerInvariant(), entry = await Dto(result.Entry) });
     }
 
-    /// <summary>Moves an entry to another day, range, month or year, and sets its title (days have none).</summary>
+    /// <summary>
+    /// Moves an entry to another day, range, month or year, and sets its title (days have none). A day that has an entry
+    /// answers 409 <c>day_taken</c>; with <c>combine</c>, the entry becomes part of that one, which is returned.
+    /// </summary>
     [HttpPut("{id:guid}/period")]
     public async Task<IActionResult> SetPeriod(Guid id, SetPeriodRequest request)
     {
         if (!Period.TryParse(request.Period, out var p)) return BadPeriod();
         JournalEntry? e;
-        try { e = await entries.SetPeriodAsync(UserId, id, p, request.Title); }
+        try
+        {
+            if (p.IsDay && !await db.Entries.AnyAsync(x => x.Id == id && x.UserId == UserId)) return NotFound();
+            // (One of a day's separate entries, from before a day had one, can stay on its day.)
+            if (p.IsDay && !await db.Entries.AnyAsync(x => x.Id == id && x.Precision == DatePrecision.Day && x.EntryDate == p.Start)
+                && await days.TakenByAsync(UserId, p.Start, await days.JournalsOfAsync(id), except: id) is { } there)
+            {
+                if (!request.Combine) return await DayTakenAsync(there);
+                e = await days.FoldAsync(UserId, id, there.Id, "move");
+            }
+            else e = await entries.SetPeriodAsync(UserId, id, p, request.Title);
+        }
+        catch (InvalidOperationException) { return Conflict(new { message = "That day changed while it was being combined. Try again." }); }
         catch (ArgumentException ex) { return Problem400(ex.Message); }
         if (e is null) return NotFound();
         return Ok(await DtoAsync(await entries.KeyAsync(UserId), e));

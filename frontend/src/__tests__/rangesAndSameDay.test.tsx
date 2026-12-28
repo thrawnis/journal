@@ -98,7 +98,7 @@ describe('making entries', () => {
     await user.type(within(dialog).getByLabelText('Last day'), '2026-06-05');
     await user.type(within(dialog).getByLabelText('Title (optional)'), 'Coast');
     await user.click(within(dialog).getByRole('button', { name: 'Create' }));
-    expect(entriesApi.create).toHaveBeenCalledWith('2026-06-01/2026-06-05', 'Coast');
+    expect(entriesApi.create).toHaveBeenCalledWith('2026-06-01/2026-06-05', 'Coast', undefined);
     expect(await screen.findByRole('heading', { name: 'Coast' })).toBeInTheDocument();
   });
 
@@ -120,7 +120,7 @@ describe('making entries', () => {
     await user.clear(within(dialog).getByLabelText('Date'));
     await user.type(within(dialog).getByLabelText('Date'), '2026-06-02');
     await user.click(within(dialog).getByRole('button', { name: 'Create' }));
-    expect(entriesApi.create).toHaveBeenCalledWith('2026-06-02', '');
+    expect(entriesApi.create).toHaveBeenCalledWith('2026-06-02', '', undefined);
     await waitFor(() => expect(router.state.location.pathname + router.state.location.search).toBe('/day/2026-06-02?edit=new'));
   });
 
@@ -163,12 +163,10 @@ describe('a day with several entries', () => {
     expect(links[1]).toHaveAttribute('href', '/?date=2023-06-02&entry=e2');
   });
 
-  it('lists them oldest first, rates the day once, and adds another', async () => {
-    const user = userEvent.setup();
+  it('from before a day had one, are listed oldest first with a way to combine them, and the day is rated once', async () => {
     const a = makeEntry('2026-06-02', 'Morning walk.', 1, { id: 'a' });
     const b = makeEntry('2026-06-02', 'Evening call.', 1, { id: 'b' });
     vi.mocked(entriesApi.day).mockResolvedValue([a, b]);
-    vi.mocked(entriesApi.create).mockResolvedValue(makeEntry('2026-06-02', '', 0, { id: 'c' }));
     page('/day/2026-06-02', { moodEnabled: true });
     const cards = await screen.findAllByRole('article');
     expect(cards.map(c => c.textContent)).toEqual([expect.stringContaining('Morning walk.'), expect.stringContaining('Evening call.')]);
@@ -178,10 +176,9 @@ describe('a day with several entries', () => {
     expect(within(cards[0]).getByRole('heading').textContent).not.toMatch(/Another entry/);
     expect(within(cards[1]).getByRole('heading')).toHaveTextContent(/^Another entry · Tuesday, June 2/);
 
-    await user.click(screen.getByRole('button', { name: /Add another entry/ }));
-    expect(entriesApi.create).toHaveBeenCalledWith('2026-06-02', '');
-    expect(await screen.findAllByRole('article')).toHaveLength(3);
-    expect(await screen.findByRole('textbox', { name: /Journal entry for/ })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Add another entry/ })).not.toBeInTheDocument();
+    expect(within(cards[1]).getByRole('link', { name: 'Combine them' })).toHaveAttribute('href', '/combine');
+    expect(screen.getAllByRole('link', { name: 'Combine them' })).toHaveLength(1);
   });
 
   it('deleting one entry keeps the others', async () => {

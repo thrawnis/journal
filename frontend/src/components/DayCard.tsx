@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { aiApi, entriesApi } from '../api/journal';
 import { errorMessage, statusOf } from '../api/client';
 import { saveEntry } from '../utils/saveEntry';
@@ -23,11 +23,11 @@ import { dictationMode } from '../utils/dictation';
 import { newDraftId, offlineDrafts } from '../utils/offlineDrafts';
 import RevisionsDialog from './RevisionsDialog';
 import PeriodDialog from './PeriodDialog';
-import { entryName, entryPath, isPeriodEntry, labelOf, rangeEnd } from '../utils/period';
+import { entryName, entryPath, isPeriodEntry, labelOf, rangeEnd, feedPath } from '../utils/period';
 import { MOODS, moodColor, moodLabel } from '../utils/mood';
 import { moodStore } from '../utils/moodStore';
 import { focusMode, isFocusKey } from '../utils/focusMode';
-import { hashJournals, journalPart } from '../utils/sections';
+import { hashJournals, journalPart, startPart } from '../utils/sections';
 import { tagStore } from '../utils/tagStore';
 import Icon from './Icon';
 import styles from './DayCard.module.css';
@@ -49,8 +49,12 @@ interface Props {
   highlightToday?: boolean;
   /** The card above is another entry for the same day: the date is shown small, as it's already been given. */
   continued?: boolean;
+  /** The day still has separate entries (from before a day had one): says so, with a way to combine them. */
+  separate?: boolean;
   /** The journal being viewed: only its part of the entry is shown, when hashtags divide it (editing opens all of it). */
   journal?: TagSummary;
+  /** With `startEditing`: opens with a new part for this journal started at the end. */
+  addPart?: TagSummary;
 }
 
 /** The server summarizes an entry 2 minutes after its last change, on a pass that runs every minute. */
@@ -64,15 +68,19 @@ const stateText: Record<SaveState, string> = {
   idle: '', pending: 'Editing…', saving: 'Saving…', saved: 'Saved', offline: 'Offline — will retry', error: 'Not saved', conflict: 'Changed elsewhere',
 };
 
-export default function DayCard({ date, entry, today, onEntryChange, startEditing, linkDate, highlightToday, showRating = true, continued = false, journal }: Props) {
+export default function DayCard({ date, entry, today, onEntryChange, startEditing, linkDate, highlightToday, showRating = true, continued = false, separate = false, journal, addPart }: Props) {
   const { settings } = useAuth();
+  const navigate = useNavigate();
   const [editing, setEditing] = useState(!!startEditing && !entry?.blurred);
   const [saveState, setSaveState] = useState<SaveState>('idle');
   const [saveDetail, setSaveDetail] = useState<string>();
   const [conflict, setConflict] = useState<{ current: Entry | null } | null>(null);
   const [editorKey, setEditorKey] = useState(0);
   // Text put in from a template or prompt: what the editor opens with (until editing ends), and whether it's a prompt.
-  const [inserted, setInserted] = useState<{ text: string; prompt: boolean } | null>(null);
+  const [inserted, setInserted] = useState<{ text: string; prompt: boolean } | null>(() => {
+    const text = addPart && entry ? startPart(entry.content, hashJournals(tagStore.get()), addPart.name, entry.tags.some(t => t.id === addPart.id && t.source !== 'section')) : null;
+    return text ? { text, prompt: true } : null;
+  });
   const pendingInsert = useRef<string | null>(null);
   // Something has been written in the open editor (so the template and prompt help goes away).
   const [typed, setTyped] = useState(false);
@@ -471,6 +479,10 @@ export default function DayCard({ date, entry, today, onEntryChange, startEditin
         </div>
       )}
 
+      {separate && continued && (
+        <p className={styles.partNote}>This day has separate entries, from before a day had one. <Link to="/combine">Combine them</Link></p>
+      )}
+
       <div className={styles.body}>
         {editing
           ? <Suspense fallback={<p className="muted"><span className="spinner" /> Opening the editor…</p>}>
@@ -543,8 +555,13 @@ export default function DayCard({ date, entry, today, onEntryChange, startEditin
       </footer>
 
       {showPeriod && entry && (
-        <PeriodDialog entry={entry} defaultDate={entry.date} onClose={() => setShowPeriod(false)}
-          onSaved={async e => { setShowPeriod(false); await saverRef.current?.flush(); saverRef.current?.adopt(e); onEntryChange(key, e); }} />
+        <PeriodDialog entry={entry} defaultDate={entry.date} onClose={() => setShowPeriod(false)} beforeSave={async () => { await saverRef.current?.flush(); return !['offline', 'error', 'conflict'].includes(saverRef.current?.state ?? ''); }}
+          onSaved={async e => {
+            setShowPeriod(false);
+            // It became part of another day's entry: go there.
+            if (e.id !== entry.id) { setEditing(false); onEntryChange(key, null); navigate(feedPath(e)); return; }
+            await saverRef.current?.flush(); saverRef.current?.adopt(e); onEntryChange(key, e);
+          }} />
       )}
       {showHistory && <RevisionsDialog date={key} label={name} blurred={blurredWhole} onClose={() => setShowHistory(false)} onRestored={restored}
         beforeRestore={async () => { await saverRef.current?.flush(); }} />}

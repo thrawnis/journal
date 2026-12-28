@@ -1,14 +1,15 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { entriesApi } from '../api/journal';
 import { errorMessage } from '../api/client';
-import { alertDialog } from '../utils/dialogs';
 import type { Entry } from '../api/types';
 import { useAuth } from '../contexts/auth';
 import { useToday } from '../hooks/useToday';
 import { usePageTitle } from '../hooks/usePageTitle';
 import { addDays, isValidDate, longDate } from '../utils/dates';
 import { feedPath } from '../utils/period';
+import { separateDays } from '../utils/sections';
+import { tagStore } from '../utils/tagStore';
 import { previewOf } from '../utils/preview';
 import DayCard from '../components/DayCard';
 import CalendarDialog from '../components/CalendarDialog';
@@ -20,7 +21,8 @@ import { isBlurred } from '../utils/blurText';
 
 /**
  * One day on its own: write for any date, step through days, see the same date in other years.
- * A day can have several entries, shown oldest first; "Add another entry" starts a new one.
+ * A day has one entry (`?edit=<id>&part=<journal>` opens it with a new part for that journal). Entries in private journals
+ * are shown beside it, and so are separate entries from before a day had one, oldest first.
  */
 export default function Day() {
   usePageTitle('Journal');
@@ -36,9 +38,10 @@ export default function Day() {
   const error = mine.error;
   const others = mine.others ?? [];
   const [calendar, setCalendar] = useState(false);
-  const [adding, setAdding] = useState(false);
-  const [fresh, setFresh] = useState<string | null>(null);
   const edit = params.get('edit');
+  const tags = useSyncExternalStore(tagStore.subscribe, tagStore.get);
+  const part = tags.find(t => String(t.id) === params.get('part'));
+  const separate = separateDays(entries ?? [], tags).has(date);
   const valid = isValidDate(date);
 
   useEffect(() => {
@@ -65,17 +68,6 @@ export default function Day() {
     return { ...l, entries: list };
   }), []);
 
-  const addEntry = async () => {
-    setAdding(true);
-    try {
-      const e = await entriesApi.create(date, '');
-      setFresh(e.id);
-      setLoaded(l => (l.date === date && l.entries ? { ...l, entries: [...l.entries, e] } : l));
-    } catch (err) {
-      await alertDialog(errorMessage(err, "The entry couldn't be made."));
-    } finally { setAdding(false); }
-  };
-
   if (!valid) return <div className={styles.page}><p>That isn't a date this journal understands.</p><Link to="/">Back to your journal</Link></div>;
 
   return (
@@ -99,15 +91,9 @@ export default function Day() {
       {/* The first entry keeps the date as its key, so the card written into above stays put once it's saved. */}
       {entries?.map((e, i) => (
         <DayCard key={i === 0 ? date : e.id} date={date} entry={e} today={today} onEntryChange={onEntryChange} showRating={i === 0} continued={i > 0}
-          startEditing={e.id === fresh || e.id === edit || (i === 0 && edit === '1')} />
+          separate={separate} addPart={e.id === edit ? part : undefined}
+          startEditing={e.id === edit || (i === 0 && edit === '1')} />
       ))}
-      {!!entries?.length && (
-        <div className={styles.add}>
-          <button type="button" className="btn" onClick={() => void addEntry()} disabled={adding}>
-            <Icon name="plus" size={18} /> Add another entry for this day
-          </button>
-        </div>
-      )}
 
       {entries !== undefined && <Backlinks entryKey={date} />}
 

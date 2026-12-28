@@ -27,7 +27,7 @@ export interface DraftInput {
 
 export interface StoredDraft extends Omit<DraftInput, 'text'> { keyId: string; savedAt: number; wrappedKey: string; iv: string; data: string }
 interface StoredKey { keyId: string; publicKey: string; savedAt: number }
-export interface DraftResult { id: string; status: 'saved' | 'unchanged' | 'new' | 'history' | 'later' | 'unreadable'; label?: string | null }
+export interface DraftResult { id: string; status: 'saved' | 'unchanged' | 'new' | 'added' | 'history' | 'later' | 'unreadable'; label?: string | null }
 
 const DB_NAME = 'journal-offline';
 let dbPromise: Promise<IDBDatabase> | null = null;
@@ -182,7 +182,7 @@ export const offlineDrafts = {
 
 /** What to tell the person after drafts were sent (null when there's nothing worth saying). */
 export function syncMessage(results: DraftResult[]): string | null {
-  const saved = results.filter(r => r.status === 'saved' || r.status === 'new');
+  const saved = results.filter(r => ['saved', 'new', 'added'].includes(r.status));
   const history = results.filter(r => r.status === 'history');
   const unreadable = results.filter(r => r.status === 'unreadable');
   const lines: string[] = [];

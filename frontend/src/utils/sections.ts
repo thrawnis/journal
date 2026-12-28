@@ -1,4 +1,4 @@
-import type { JournalColor, TagSummary } from '../api/types';
+import type { Entry, JournalColor, TagSummary } from '../api/types';
 import { fold } from './wildcard';
 
 /**
@@ -83,6 +83,25 @@ export function separateHashtags(text: string, journals: HashJournal[]): string 
     after = !!marker;
   }
   return out.join('\n');
+}
+
+/** The text with a new part for a journal started at the end, or null when that's where writing at the end goes already. */
+export function startPart(content: string, journals: HashJournal[], name: string, ticked: boolean): string | null {
+  const last = splitSections(content, journals).at(-1);
+  const there = last?.journals.length ? last.journals.some(j => fold(j.name) === fold(name)) : ticked;
+  return there ? null : `${content.trimEnd()}\n\n${hashtagLine([name])}\n`.trimStart();
+}
+
+/** Days that still have separate entries from before a day had one (entries in private journals are apart). */
+export function separateDays(entries: Entry[], tags: TagSummary[]): Set<string> {
+  const hidden = new Set(tags.filter(t => t.private).map(t => t.id));
+  const seen = new Set<string>(), several = new Set<string>();
+  for (const e of entries) {
+    if (e.precision !== 'day' || e.tags.some(t => hidden.has(t.id))) continue;
+    if (seen.has(e.date)) several.add(e.date);
+    seen.add(e.date);
+  }
+  return several;
 }
 
 /**

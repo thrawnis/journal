@@ -10,7 +10,7 @@ namespace Journal.Services;
 /// <summary>A draft as the device keeps it: sealed with the account's drafts public key (see <see cref="OfflineDrafts"/>).</summary>
 public record SealedDraft(string? Id, string? Key, string? Period, int BaseVersion, string? WrappedKey, string? Iv, string? Data, string? KeyId);
 
-/// <summary>What became of a draft: saved, unchanged, new (made as an entry of its own), history (kept in the entry's
+/// <summary>What became of a draft: saved, unchanged, new (made as an entry of its own), added (to the entry its day already had), history (kept in the entry's
 /// history, not saved over a newer version), later (its entry is in a private journal that isn't shown now: keep it), or unreadable.</summary>
 public record DraftResult(string Id, string Status, string? Label = null);
 
@@ -20,7 +20,7 @@ public record DraftResult(string Id, string Status, string? Label = null);
 /// A device can write drafts but never read them back; only the server, with the private key (kept encrypted with the
 /// account's own key), opens them, when they're sent, and saves them like any edit: never over a newer version.
 /// </summary>
-public class OfflineDrafts(AppDbContext db, EntryService entries)
+public class OfflineDrafts(AppDbContext db, EntryService entries, DayCombiner days)
 {
     public const int MaxPerSync = 50, MaxDataChars = 3_000_000;
 
@@ -97,8 +97,7 @@ public class OfflineDrafts(AppDbContext db, EntryService entries)
         {
             if (!Period.TryParse(d.Key[4..], out var p)) return new DraftResult(id, "unreadable");
             if (EntryService.Normalize(text).Length == 0) return new DraftResult(id, "unchanged");
-            var made = await entries.CreateAsync(userId, p, null, text, reason: "offline");
-            return new DraftResult(id, "new", Period.Of(made).Label);
+            return await NewAsync(userId, id, p, text);
         }
         if (!EntryRef.TryParse(d.Key, out var r)) return new DraftResult(id, "unreadable");
         var res = await entries.SaveAsync(userId, r, text, d.BaseVersion, reason: "offline");
@@ -108,12 +107,9 @@ public class OfflineDrafts(AppDbContext db, EntryService entries)
         if (res.Entry is { } current)
         {
             if (entries.Decrypt(key, current) == EntryService.Normalize(text)) return new DraftResult(id, "unchanged", Period.Of(current).Label);
-            // A blank day written in elsewhere meanwhile: the draft becomes another entry that day.
+            // A blank day written in elsewhere meanwhile: the draft is added to what's there.
             if (r.Date is not null && d.BaseVersion == 0)
-            {
-                var made = await entries.CreateAsync(userId, Period.Of(current), null, text, reason: "offline");
-                return new DraftResult(id, "new", Period.Of(made).Label);
-            }
+                return await NewAsync(userId, id, Period.Of(current), text);
             await entries.KeepAsRevisionAsync(current, text, "offline");
             return new DraftResult(id, "history", Period.Of(current).Label);
         }
@@ -123,7 +119,15 @@ public class OfflineDrafts(AppDbContext db, EntryService entries)
             return new DraftResult(id, "later");
         if (EntryService.Normalize(text).Length == 0) return new DraftResult(id, "unchanged");
         var where = period.Start != default ? period : new Period(DateOnly.FromDateTime(DateTime.UtcNow), DatePrecision.Day);
-        var fresh = await entries.CreateAsync(userId, where, null, text, reason: "offline");
-        return new DraftResult(id, "new", Period.Of(fresh).Label);
+        return await NewAsync(userId, id, where, text);
+    }
+
+    /// <summary>A new entry, or for a day that has one, the writing added to it (once, if the draft is sent again).</summary>
+    private async Task<DraftResult> NewAsync(string userId, string id, Period p, string text)
+    {
+        if (p.IsDay && await days.TakenByAsync(userId, p.Start, []) is { } there && await days.AddAsync(userId, there.Id, text, [], "offline") is not null)
+            return new DraftResult(id, "added", p.Label);
+        await entries.CreateAsync(userId, p, null, text, reason: "offline");
+        return new DraftResult(id, "new", p.Label);
     }
 }

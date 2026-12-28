@@ -10,7 +10,8 @@ import Icon from './Icon';
 
 /**
  * The top bar's "+": makes a new entry from any page, then opens it ready to
- * write. On the journal, a new entry goes in the journal being viewed.
+ * write. A day that's already written opens instead. On the journal, a new entry goes in the journal being viewed (in a
+ * day already written, as a new part under its hashtag).
  */
 export default function NewEntryButton({ className }: { className?: string }) {
   const [open, setOpen] = useState(false);
@@ -29,7 +30,7 @@ export default function NewEntryButton({ className }: { className?: string }) {
       </button>
       {open && (
         <PeriodDialog defaultDate={today} journal={journal} onClose={() => setOpen(false)}
-          onSaved={e => { setOpen(false); navigate(e.precision === 'day' ? `/day/${e.date}?edit=${e.id}` : `${entryPath(e)}?edit=1`); }} />
+          onSaved={(e, add) => { setOpen(false); navigate(e.precision === 'day' ? `/day/${e.date}?edit=${e.id}${add?.journal && !add.journal.private ? `&part=${add.journal.id}` : ''}` : `${entryPath(e)}?edit=1`); }} />
       )}
     </>
   );

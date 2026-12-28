@@ -14,8 +14,8 @@ public record EntryDto(
 public record PhotoDto(Guid Id, int Width, int Height);
 public record VoiceNoteDto(Guid Id, int Seconds, string ContentType);
 
-public record CreateEntryRequest(string Period, string? Title, string? Content);
-public record SetPeriodRequest(string Period, string? Title);
+public record CreateEntryRequest(string Period, string? Title, string? Content, int? Journal = null);
+public record SetPeriodRequest(string Period, string? Title, bool Combine = false);
 
 public record SaveEntryRequest(string Content, int BaseVersion);
 public record SetTagsRequest(List<string> Names);

@@ -23,7 +23,7 @@ export default function DraftSync() {
       busy = true;
       try {
         const results = await offlineDrafts.sync();
-        if (results.some(r => r.status === 'saved' || r.status === 'new' || r.status === 'history')) draftsSynced.bump();
+        if (results.some(r => ['saved', 'new', 'added', 'history'].includes(r.status))) draftsSynced.bump();
         const msg = syncMessage(results);
         if (msg && !stopped) await alertDialog(msg, { title: 'Offline writing' });
       } catch { /* not reachable: try again later */ } finally { busy = false; }

@@ -84,7 +84,7 @@ export default function Trash() {
 
       {restored && (
         <p className="notice" role="status">
-          Restored {restored.name}{restored.merged ? ' — that day had new writing, so the restored text was added below it' : ''}.{' '}
+          Restored {restored.name}{restored.merged ? ' — that day has another entry now, so it was added to that one' : ''}.{' '}
           <Link to={restored.to}>Show it</Link>
         </p>
       )}

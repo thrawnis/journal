@@ -50,7 +50,7 @@ public class TrashTests(TestApp app)
     }
 
     [Fact]
-    public async Task RestoringADayWrittenInAgainKeepsBothAsSeparateEntries()
+    public async Task RestoringADayWrittenInAgainAddsItToThatEntry()
     {
         var u = await app.NewUserAsync();
         await Save(u, "2025-04-03", "Old words.");
@@ -60,11 +60,11 @@ public class TrashTests(TestApp app)
         var id = (await TrashList(u))[0].GetProperty("id").GetString();
 
         var r = await Json(await u.Client.PostAsync($"/api/trash/{id}/restore", null));
-        Assert.False(r.GetProperty("merged").GetBoolean());
+        Assert.True(r.GetProperty("merged").GetBoolean());
         Assert.Equal("old", r.GetProperty("entry").GetProperty("tags")[0].GetProperty("name").GetString());
-        // A day can have several entries: nothing is overwritten or joined.
+        // A day has one entry: the old words join it, and nothing is overwritten.
         var day = (await Json(await u.Client.GetAsync("/api/entries/day/2025-04-03"))).EnumerateArray().Select(e => e.GetProperty("content").GetString()).ToList();
-        Assert.Equal(["Old words.\n", "New words.\n"], day);
+        Assert.Equal(["New words.\n\nOld words.\n"], day);
         Assert.Equal(0, (await TrashList(u)).GetArrayLength());
     }
 
@@ -148,10 +148,10 @@ public class TrashTests(TestApp app)
         await Save(u, "2025-05-05", "Second.");
         await u.Client.DeleteAsync("/api/entries/2025-05-05");
         Assert.Equal(2, (await TrashList(u)).GetArrayLength());
-        // Restoring both brings both back, as two entries for the day.
+        // Restoring both brings both back, in the day's one entry (the newest deleted is listed first).
         foreach (var x in (await TrashList(u)).EnumerateArray().Select(x => x.GetProperty("id").GetString()).ToList())
             Assert.Equal(HttpStatusCode.OK, (await u.Client.PostAsync($"/api/trash/{x}/restore", null)).StatusCode);
         var day = (await Json(await u.Client.GetAsync("/api/entries/day/2025-05-05"))).EnumerateArray().Select(e => e.GetProperty("content").GetString()).ToList();
-        Assert.Equal(["First.\n", "Second.\n"], day);
+        Assert.Equal(["Second.\n\nFirst.\n"], day);
     }
 }

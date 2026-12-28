@@ -8,8 +8,8 @@ namespace Journal.Services;
 
 /// <summary>
 /// What to do with an imported entry that matches one already in the journal (same dates and title)
-/// but doesn't repeat its text: keep both as separate entries, add to the existing one, replace its
-/// text, or skip the imported one. An imported entry whose text the journal already holds is never added again.
+/// but doesn't repeat its text: keep both (a day's text is added to its entry; range, month and year entries stay
+/// separate), add to the existing one, replace its text, or skip the imported one. An imported entry whose text the journal already holds is never added again.
 /// </summary>
 public enum ImportConflict { Separate, Append, Replace, Skip }
 
@@ -27,11 +27,12 @@ public record ImportResult(int Created, int Appended, int Replaced, int Skipped,
 /// imported text, otherwise (unless the user chose to keep both as separate
 /// entries) the oldest. An entry already holding the text is left as it is;
 /// another match is appended to, replaced (its old text kept as a revision) or
-/// skipped, as the user chose; anything unmatched becomes a new entry (a day can have several). Ratings
+/// skipped, as the user chose; anything unmatched becomes a new entry. A day has one entry, so its text is always
+/// added to that (under its journals' hashtags) unless it's to be replaced or skipped. Ratings
 /// belong to days and only fill in a day that has none. A dry run reports
 /// exactly what a real run would do.
 /// </summary>
-public class ImportService(AppDbContext db, EntryService entries, TagService tags, SectionKeeper sections, PhotoService photoService, VoiceNoteService voiceService)
+public class ImportService(AppDbContext db, EntryService entries, TagService tags, SectionKeeper sections, DayCombiner combiner, PhotoService photoService, VoiceNoteService voiceService)
 {
     public async Task<ImportResult> ApplyAsync(string userId, ImportParseResult parsed, ImportConflict conflict, bool dryRun)
     {
@@ -80,6 +81,17 @@ public class ImportService(AppDbContext db, EntryService entries, TagService tag
             && incomingPhotos[i].All(p => had.TryGetValue(entryId, out var hs) && hs.Contains(p.hash))
             && incomingVoice[i].All(v => hadVoice.TryGetValue(entryId, out var hs) && hs.Contains(v.hash));
 
+        // Each day's entries, as they are and as this import leaves them. Those in private journals are apart: only an imported
+        // entry that names the private journal goes with them.
+        var journalNames = await tags.NamesAsync(userId, key);
+        var hashtags = await tags.HashtagsAsync(userId, key);
+        var privateIds = journalNames.Journals.Keys.Except(hashtags.Values).ToHashSet();
+        var privateOf = (await db.EntryTags.AsNoTracking().Where(t => poolIds.Contains(t.EntryId) && privateIds.Contains(t.TagId)).Select(t => new { t.EntryId, t.TagId }).ToListAsync())
+            .ToLookup(t => t.EntryId, t => t.TagId);
+        var onDays = pool.Where(p => p.entry.Precision == DatePrecision.Day)
+            .Select(p => new DaySlot(p.entry.EntryDate, privateOf[p.entry.Id].ToHashSet()) { Entry = p.entry, Text = p.text }).ToList();
+        pool.RemoveAll(p => p.entry.Precision == DatePrecision.Day);
+
         var rated = (await entries.MoodsAsync(userId, parsed.Entries.Where(e => e.Mood is not null).Select(e => e.Date))).Keys.ToHashSet();
         int created = 0, appended = 0, replaced = 0, skipped = 0, unchanged = 0, photosAdded = 0, voiceAdded = 0;
         var days = new List<ImportDay>();
@@ -96,6 +108,7 @@ public class ImportService(AppDbContext db, EntryService entries, TagService tag
         var match = new (JournalEntry entry, string text, bool holds)?[parsed.Entries.Count];
         for (var i = 0; i < parsed.Entries.Count; i++)
         {
+            if (parsed.Entries[i].Period.IsDay) continue;
             var incoming = EntryService.Normalize(parsed.Entries[i].Markdown);
             var at = pool.FindIndex(p => Fits(parsed.Entries[i], p.entry, p.title)
                 && (Holds(p.text, incoming) || (incoming.Length == 0 && HasPhotos(i, p.entry.Id))));
@@ -105,7 +118,7 @@ public class ImportService(AppDbContext db, EntryService entries, TagService tag
         }
         for (var i = 0; i < parsed.Entries.Count && conflict != ImportConflict.Separate; i++)
         {
-            if (match[i] is not null) continue;
+            if (match[i] is not null || parsed.Entries[i].Period.IsDay) continue;
             var at = pool.FindIndex(p => Fits(parsed.Entries[i], p.entry, p.title));
             if (at < 0) continue;
             match[i] = (pool[at].entry, pool[at].text, false);
@@ -125,6 +138,23 @@ public class ImportService(AppDbContext db, EntryService entries, TagService tag
             var currentText = match[n]?.text ?? "";
             var holds = match[n]?.holds == true;
 
+            DaySlot? slot = null;
+            if (period.IsDay)
+            {
+                var privates = (item.Journals ?? []).Select(j => journalNames.FirstOrDefault(x => privateIds.Contains(x.Key) && x.Value.Equals(j.Name, StringComparison.OrdinalIgnoreCase)).Key)
+                    .Where(privateIds.Contains).ToHashSet();
+                var there = onDays.Where(d => d.Date == period.Start).ToList();
+                bool HasMedia(DaySlot d) => d.Entry is { } x && HasPhotos(n, x.Id);
+                slot = there.Find(d => incoming.Length > 0 ? DayCombiner.Holds(d.Text, incoming, hashtags) : HasMedia(d));
+                holds = slot is not null;
+                slot ??= there.Find(d => privates.Count > 0 ? d.Private.Overlaps(privates) : d.Private.Count == 0);
+                if (slot is null) onDays.Add(slot = new DaySlot(period.Start, privates));
+                current = slot.Entry;
+                currentText = slot.Text;
+            }
+            // Text that's part of a day's entry goes with its journals by hashtag, not by ticking the whole entry.
+            var part = slot is not null && currentText.Trim().Length > 0 && currentText.Trim() != incoming.Trim();
+
             string action;
             string? newText;
             // Photos the entry doesn't have yet (all of them, for a new entry).
@@ -134,27 +164,46 @@ public class ImportService(AppDbContext db, EntryService entries, TagService tag
             var nothing = incoming.Length == 0 && item.Tags.Count == 0 && !marks && (period.IsDay || title.Length == 0 || current is not null);
             if (nothing && newRating) { action = "rated"; newText = null; appended++; }
             else if (nothing) { action = "empty"; newText = null; skipped++; }
-            else if (current is null || (currentText.Length == 0 && incoming.Length > 0)) { action = "create"; newText = incoming; created++; }
+            else if (current is null && slot is not { Touched: true } || (currentText.Length == 0 && incoming.Length > 0)) { action = "create"; newText = incoming; created++; }
             else if ((incoming.Length == 0 || holds) && newPhotos.Count + newVoice.Count > 0 && conflict != ImportConflict.Skip) { action = "photos"; newText = null; appended++; }
             else if (incoming.Length == 0 || holds) { action = "unchanged"; newText = null; unchanged++; }
+            // (Two of the file's entries for one day are always both kept.)
+            else if (slot is { Touched: true }) { action = "append"; newText = incoming; appended++; }
             else if (conflict == ImportConflict.Skip) { action = "skip"; newText = null; skipped++; }
             else if (conflict == ImportConflict.Replace) { action = "replace"; newText = incoming; replaced++; }
-            else { action = "append"; newText = currentText.TrimEnd() + "\n\n" + incoming; appended++; }
+            else { action = "append"; newText = slot is not null ? incoming : currentText.TrimEnd() + "\n\n" + incoming; appended++; }
             if (action is "skip" or "unchanged" or "empty" or "rated") { newPhotos.Clear(); newVoice.Clear(); }
             photosAdded += newPhotos.Count;
             voiceAdded += newVoice.Count;
 
             days.Add(new ImportDay(period.Key, MarkdownText.WordCount(incoming), action, item.Tags.Count, Preview(incoming),
                 item.Precision.ToString().ToLowerInvariant(), title.Length > 0 ? title : null, item.Ref, newPhotos.Count, newVoice.Count));
+            if (slot is not null && action is "create" or "append" or "replace" or "photos")
+            {
+                if (action is "append") slot!.Text = slot.Text.TrimEnd() + "\n\n" + incoming;
+                else if (action is not "photos") slot!.Text = incoming;
+                slot!.Touched = true;
+            }
             if (dryRun) continue;
             if (newRating) await entries.SetMoodAsync(userId, period.Start, mood, onlyIfUnrated: true);
             if (action is "empty" or "rated") continue;
 
             EntryRef target;
-            if (current is null)
+            if (slot is not null && action == "append" && current is not null)
+            {
+                // Its journals first, so the text can go under their hashtags.
+                var ids = (await JournalTagsAsync(userId, key, item)).Select(t => t.Id).ToList();
+                await db.SaveChangesAsync();
+                var named = JournalSections.Named(incoming, await tags.HashtagsAsync(userId, key));
+                await combiner.AddAsync(userId, current.Id, incoming, ids.Where(i => !named.Contains(i)).ToList(), "import");
+                target = EntryRef.Of(current.Id);
+                newText = null;
+            }
+            else if (current is null)
             {
                 var made = await entries.CreateAsync(userId, period, title, newText, reason: "import");
                 target = EntryRef.Of(made.Id);
+                if (slot is not null) slot.Entry = made;
                 newText = null;
             }
             else target = EntryRef.Of(current.Id);
@@ -169,7 +218,7 @@ public class ImportService(AppDbContext db, EntryService entries, TagService tag
                 }
             }
             if (action is not "skip" && (item.Tags.Count > 0 || item.Summary is not null || marks))
-                await AddTagsAndSummaryAsync(userId, key, item, target);
+                await AddTagsAndSummaryAsync(userId, key, item, target, tickJournals: !part || action == "replace");
             if (newPhotos.Count > 0 && await target.In(db.Entries, userId).FirstOrDefaultAsync() is { } holder)
             {
                 var last = await db.EntryPhotos.Where(p => p.EntryId == holder.Id).Select(p => (int?)p.Position).MaxAsync() ?? -1;
@@ -189,17 +238,21 @@ public class ImportService(AppDbContext db, EntryService entries, TagService tag
         return new ImportResult(created, appended, replaced, skipped, unchanged, days, warnings, dryRun, photosAdded, templatesAdded, voiceAdded);
     }
 
+    /// <summary>A day's entry (or the one this import makes, or in a dry run would make), with its text so far.</summary>
+    private sealed class DaySlot(DateOnly date, HashSet<int> inPrivate)
+    {
+        public DateOnly Date => date;
+        public HashSet<int> Private => inPrivate;
+        public JournalEntry? Entry;
+        public string Text = "";
+        public bool Touched;
+    }
+
     private bool _madeJournals;
 
-    private async Task AddTagsAndSummaryAsync(string userId, UserKey key, ImportedEntry item, EntryRef target)
+    /// <summary>The journals an imported entry is in: made if missing, in the color the file gives. Saved by the caller.</summary>
+    private async Task<List<Tag>> JournalTagsAsync(string userId, UserKey key, ImportedEntry item)
     {
-        var entry = await target.In(db.Entries.Include(e => e.Tags).Include(e => e.Ai), userId).FirstOrDefaultAsync();
-        if (entry is null) return;
-        // A star is added (never removed).
-        if (item.Starred) entry.Starred = true;
-        // Blurring too: an import never shows what was blurred.
-        if (item.Blurred) entry.Blurred = true;
-        // Journals: made if missing (in the color the file gives), and the entry put in them.
         var journals = JournalImport.CleanJournals(item.Journals) ?? [];
         var journalTags = await tags.GetOrCreateAsync(userId, key, journals.Select(j => j.Name));
         foreach (var t in journalTags)
@@ -211,6 +264,19 @@ public class ImportService(AppDbContext db, EntryService entries, TagService tag
                 t.Color = journals.FirstOrDefault(j => j.Name.Equals(key.Decrypt(t.NameEncrypted, Purpose.TagName), StringComparison.OrdinalIgnoreCase))?.Color
                     ?? Journals.DefaultColor;
             }
+        return journalTags;
+    }
+
+    private async Task AddTagsAndSummaryAsync(string userId, UserKey key, ImportedEntry item, EntryRef target, bool tickJournals)
+    {
+        var entry = await target.In(db.Entries.Include(e => e.Tags).Include(e => e.Ai), userId).FirstOrDefaultAsync();
+        if (entry is null) return;
+        // A star is added (never removed).
+        if (item.Starred) entry.Starred = true;
+        // Blurring too: an import never shows what was blurred.
+        if (item.Blurred) entry.Blurred = true;
+        // Journals: made if missing, and the entry put in them (only its part is, when it was added to a day's entry).
+        var journalTags = tickJournals ? await JournalTagsAsync(userId, key, item) : [];
         var found = journalTags.Concat(await tags.GetOrCreateAsync(userId, key, item.Tags)).DistinctBy(t => t.Id);
         foreach (var t in found)
             if (entry.Tags.All(x => x.TagId != t.Id) && entry.Tags.Count < TagService.MaxPerEntry)

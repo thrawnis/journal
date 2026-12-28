@@ -40,7 +40,7 @@ describe('Trash page', () => {
     const item = (await screen.findByText('Walked to the lake.')).closest('li')!;
     await user.click(within(item).getByRole('button', { name: /Restore/ }));
     expect(trashApi.restore).toHaveBeenCalledWith('a');
-    expect(await screen.findByRole('status')).toHaveTextContent(/restored text was added below it/);
+    expect(await screen.findByRole('status')).toHaveTextContent(/so it was added to that one/);
     expect(screen.queryByText('Walked to the lake.')).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Show it' })).toHaveAttribute('href', '/?date=2025-04-02');
   });

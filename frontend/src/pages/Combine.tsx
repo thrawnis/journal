@@ -92,7 +92,7 @@ export default function Combine() {
       <p><Link to="/settings/journals">← Journals</Link></p>
       <h1>One entry a day</h1>
       <p>
-        These days have several entries. Each can become one entry, with every journal's writing under its own hashtag. Your words
+        A day has one entry now, but these days still have several, from before. Each can become one entry, with every journal's writing under its own hashtag. Your words
         aren't changed, only put together; photos, voice notes, stars and tags come along.
       </p>
       <p className="hint">Entries in private journals are left out, and so are entries for a range of days, a month or a year. Earlier versions stay with the separate entries in the Trash.</p>

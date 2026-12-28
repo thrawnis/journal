@@ -21,7 +21,7 @@ Entries are stored as Markdown, so they stay portable.
   the app opens without a connection, you can still write a new entry.
 - **Export and import** as Word (.docx), Markdown, plain text, a zip of one
   Markdown file per day (works with Obsidian), or JSON. Every export can be
-  imported back. A day can have several separate entries, and entries can
+  imported back. A day has one entry, and entries can
   also cover a range of days (a trip, a busy week) or just a month or a year
   (with a title), for memories without an exact day; imports read date ranges
   as range entries and mark headings with only part of a date for review. Templates show the structure imports read, every entry can be

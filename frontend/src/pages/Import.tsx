@@ -32,7 +32,7 @@ type Step =
 
 /** What the import will do with an included row, from the server's dry run. */
 const actionText: Record<string, string> = {
-  create: 'New entry', append: 'Added to the end of an existing entry', replace: 'Replaces an existing entry', skip: 'Skipped: an entry is already there',
+  create: 'New entry', append: "Added to that day's entry", replace: 'Replaces an existing entry', skip: 'Skipped: an entry is already there',
   unchanged: 'Already in your journal', rated: "Adds the day's rating", empty: 'Nothing to import', photos: 'Adds photos or voice notes to an existing entry',
 };
 const reasonText: Record<LeftOutReason, string> = {
@@ -44,9 +44,8 @@ const autoText: Record<LeftOutReason, (one: boolean) => string> = {
   inJournal: one => (one ? 'is already in your journal' : 'are already in your journal'),
 };
 const CONFLICTS: { value: ImportConflict; label: string; help: string }[] = [
-  { value: 'separate', label: 'Keep both', help: 'Add it as a separate entry. Nothing already in your journal changes.' },
-  { value: 'append', label: 'Add to the existing entry', help: 'Put the imported text at the end of the entry that is there.' },
-  { value: 'skip', label: 'Keep only the existing entry', help: "Don't import it." },
+  { value: 'separate', label: 'Keep both', help: "A day has one entry, so its text is added to that, under its journal's hashtag. Entries for a range of days, a month or a year stay separate." },
+  { value: 'skip', label: 'Keep only what is there', help: "Don't import it." },
   { value: 'replace', label: 'Replace the existing entry', help: "Use the imported text instead. The old text stays in that entry's earlier versions." },
 ];
 const plural = (n: number, one: string, many: string) => `${n.toLocaleString()} ${n === 1 ? one : many}`;

@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
@@ -64,6 +65,18 @@ public class TestApp : WebApplicationFactory<Program>, IAsyncLifetime
     {
         using var scope = Services.CreateScope();
         return f(scope.ServiceProvider);
+    }
+
+    /// <summary>A second entry for a day, as days could have before they had just one: made on a spare date, then dated by hand.</summary>
+    public async Task<string> ExtraEntryAsync(User u, string date, string? content = null)
+    {
+        var spare = new DateOnly(1850, 1, 1);
+        while (await WithDb(db => db.Entries.IgnoreQueryFilters().AnyAsync(e => e.UserId == u.UserId && e.EntryDate == spare))) spare = spare.AddDays(1);
+        var r = await u.Client.PostAsJsonAsync("/api/entries", new { period = spare.ToString("yyyy-MM-dd"), content });
+        var id = (await r.Content.ReadFromJsonAsync<System.Text.Json.JsonElement>()).GetProperty("id").GetGuid();
+        var day = DateOnly.Parse(date);
+        await WithDb(db => db.Entries.Where(e => e.Id == id).ExecuteUpdateAsync(s => s.SetProperty(e => e.EntryDate, day).SetProperty(e => e.PeriodEnd, day)));
+        return id.ToString();
     }
 
     public async Task<T> WithDb<T>(Func<AppDbContext, Task<T>> f)

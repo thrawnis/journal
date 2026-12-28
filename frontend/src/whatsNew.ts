@@ -14,6 +14,15 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    date: '2026-12-28',
+    items: [
+      'A day now has one entry, divided between your journals by hashtags like #Work. The + button opens a day you\'ve already written so you can add to it, and when you\'re viewing one journal it starts a part for that journal.',
+      'Anything that would have made a second entry for a day is added to the one that\'s there: an entry restored from the Trash, writing done offline, or an import. Moving an entry to a day that has one asks first.',
+      'Days that still have separate entries stay as they are until you combine them (Settings → Journals). A private journal\'s entries stay apart, so they can stay hidden.',
+      'A line now marks where each hashtag\'s part starts, in the journal\'s color, both reading and writing.',
+    ],
+  },
+  {
     date: '2026-12-27',
     items: [
       'Journal hashtags: one entry can now cover several journals. Put a journal\'s hashtag, like #Work, on a line of its own, and what\'s below it goes in that journal, up to the next hashtag. Type # on a new line (or use the # button) to pick a journal. Hashtags stand out in their journal\'s color, and viewing one journal shows just its part of each entry.',

@@ -9,7 +9,7 @@ namespace Journal.Services;
 /// <see cref="KeepDays"/> days, still encrypted, with their earlier versions,
 /// tags and AI data, and can be restored until then.
 /// </summary>
-public class Trash(AppDbContext db, TagService tags)
+public class Trash(AppDbContext db, TagService tags, DayCombiner days)
 {
     public const int KeepDays = 30;
 
@@ -25,14 +25,19 @@ public class Trash(AppDbContext db, TagService tags)
     public record RestoreResult(JournalEntry Entry, bool Merged);
 
     /// <summary>
-    /// Puts an entry back where it was. A day can have several entries, so one written
-    /// since never clashes with it: both stay, nothing is overwritten.
+    /// Puts an entry back where it was. When its day has another entry by now, it's added to that one (<c>Merged</c>),
+    /// with its photos, tags and earlier versions: nothing is overwritten.
     /// Null if there's no such entry in the user's Trash.
     /// </summary>
     public async Task<RestoreResult?> RestoreAsync(string userId, Guid id)
     {
         var e = await Of(userId).Include(x => x.Tags).Include(x => x.Photos).Include(x => x.VoiceNotes).FirstOrDefaultAsync(x => x.Id == id);
         if (e is null) return null;
+        if (e.Precision == DatePrecision.Day && await days.TakenByAsync(userId, e.EntryDate, await days.JournalsOfAsync(id)) is { } there)
+        {
+            db.ChangeTracker.Clear();
+            return await days.FoldAsync(userId, id, there.Id, "restore") is { } one ? new RestoreResult(one, true) : null;
+        }
         e.DeletedAt = null;
         await db.SaveChangesAsync();
         return new RestoreResult(e, false);

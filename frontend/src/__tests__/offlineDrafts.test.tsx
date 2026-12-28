@@ -81,6 +81,7 @@ describe('offline drafts', () => {
 
   it('words what happened', () => {
     expect(syncMessage([{ id: 'a', status: 'saved' }])).toMatch(/saved to your journal/);
+    expect(syncMessage([{ id: 'a', status: 'added' }])).toMatch(/saved to your journal/);
     expect(syncMessage([{ id: 'a', status: 'history', label: 'June 1, 2026' }])).toMatch(/June 1, 2026.*History/s);
     expect(syncMessage([{ id: 'a', status: 'unchanged' }, { id: 'b', status: 'later' }])).toBeNull();
   });

@@ -51,8 +51,8 @@ export const entriesApi = {
   revisions: (key: string) => api.get<Revision[]>(`/entries/${key}/revisions`).then(r => r.data),
   revision: (key: string, id: number) => api.get<{ id: number; savedAt: string; content: string }>(`/entries/${key}/revisions/${id}`).then(r => r.data),
   restore: (key: string, id: number) => api.post<Entry>(`/entries/${key}/revisions/${id}/restore`).then(r => r.data),
-  /** A new entry: `period` is a day ("2019-06-10", another entry for that day), a range ("2019-06-01/2019-06-05"), "2019-06" or "2019". */
-  create: (period: string, title: string, content?: string) => api.post<Entry>('/entries', { period, title, content }).then(r => r.data),
+  /** A new entry, in a journal if given: `period` is a day ("2019-06-10"; 409 when it has its entry, see `takenBy`), a range ("2019-06-01/2019-06-05"), "2019-06" or "2019". */
+  create: (period: string, title: string, journal?: number) => api.post<Entry>('/entries', { period, title, journal }).then(r => r.data),
   /** Every entry of one day, oldest first. */
   day: (date: string) => api.get<Entry[]>(`/entries/day/${date}`).then(r => r.data),
   /** The newest range, month or year entry with this title (what `[[Title]]` links to). */
@@ -62,7 +62,8 @@ export const entriesApi = {
   /** Every range, month and year entry, newest first. */
   periods: () => api.get<Entry[]>('/entries/periods').then(r => r.data),
   /** Moves an entry to another day, range, month or year, and sets its title (days have none). */
-  setPeriod: (id: string, period: string, title: string) => api.put<Entry>(`/entries/${id}/period`, { period, title }).then(r => r.data),
+  /** Moves an entry. To a day that has one: 409 (see `takenBy`), or with `combine` it becomes part of that one, which comes back. */
+  setPeriod: (id: string, period: string, title: string, combine = false) => api.put<Entry>(`/entries/${id}/period`, { period, title, combine }).then(r => r.data),
   /** How many range, month and year entries each range, month and year has ("2019-06-01/2019-06-05", "2019-06", "2019"), for the calendar. */
   periodDates: () => api.get<{ period: string; precision: 'range' | 'month' | 'year'; count: number }[]>('/entries/period-dates').then(r => r.data),
   dates: () => api.get<{ date: string; words: number }[]>('/entries/dates').then(r => r.data),
@@ -115,7 +116,7 @@ const audioExtension = (type: string) =>
 
 export const trashApi = {
   list: () => api.get<TrashedEntry[]>('/trash').then(r => r.data),
-  /** Puts an entry back; `merged` when its day had been written in again, so the text was added to it. */
+  /** Puts an entry back; `merged` when its day has another entry by now, so it was added to that one. */
   restore: (id: string) => api.post<{ entry: Entry; merged: boolean }>(`/trash/${id}/restore`).then(r => r.data),
   deleteForever: (id: string) => api.delete(`/trash/${id}`),
   empty: () => api.delete<{ deleted: number }>('/trash').then(r => r.data),

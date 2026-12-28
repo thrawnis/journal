@@ -7,7 +7,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Journal.Tests.Integration;
 
-/// <summary>Several equal entries on one day, and entries that cover a range of days.</summary>
+/// <summary>Separate entries on one day (from before a day had one), and entries that cover a range of days.</summary>
 [Collection("app")]
 public class RangeAndSameDayTests(TestApp app)
 {
@@ -39,16 +39,13 @@ public class RangeAndSameDayTests(TestApp app)
     }
 
     [Fact]
-    public async Task ADayCanHaveSeveralEqualEntries()
+    public async Task SeparateEntriesFromBeforeADayHadOneKeepWorking()
     {
         var u = await app.NewUserAsync();
         var first = await Save(u, "2025-03-01", "Morning.");
-        var second = await Create(u, "2025-03-01");
-        Assert.Equal("day", second.GetProperty("precision").GetString());
-        Assert.Equal(JsonValueKind.Null, second.GetProperty("title").ValueKind);   // days have no title
-        var id = second.GetProperty("id").GetString();
+        var id = await app.ExtraEntryAsync(u, "2025-03-01");
         await Save(u, id!, "Evening.", 1);
-        await Create(u, "2025-03-01", content: "Night.");
+        await app.ExtraEntryAsync(u, "2025-03-01", "Night.");
 
         Assert.Equal(["Morning.", "Evening.", "Night."], await DayTexts(u, "2025-03-01"));
         // The feed shows each, newest made first within the day.
@@ -135,7 +132,7 @@ public class RangeAndSameDayTests(TestApp app)
     {
         var a = await app.NewUserAsync();
         await Save(a, "2025-09-01", "Morning.");
-        await Create(a, "2025-09-01", content: "Evening.");
+        await app.ExtraEntryAsync(a, "2025-09-01", "Evening.");
         await Create(a, "2025-09-10/2025-09-14", "Hiking — the north loop", "Tents.");
         await Create(a, "2025-12-28/2026-01-03", null, "Over new year.");
         await a.Client.PutAsJsonAsync("/api/entries/2025-09-01/mood", new { mood = 4 });
@@ -143,7 +140,7 @@ public class RangeAndSameDayTests(TestApp app)
         var bytes = await (await a.Client.GetAsync($"/api/export?format={format}")).Content.ReadAsByteArrayAsync();
         var b = await app.NewUserAsync();
         Assert.Equal(HttpStatusCode.OK, (await Import(b, $"j.{format}", bytes)).StatusCode);
-        Assert.Equal(["Morning.", "Evening."], await DayTexts(b, "2025-09-01"));
+        Assert.Equal(["Morning.\n\nEvening."], await DayTexts(b, "2025-09-01"));   // imported as the day's one entry
         var ranges = (await Json(await b.Client.GetAsync("/api/entries/periods"))).EnumerateArray()
             .Select(e => (e.GetProperty("period").GetString(), e.GetProperty("title").GetString())).OrderBy(x => x.Item1).ToList();
         Assert.Equal([("2025-09-10/2025-09-14", "Hiking — the north loop"), ("2025-12-28/2026-01-03", "")], ranges);
@@ -153,7 +150,7 @@ public class RangeAndSameDayTests(TestApp app)
         // Importing the same file again changes nothing.
         var again = await Json(await Import(b, $"j.{format}", bytes));
         Assert.Equal(0, again.GetProperty("created").GetInt32());
-        Assert.Equal(["Morning.", "Evening."], await DayTexts(b, "2025-09-01"));
+        Assert.Equal(["Morning.\n\nEvening."], await DayTexts(b, "2025-09-01"));   // imported as the day's one entry
     }
 
     [Fact]
@@ -163,15 +160,15 @@ public class RangeAndSameDayTests(TestApp app)
         await Save(u, "2025-02-02", "Already here.");
         var file = Encoding.UTF8.GetBytes("# 2025-02-02\n\nSomething new.\n\n# 2025-02-02\n\nAlready here.\n");
         var preview = await Json(await Import(u, "j.md", file, preview: true));
-        Assert.Equal(["create", "unchanged"], preview.GetProperty("days").EnumerateArray().Select(d => d.GetProperty("action").GetString()));
+        Assert.Equal(["append", "unchanged"], preview.GetProperty("days").EnumerateArray().Select(d => d.GetProperty("action").GetString()));
         Assert.Equal(["Already here."], await DayTexts(u, "2025-02-02"));
 
         await Import(u, "j.md", file);
-        Assert.Equal(["Already here.", "Something new."], await DayTexts(u, "2025-02-02"));
+        Assert.Equal(["Already here.\n\nSomething new."], await DayTexts(u, "2025-02-02"));
     }
 
     [Fact]
-    public async Task SeparateKeepsNewTextAsItsOwnEntryAndHandsBackEachRowsRef()
+    public async Task KeepingBothAddsNewTextToTheDayAndHandsBackEachRowsRef()
     {
         var u = await app.NewUserAsync();
         await Save(u, "2025-04-04", "Kept as it is.");
@@ -187,11 +184,11 @@ public class RangeAndSameDayTests(TestApp app)
         var bytes = Encoding.UTF8.GetBytes(json);
         var preview = await Json(await Import(u, "r.json", bytes, preview: true, conflict: "separate"));
         var rows = preview.GetProperty("days").EnumerateArray().ToDictionary(d => d.GetProperty("ref").GetString()!, d => d.GetProperty("action").GetString());
-        Assert.Equal(new Dictionary<string, string?> { ["r1"] = "unchanged", ["r2"] = "create", ["r3"] = "create" }, rows);
+        Assert.Equal(new Dictionary<string, string?> { ["r1"] = "unchanged", ["r2"] = "append", ["r3"] = "create" }, rows);
 
         await Import(u, "r.json", bytes, conflict: "separate");
-        Assert.Equal(["Kept as it is.", "Something else."], await DayTexts(u, "2025-04-04"));
-        // Appending instead adds the new text to the day's entry.
+        Assert.Equal(["Kept as it is.\n\nSomething else."], await DayTexts(u, "2025-04-04"));
+        // Appending adds the new text to the day's entry.
         var other = await app.NewUserAsync();
         await Save(other, "2025-04-04", "Kept as it is.");
         await Save(other, "2025-04-06", "Before.");

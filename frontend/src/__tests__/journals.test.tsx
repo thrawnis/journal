@@ -89,14 +89,13 @@ describe('journals', () => {
     const user = userEvent.setup();
     const made = makeEntry('2026-06-01', '', 0, { id: 'n1' });
     const tagged = { ...made, tags: [{ id: 9, name: 'Travel', source: 'user' as const, journal: true, color: 'teal' as const }] };
-    vi.mocked(entriesApi.create).mockResolvedValue(made);
-    vi.mocked(entriesApi.setTags).mockResolvedValue(tagged);
+    vi.mocked(entriesApi.create).mockResolvedValue(tagged);
     const onSaved = vi.fn();
     renderApp(<PeriodDialog defaultDate="2026-06-01" journal={travel} onClose={() => {}} onSaved={onSaved} />);
     expect(screen.getByRole('checkbox', { name: /Put it in the Travel journal/ })).toBeChecked();
     await user.click(screen.getByRole('button', { name: 'Create' }));
     await waitFor(() => expect(onSaved).toHaveBeenCalledWith(tagged));
-    expect(entriesApi.setTags).toHaveBeenCalledWith('n1', ['Travel']);
+    expect(entriesApi.create).toHaveBeenCalledWith('2026-06-01', '', 9);
   });
 
   it('leaves a new entry out of the journal being viewed when that is unticked', async () => {
@@ -108,7 +107,7 @@ describe('journals', () => {
     await user.click(screen.getByRole('checkbox', { name: /Put it in the Travel journal/ }));
     await user.click(screen.getByRole('button', { name: 'Create' }));
     await waitFor(() => expect(onSaved).toHaveBeenCalledWith(made));
-    expect(entriesApi.setTags).not.toHaveBeenCalled();
+    expect(entriesApi.create).toHaveBeenLastCalledWith('2026-06-01', '', undefined);
   });
 
   it('switches the feed between all journals and one', async () => {

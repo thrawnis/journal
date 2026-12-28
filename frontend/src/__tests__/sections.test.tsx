@@ -6,17 +6,18 @@ import DayCard from '../components/DayCard';
 import Editor from '../components/Editor';
 import TagEditor from '../components/TagEditor';
 import Combine from '../pages/Combine';
+import PeriodDialog from '../components/PeriodDialog';
 import { editorExtensions, roundTrip } from '../components/editorExtensions';
 import { entriesApi, journalsApi, tagsApi } from '../api/journal';
 import type { CombineDay, TagSummary } from '../api/types';
 import { renderMarkdown } from '../utils/markdown';
-import { hashtagLine, journalPart, separateHashtags, splitSections } from '../utils/sections';
+import { hashtagLine, journalPart, separateDays, startPart, separateHashtags, splitSections } from '../utils/sections';
 import { tagStore } from '../utils/tagStore';
 import { makeEntry, renderApp } from '../test/render';
 
 vi.mock('../api/journal', () => ({
   journalsApi: { combinePreview: vi.fn(), combine: vi.fn(), undoCombine: vi.fn() },
-  entriesApi: { setTags: vi.fn(), get: vi.fn() },
+  entriesApi: { setTags: vi.fn(), get: vi.fn(), save: vi.fn(), create: vi.fn(), setPeriod: vi.fn() },
   tagsApi: { list: vi.fn() },
   aiApi: {}, photosApi: {}, voiceApi: {}, templatesApi: { list: vi.fn(async () => []) },
 }));
@@ -51,6 +52,29 @@ describe('journal hashtags', () => {
     expect(journalPart(t, J, 'Work', true)).toBe('Up early.\n\n#Work\n\nBudget.');
     expect(journalPart('No hashtags', J, 'Work', true)).toBeNull();
     expect(journalPart('#Work\n\nAll of it', J, 'Work', false)).toBeNull();
+  });
+
+  it('starts a journal\'s part at the end, unless writing there is in it already', () => {
+    expect(startPart('Up early.\n', J, 'Work', false)).toBe('Up early.\n\n#Work\n');
+    expect(startPart('Up early.\n', J, 'Work', true)).toBeNull();
+    expect(startPart('#Work\n\nBudget.\n', J, 'Work', false)).toBeNull();
+    expect(startPart('#Work\n\nBudget.\n\n#Family\n\nDinner.\n', J, 'Work', false)).toBe('#Work\n\nBudget.\n\n#Family\n\nDinner.\n\n#Work\n');
+    expect(startPart('', J, 'R&D_x', false)).toBe('#R&amp;D\\_x\n');
+  });
+
+  it('knows which days still have separate entries; private journals\' don\'t count', () => {
+    const hidden = makeEntry('2026-03-01', 'x', 1, { id: 'p', tags: [{ id: 4, name: 'Secret', source: 'user', journal: true }] });
+    const a = makeEntry('2026-03-01', 'a', 1, { id: 'a' }), b = makeEntry('2026-03-01', 'b', 1, { id: 'b' });
+    expect([...separateDays([a, hidden], [work, secret])]).toEqual([]);
+    expect([...separateDays([a, hidden, b], [work, secret])]).toEqual(['2026-03-01']);
+  });
+
+  it('opens a day already written with a new part for the journal, saved only once something is written', async () => {
+    const entry = makeEntry('2026-03-01', 'Up early.\n', 1, { id: 'e1' });
+    renderApp(<DayCard date="2026-03-01" entry={entry} today="2026-03-05" onEntryChange={() => {}} startEditing addPart={work} />);
+    const box = await screen.findByRole('textbox', { name: /Journal entry for/ });
+    await waitFor(() => expect([...box.querySelectorAll('p')].map(p => p.textContent)).toEqual(['Up early.', '#Work', '']));
+    expect(entriesApi.save).not.toHaveBeenCalled();
   });
 
   it('shows hashtags as colored labels, never from HTML in the writing', () => {
@@ -103,6 +127,35 @@ describe('journal hashtags', () => {
     await user.click(screen.getByRole('button', { name: /journal/i }));
     await user.click(screen.getByRole('menuitemcheckbox', { name: 'Family' }));
     expect(entriesApi.setTags).toHaveBeenLastCalledWith('2026-03-01', ['food', 'Family']);
+  });
+});
+
+describe('one entry a day', () => {
+  const taken = (entry: ReturnType<typeof makeEntry>) => ({ response: { status: 409, data: { code: 'day_taken', message: 'Taken.', entry } } });
+  const there = makeEntry('2026-03-01', 'Up early.\n', 3, { id: 'there' });
+
+  it('hands over the entry a day already has, with the journal to add to', async () => {
+    const user = userEvent.setup(), onSaved = vi.fn();
+    vi.mocked(entriesApi.create).mockRejectedValue(taken(there));
+    renderApp(<PeriodDialog defaultDate="2026-03-01" journal={work} onClose={() => {}} onSaved={onSaved} />);
+    await user.click(screen.getByRole('button', { name: 'Create' }));
+    await waitFor(() => expect(onSaved).toHaveBeenCalledWith(there, { journal: work }));
+  });
+
+  it('asks before an entry moved to a taken day becomes part of it', async () => {
+    const user = userEvent.setup(), onSaved = vi.fn();
+    const moving = makeEntry('2026-03-02', 'Call.\n', 1, { id: 'moving' });
+    vi.mocked(entriesApi.setPeriod).mockRejectedValueOnce(taken(there)).mockRejectedValueOnce(taken(there)).mockResolvedValue(there);
+    renderApp(<PeriodDialog entry={moving} defaultDate="2026-03-02" onClose={() => {}} onSaved={onSaved} />);
+    const date = screen.getByLabelText('Date');
+    await user.clear(date); await user.type(date, '2026-03-01');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Cancel' }));
+    expect(onSaved).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Add it' }));
+    await waitFor(() => expect(onSaved).toHaveBeenCalledWith(there));
+    expect(entriesApi.setPeriod).toHaveBeenLastCalledWith('moving', '2026-03-01', '', true);
   });
 });
 

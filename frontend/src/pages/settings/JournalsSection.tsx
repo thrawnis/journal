@@ -116,7 +116,7 @@ export default function JournalsSection() {
       {journals.length > 0 && (
         <p>
           One entry can also cover several journals: put a journal's hashtag, like <strong>#{journals.find(j => !j.private)?.name ?? 'Work'}</strong>, on
-          a line of its own, and what's below it goes in that journal, up to the next hashtag. Do you have days with separate entries?{' '}
+          a line of its own, and what's below it goes in that journal, up to the next hashtag. Do you have days with separate entries from before?{' '}
           <Link to="/combine">Combine them into one entry a day</Link>
         </p>
       )}

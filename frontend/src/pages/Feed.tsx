@@ -7,6 +7,7 @@ import { useAuth } from '../contexts/auth';
 import { useToday } from '../hooks/useToday';
 import { usePageTitle } from '../hooks/usePageTitle';
 import { buildFeed, gapText, mergeEntries } from '../utils/feed';
+import { separateDays } from '../utils/sections';
 import { tagStore } from '../utils/tagStore';
 import { moodStore } from '../utils/moodStore';
 import { NO_FILTER, describeFilter, filterKey, isFiltered, parseFilter, withFilter } from '../utils/feedFilter';
@@ -241,6 +242,7 @@ function Feed() {
   }, [loadPeriodMarks, refreshStats]);
 
   const viewing = filter.journal === null ? undefined : tags.find(t => t.id === filter.journal);
+  const separate = separateDays(entries, tags);
   // Today's card is shown once the newest entries are loaded; the day a feed was opened at always has one.
   const items = buildFeed(entries, today, !filtered && !hasNewer, !filtered && anchor?.precision === 'day' ? anchor.start : undefined);
   const itemKeys = items.map(i => i.key).join('|');
@@ -347,7 +349,7 @@ function Feed() {
         {items.map((it, i) => it.kind === 'gap'
           ? <div key={it.key} className={styles.gap} aria-hidden="true">{gapText(it.days)}</div>
           : <DayCard key={it.key} date={it.date} entry={it.entry} today={today} onEntryChange={onEntryChange} linkDate highlightToday journal={viewing} showRating={it.firstOfDay}
-              continued={sameDayAbove(items, i)} />)}
+              continued={sameDayAbove(items, i)} separate={separate.has(it.date)} />)}
 
         {error && (
           <div className="notice notice-danger" role="alert">

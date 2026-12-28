@@ -43,6 +43,7 @@ public class TrashController(Trash trash, EntryService entries, TagService tags,
         Trash.RestoreResult? r;
         try { r = await trash.RestoreAsync(UserId, id); }
         catch (InvalidOperationException) { return Conflict(new { message = "That day changed while it was being restored. Try again." }); }
+        catch (ArgumentException) { return Problem400("That day has another entry now, and together they're too long for one."); }
         if (r is null) return NotFound();
         await audit.LogAsync(UserId, "ENTRY_RESTORED");
         var key = await entries.KeyAsync(UserId);

@@ -16,7 +16,7 @@ function decorate(doc: ProseNode): DecorationSet {
     const text = node.textBetween(0, node.content.size, '\n', '\n');
     const named = parseHashtags(text, journals, true);
     if (!named) return;
-    marks.push(Decoration.node(offset, offset + node.nodeSize, { class: 'journal-line' }));
+    marks.push(Decoration.node(offset, offset + node.nodeSize, { class: 'journal-line', 'data-color': validColor(named[0].color) }));
     let at = 0;
     for (const part of text.split(/(\s+(?=#))/)) {
       const j = part.startsWith('#') ? parseHashtags(part, journals, true)?.[0] : null;

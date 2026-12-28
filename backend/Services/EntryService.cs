@@ -251,7 +251,7 @@ public class EntryService(AppDbContext db, EncryptionService encryption, TagServ
 
     /// <summary>
     /// Saves an entry's text. <paramref name="baseVersion"/> is the version the edit started from (0 for a new day).
-    /// A day's first entry is created when first written (by date); any other entry is created with <see cref="CreateAsync"/>.
+    /// A day's entry is created when first written (by date); any other entry is created with <see cref="CreateAsync"/>.
     /// </summary>
     public async Task<SaveResult> SaveAsync(string userId, EntryRef r, string? content, int baseVersion, string reason = "edit")
     {
@@ -343,10 +343,11 @@ public class EntryService(AppDbContext db, EncryptionService encryption, TagServ
     }
 
     /// <summary>
-    /// Creates an entry: another one for a day, or one for a range, month or year (any number of each).
-    /// A title is optional (days have none); the text can be written later.
+    /// Creates an entry: a day's (the caller checked it has none, <see cref="DayCombiner.TakenByAsync"/>), or one for a range,
+    /// month or year (any number of each). A title is optional (days have none); the text can be written later.
+    /// It goes in <paramref name="journal"/>, or the person's default one.
     /// </summary>
-    public async Task<JournalEntry> CreateAsync(string userId, Period period, string? title, string? content, string reason = "edit")
+    public async Task<JournalEntry> CreateAsync(string userId, Period period, string? title, string? content, string reason = "edit", int? journal = null)
     {
         var key = await KeyAsync(userId);
         var text = Normalize(content);
@@ -360,7 +361,8 @@ public class EntryService(AppDbContext db, EncryptionService encryption, TagServ
             TitleEncrypted = t.Length == 0 ? "" : key.Encrypt(t, Purpose.EntryTitle),
         };
         period.ApplyTo(entry);
-        if (reason != "import") await PutInDefaultJournalAsync(entry);
+        if (journal is { } j) entry.Tags.Add(new EntryTag { EntryId = entry.Id, TagId = j, Source = TagSource.User });
+        else if (reason != "import") await PutInDefaultJournalAsync(entry);
         await SyncSectionsAsync(key, entry, text);
         db.Entries.Add(entry);
         await db.SaveChangesAsync();

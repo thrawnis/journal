@@ -1,8 +1,9 @@
 import { useState, type FormEvent } from 'react';
 import { entriesApi } from '../api/journal';
-import { errorMessage } from '../api/client';
+import { errorMessage, takenBy } from '../api/client';
+import { confirmDialog } from '../utils/dialogs';
 import type { Entry, Precision, TagSummary } from '../api/types';
-import { isValidDate } from '../utils/dates';
+import { isValidDate, longDate } from '../utils/dates';
 import { MAX_YEAR, MIN_YEAR, monthNames, rangeEnd, validPeriod, validYear } from '../utils/period';
 import Modal from './Modal';
 
@@ -13,9 +14,10 @@ const MIN_DATE = `${MIN_YEAR}-01-01`, MAX_DATE = `${MAX_YEAR}-12-31`;
 
 /**
  * When an entry is for, and its title: a day, a range of days, a month or a year.
- * Creates a new entry, or moves and retitles an existing one. Days have no title.
+ * Creates a new entry, or moves and retitles an existing one. Days have no title, and one entry: for a day already
+ * written, "New entry" hands over that one, and an entry moved there can become part of it.
  */
-export default function PeriodDialog({ entry, defaultDate, kinds = ['day', 'range', 'month', 'year'], initialKind, journal, onClose, onSaved }: {
+export default function PeriodDialog({ entry, defaultDate, kinds = ['day', 'range', 'month', 'year'], initialKind, journal, beforeSave, onClose, onSaved }: {
   /** The entry to change; a new one is made when absent. */
   entry?: Entry;
   /** yyyy-MM-dd: where a new entry starts (usually today). */
@@ -25,8 +27,11 @@ export default function PeriodDialog({ entry, defaultDate, kinds = ['day', 'rang
   initialKind?: Precision;
   /** The journal being viewed: a new entry goes in it unless that's unticked. */
   journal?: TagSummary;
+  /** Saves what's being written first; false when it couldn't be. */
+  beforeSave?: () => Promise<boolean>;
   onClose: () => void;
-  onSaved: (e: Entry) => void;
+  /** `add`: the day had this entry already, to add to; in the journal chosen, if any. */
+  onSaved: (e: Entry, add?: { journal?: TagSummary }) => void;
 }) {
   const start = entry?.date ?? defaultDate;
   const [kind, setKind] = useState<Precision>(entry?.precision ?? initialKind ?? kinds[0]);
@@ -57,14 +62,23 @@ export default function PeriodDialog({ entry, defaultDate, kinds = ['day', 'rang
       period = kind === 'year' ? year : `${year}-${String(month).padStart(2, '0')}`;
     }
     const t = kind === 'day' ? '' : title;
+    const chosen = journal && inJournal ? journal : undefined;
     setBusy(true); setError(undefined);
     try {
+      if (entry && beforeSave && !(await beforeSave())) { setError("What you just wrote isn't saved yet. Try again in a moment."); setBusy(false); return; }
       if (entry) { onSaved(await entriesApi.setPeriod(entry.id, period, t)); return; }
-      const made = await entriesApi.create(period, t);
-      // Put in the journal being viewed; the entry is kept even if that fails.
-      onSaved(journal && inJournal ? await entriesApi.setTags(made.id, [journal.name]).catch(() => made) : made);
+      onSaved(await entriesApi.create(period, t, chosen?.id));
     } catch (err) {
-      setError(errorMessage(err, entry ? "The entry couldn't be changed." : "The entry couldn't be made."));
+      let problem = err;
+      const there = takenBy(err);
+      if (there && !entry) { onSaved(there, { journal: chosen }); return; }
+      if (there && entry) {
+        setBusy(false);
+        if (!(await confirmDialog(`${longDate(there.date)} already has an entry. Make this one part of it?\n\nIts text, photos and tags are added to that entry, and this one is gone.`, { title: 'Add to that day?', confirmLabel: 'Add it' }))) return;
+        setBusy(true);
+        try { onSaved(await entriesApi.setPeriod(entry.id, period, t, true)); return; } catch (e) { problem = e; }
+      }
+      setError(errorMessage(problem, entry ? "The entry couldn't be changed." : "The entry couldn't be made."));
       setBusy(false);
     }
   };
@@ -76,7 +90,7 @@ export default function PeriodDialog({ entry, defaultDate, kinds = ['day', 'rang
         <button type="submit" form="period-form" className="btn btn-primary" disabled={busy}>{entry ? 'Save' : 'Create'}</button>
       </>}>
       <form id="period-form" onSubmit={e => void submit(e)}>
-        {!entry && <p className="hint" style={{ marginTop: 0 }}>A day can have as many entries as you like, and so can a range, a month or a year. Each stays separate.</p>}
+        {!entry && <p className="hint" style={{ marginTop: 0 }}>A day has one entry: if it's already written, it opens for you to add to. A range, a month or a year can have several.</p>}
         {shown.length > 1 && (
           <fieldset className="field" style={{ border: 0, padding: 0, margin: '0 0 12px' }}>
             <legend className="label">For</legend>

@@ -75,13 +75,14 @@ public class OfflineDraftTests(TestApp app)
         var history = await Json(await u.Client.GetAsync($"/api/entries/{id}/revisions"));
         Assert.Contains(history.EnumerateArray(), x => x.GetProperty("reason").GetString() == "offline");
 
-        // A new entry written offline, and a blank day someone wrote in meanwhile: entries of their own.
+        // A new entry written offline, and a blank day someone wrote in meanwhile, which it's added to (once).
         r = await SyncAsync(u,
             Seal(pub, keyId, "d3", "new:2026-03-02", 0, "Written on the train"),
             Seal(pub, keyId, "d4", "2026-03-01", 0, "Evening thoughts", "2026-03-01"));
-        Assert.Equal(["new", "new"], r.Select(x => x.GetProperty("status").GetString()));
+        r = [.. r, .. await SyncAsync(u, Seal(pub, keyId, "d4", "2026-03-01", 0, "Evening thoughts", "2026-03-01"))];
+        Assert.Equal(["new", "added", "added"], r.Select(x => x.GetProperty("status").GetString()));
         Assert.Single((await Json(await u.Client.GetAsync("/api/entries/day/2026-03-02"))).EnumerateArray());
-        Assert.Equal(2, (await Json(await u.Client.GetAsync("/api/entries/day/2026-03-01"))).GetArrayLength());
+        Assert.Equal("Morning, then rain\n\nEvening thoughts\n", Assert.Single((await Json(await u.Client.GetAsync("/api/entries/day/2026-03-01"))).EnumerateArray()).GetProperty("content").GetString());
 
         // A deleted entry's draft comes back as a new entry, so nothing is lost.
         await u.Client.DeleteAsync($"/api/entries/{id}");
