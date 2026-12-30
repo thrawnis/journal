@@ -137,7 +137,7 @@ export default function RemindersSection() {
                   <input id="reminder-time" className="input" type="time" required value={time ?? savedTime} disabled={!status.enabled}
                     onChange={e => setTime(e.target.value)} onBlur={saveTime}
                     onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); saveTime(); } }} />
-                  <p className="hint">Your time ({tz.replace(/_/g, ' ')}), give or take 5 minutes. Change the time zone under Appearance.</p>
+                  <p className="hint">Your time ({tz.replace(/_/g, ' ')}), give or take 5 minutes. Change the time zone under <Link to="/settings/profile">Profile</Link>.</p>
                 </div>
                 <div>
                   <label className="label" htmlFor="reminder-day">Remind me about</label>
