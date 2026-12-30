@@ -359,7 +359,7 @@ How it works for each person, in **Settings → Reminders**:
 
 1. They enter their address, and get a 6-digit code by email to confirm it.
 2. Reminders turn on once it's confirmed. They pick the time, to the minute;
-   the default is 9 am, in the time zone under Appearance.
+   the default is 9 am, in the time zone under Settings → Profile.
 3. At that time (within 5 minutes), if yesterday has no writing, one email is sent. It is sent
    once per day, and only for days after the account was created. People who'd rather be
    reminded the same day choose "Remind me about: the same day": then the email comes at
