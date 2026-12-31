@@ -36,6 +36,10 @@
   --shell-width: 1040px;
   --nav-height: 56px;
   --tabbar-height: 60px;
+  /* How tall controls are: ordinary ones, small ones, and chips. Bigger on touch screens (below), so use these, not fixed sizes. */
+  --ctl: 40px;
+  --ctl-sm: 32px;
+  --ctl-chip: 30px;
   color-scheme: light;
 }
 
@@ -63,6 +67,9 @@
     --journal-red: #ef9a92; --journal-orange: #f0ac78; --journal-amber: #e6c766; --journal-slate: #aab4c2;
   color-scheme: dark;
 }
+
+/* Fingers need more room than a mouse pointer. */
+@media (pointer: coarse) { :root { --ctl: 44px; --ctl-sm: 40px; --ctl-chip: 36px; } }
 
 html { font-size: 16px; -webkit-text-size-adjust: 100%; }
 html[data-font-size='small'] { font-size: 14px; }
@@ -101,7 +108,7 @@ img { max-width: 100%; }
 
 /* Shared controls (plain class names so every page looks the same). */
 .btn {
-  display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 40px; padding: 8px 16px;
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: var(--ctl); padding: 8px 16px;
   border-radius: 999px; border: 1px solid var(--border-strong); background: var(--surface); color: var(--text);
   font-weight: 600; font-size: 0.9375rem; cursor: pointer; text-decoration: none; white-space: nowrap;
   transition: background 0.12s, border-color 0.12s;
@@ -113,7 +120,7 @@ img { max-width: 100%; }
 .btn-danger { background: var(--danger); border-color: var(--danger); color: #fff; }
 .btn-ghost { border-color: transparent; background: transparent; }
 .btn-ghost:hover:not(:disabled) { background: var(--surface-2); border-color: transparent; }
-.btn-small { min-height: 32px; padding: 4px 12px; font-size: 0.875rem; }
+.btn-small { min-height: var(--ctl-sm); padding: 4px 12px; font-size: 0.875rem; }
 .btn-block { width: 100%; }
 
 .input, .select, .textarea {
@@ -125,6 +132,13 @@ img { max-width: 100%; }
 .label { display: block; font-weight: 600; font-size: 0.875rem; margin: 0 0 6px; }
 .hint { color: var(--muted); font-size: 0.8125rem; margin: 6px 0 0; }
 .field { margin-bottom: 16px; }
+.hint + .field, .hint + .btn { margin-top: 14px; }
+.hint .btn, .notice .btn { vertical-align: middle; }
+/* "← Journal" at the top of a page. */
+.back-link {
+  display: inline-flex; align-items: center; min-height: var(--ctl-sm); margin: 0 0 8px; font-size: 0.9375rem; font-weight: 600; text-decoration: none;
+}
+.back-link:hover { text-decoration: underline; }
 .error-text { color: var(--danger); font-size: 0.875rem; margin: 8px 0 0; }
 .notice { padding: 12px 14px; border-radius: var(--radius-sm); background: var(--accent-soft); font-size: 0.9375rem; }
 .notice-warn { background: var(--warn-soft); }
@@ -134,7 +148,7 @@ img { max-width: 100%; }
 .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .spacer { flex: 1; }
 
-.check { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; padding: 6px 0; }
+.check { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; padding: max(6px, calc((var(--ctl) - 24px) / 2)) 0; }
 .check input { width: 20px; height: 20px; margin: 2px 0 0; accent-color: var(--accent); flex: none; }
 
 .switch { position: relative; display: inline-block; width: 46px; height: 28px; flex: none; }
@@ -176,7 +190,12 @@ img { max-width: 100%; }
 .prose ul[data-type='taskList'] li > label { margin-top: 0.2em; }
 .prose ul[data-type='taskList'] li > div { flex: 1; }
 .prose ul[data-type='taskList'] li[data-checked='true'] > div { color: var(--muted); text-decoration: line-through; }
-.prose input[type=checkbox] { accent-color: var(--accent); width: 1em; height: 1em; }
+.prose input[type=checkbox] { accent-color: var(--accent); width: 1em; height: 1em; flex: none; margin: 0; }
+.prose li > input[type=checkbox] { position: relative; top: 0.15em; }
+@media (pointer: coarse) {
+  /* In the editor, a tick's box reaches as far as a finger does. */
+  .prose ul[data-type='taskList'] li > label { display: inline-flex; margin: -0.35em -0.4em -0.35em -0.5em; padding: 0.7em 0.5em; }
+}
 /* [[Links]] to other entries: in the reader (a.wiki-link) and as a chip in the editor (span.wiki-link). */
 .wiki-link {
   color: var(--accent); text-decoration: none; background: var(--accent-soft); border-radius: 4px; padding: 0 0.25em;

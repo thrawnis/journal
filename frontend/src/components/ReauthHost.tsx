@@ -72,7 +72,7 @@ function ReauthDialog({ reason }: { reason: string }) {
           <button type="button" className="btn btn-ghost" onClick={() => done(null)}>Cancel</button>
         </div>
         {others.length > 0 && (
-          <div className="row" style={{ marginTop: 12 }}>
+          <div className="row" style={{ margin: '12px 0 0 -12px' }}>
             {others.map(m => <button key={m} type="button" className="btn btn-small btn-ghost" onClick={() => { setMethod(m); setValue(''); setError(undefined); }}>{names[m]}</button>)}
           </div>
         )}

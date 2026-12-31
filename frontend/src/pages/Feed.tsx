@@ -310,13 +310,13 @@ function Feed() {
                 )}
             {!filtered && stats && <Goals goal={stats.goal} />}
           </div>
-          <div className="row">
+          <div className={`row ${styles.tools}`}>
             <JournalSwitcher value={filter.journal} onChange={journal => { setParams(withFilter(params, { ...filter, journal })); window.scrollTo(0, 0); }} />
             <FeedFilters filter={filter} aiOn={aiOn} onChange={f => { setParams(withFilter(params, f)); window.scrollTo(0, 0); }} />
             <PrivateToggle />
             <button type="button" className="btn" onClick={() => setCalendar(true)} aria-label="Go to a day" title="Go to a day"><Icon name="calendar" size={18} /> <span className={styles.wideOnly}>Go to a day</span></button>
             <Link className="btn" to="/periods" aria-label="Ranges, months & years" title="Entries for a range of days, a month or a year"><Icon name="list" size={18} /> <span className={styles.wideOnly}>Ranges &amp; months</span></Link>
-            {aiOn && <Link className="btn" to="/people" title="The people and places your journal mentions"><Icon name="user" size={18} /> People &amp; places</Link>}
+            {aiOn && <Link className="btn" to="/people" aria-label="People & places" title="The people and places your journal mentions"><Icon name="user" size={18} /> <span className={styles.wideOnly}>People &amp; places</span></Link>}
           </div>
         </div>
 

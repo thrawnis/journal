@@ -14,6 +14,15 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    date: '2026-12-31',
+    items: [
+      'Buttons, checkboxes, tags and menus are bigger and easier to tap on phones and tablets, and every screen has been tidied up for phones, tablets and computers.',
+      'In the year review, choose a month\'s name to open the review of that month.',
+      'Answers from Ask AI now show lists and bold words properly, instead of as stars and dashes.',
+      'Search results no longer show stray ">" marks from quotes.',
+    ],
+  },
+  {
     date: '2026-12-28',
     items: [
       'A day now has one entry, divided between your journals by hashtags like #Work. The + button opens a day you\'ve already written so you can add to it, and when you\'re viewing one journal it starts a part for that journal.',

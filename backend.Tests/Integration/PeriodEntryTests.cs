@@ -191,6 +191,19 @@ public class PeriodEntryTests(TestApp app)
     }
 
     [Fact]
+    public async Task SearchSnippetsLeaveOutQuoteMarks()
+    {
+        var u = await app.NewUserAsync();
+        await Create(u, "2019-06", null, "A walk.\n\n> The best view\n> comes after the climb, 5 > 3.\n\nHome.");
+        var hit = (await Json(await u.Client.GetAsync("/api/search?q=climb"))).GetProperty("results").EnumerateArray().Single();
+        var snippet = hit.GetProperty("snippet").GetString()!;
+        Assert.Contains("comes after the climb, 5 > 3.", snippet);
+        Assert.DoesNotContain("> The", snippet);
+        var at = hit.GetProperty("highlights")[0];
+        Assert.Equal("climb", snippet.Substring(at[0].GetInt32(), at[1].GetInt32()));
+    }
+
+    [Fact]
     public async Task ExportAndImportKeepThemWhole()
     {
         var a = await app.NewUserAsync();

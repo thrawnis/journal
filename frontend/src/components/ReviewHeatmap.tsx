@@ -29,7 +29,7 @@ export default function ReviewHeatmap({ period, words, weekStartsOn = 0, today }
           </div>
         : months.map(m => (
             <div key={m} className={styles.month}>
-              {period.kind === 'year' && <span className={styles.monthName}>{monthName(y, m).replace(/\s*\d{4}$/, '')}</span>}
+              {period.kind === 'year' && <Link to={`/review?p=${y}-${String(m).padStart(2, '0')}`} className={styles.monthName}>{monthName(y, m).replace(/\s*\d{4}$/, '')}</Link>}
               <div className={styles.grid}>
                 {weekdayInitials(weekStartsOn).map((l, i) => <span key={`h${i}`} className={styles.head}>{l}</span>)}
                 {monthGrid(y, m, weekStartsOn).flat().map(cell)}

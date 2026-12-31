@@ -64,7 +64,7 @@ export default function AiLog({ version }: { version: number }) {
             </ul>
           )}
           {entries.length > FEW && (
-            <button type="button" className="btn btn-small btn-ghost" onClick={() => setAll(a => !a)}>{all ? 'Show fewer' : `Show all ${entries.length}`}</button>
+            <button type="button" className="btn btn-small" onClick={() => setAll(a => !a)}>{all ? 'Show fewer' : `Show all ${entries.length}`}</button>
           )}
         </>
       )}

@@ -36,7 +36,7 @@ export default function Periods() {
 
   return (
     <div className={styles.page}>
-      <p><Link to="/">← Journal</Link></p>
+      <Link to="/" className="back-link">← Journal</Link>
       <section className={`card ${styles.intro}`}>
         <h1>Ranges, months &amp; years</h1>
         <p className="muted">For trips, weeks and memories you can only place in a month or a year. They also appear in your journal, at their first day.</p>

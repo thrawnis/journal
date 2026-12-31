@@ -49,7 +49,7 @@ export default function EntryPage() {
 
   return (
     <div className={styles.page}>
-      <p><Link to="/periods">← Ranges, months &amp; years</Link></p>
+      <Link to="/periods" className="back-link">← Ranges, months &amp; years</Link>
       {mine.error && <p className="notice notice-danger" role="alert">{mine.error}</p>}
       {mine.entry === null && (GUID.test(id)
         ? <p>That entry doesn't exist (it may have been deleted). <Link to="/">Back to your journal</Link></p>

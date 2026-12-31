@@ -107,7 +107,7 @@ export default function AiSection() {
                   <span>Also clear {status.importedTags === 1 ? 'the 1 tag' : `the ${status.importedTags.toLocaleString()} tags`} that came with imports (an export's AI tags come back as these)</span>
                 </label>
               )}
-              <div><button type="button" className="btn btn-small" disabled={busy} onClick={() => void redoTags()}>Redo AI tags</button></div>
+              <div style={{ paddingBottom: 14 }}><button type="button" className="btn btn-small" disabled={busy} onClick={() => void redoTags()}>Redo AI tags</button></div>
             </div>
           )}
           <Toggle id="ai-ask" label="Answer questions about my journal" checked={settings.aiSearch} disabled={!on || saving} onChange={v => void update({ aiSearch: v })}

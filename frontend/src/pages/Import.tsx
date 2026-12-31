@@ -268,7 +268,7 @@ export default function Import() {
   if (step.kind === 'choose') {
     return (
       <div className={styles.page}>
-        <p><Link to="/settings/transfer">← Import &amp; export</Link></p>
+        <Link to="/settings/transfer" className="back-link">← Import &amp; export</Link>
         <section className={`card ${styles.card}`}>
           <h1>Import</h1>
           <p className={styles.lead}>Bring in writing from a file. You'll see every day, and can fix anything, before it's added to your journal.</p>
@@ -432,16 +432,16 @@ export default function Import() {
                   <label className="sr-only" htmlFor={`date-${d.key}`}>Date</label>
                   <input id={`date-${d.key}`} type="date" className={`input ${styles.date}`} value={d.date} onChange={e => change(d.key, { date: e.target.value, note: null })} />
                 </>}
-                {d.precision === 'range' && <>
+                {d.precision === 'range' && <div className={styles.span}>
                   <label className="sr-only" htmlFor={`date-${d.key}`}>First day</label>
                   <input id={`date-${d.key}`} type="date" className={`input ${styles.date}`} value={d.date} onChange={e => change(d.key, { date: e.target.value, note: null })} />
                   <span aria-hidden="true">–</span>
                   <label className="sr-only" htmlFor={`end-${d.key}`}>Last day</label>
                   <input id={`end-${d.key}`} type="date" className={`input ${styles.date}`} value={d.end} min={d.date || undefined} onChange={e => change(d.key, { end: e.target.value, note: null })} />
-                </>}
+                </div>}
                 {d.precision === 'month' && <>
                   <label className="sr-only" htmlFor={`month-${d.key}`}>Month</label>
-                  <select id={`month-${d.key}`} className="select" value={monthOf(d.date)}
+                  <select id={`month-${d.key}`} className={`select ${styles.precision}`} value={monthOf(d.date)}
                     onChange={e => change(d.key, { note: null, date: `${yearOf(d.date)}-${String(e.target.value).padStart(2, '0')}-01` })}>
                     {months.map((m, i) => <option key={m} value={i + 1}>{m}</option>)}
                   </select>
@@ -514,7 +514,7 @@ export default function Import() {
                       ))}
                     </ul>
                   )}
-                  <button type="button" className="btn btn-small btn-ghost" onClick={() => setEditing(d.key)}>Edit text</button>
+                  <button type="button" className="btn btn-small" onClick={() => setEditing(d.key)}>Edit text</button>
                 </>
               )}
               {problem && <p className="error-text" role="alert">{problem}</p>}

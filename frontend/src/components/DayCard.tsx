@@ -462,7 +462,7 @@ export default function DayCard({ date, entry, today, onEntryChange, startEditin
           )}
           {editing
             ? <button type="button" className="btn btn-small btn-primary" onClick={() => void finish()}>Done</button>
-            : <button type="button" className="btn btn-small btn-ghost" onClick={() => void startEdit()} aria-label={`Write for ${name}`}>
+            : <button type="button" className={`btn btn-small btn-ghost ${styles.editBtn}`} onClick={() => void startEdit()} aria-label={`Write for ${name}`}>
                 <Icon name="edit" size={16} /> <span className={styles.btnText}>{empty ? 'Write' : 'Edit'}</span>
               </button>}
           {entry && (

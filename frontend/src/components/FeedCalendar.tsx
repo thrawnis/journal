@@ -87,7 +87,7 @@ export default function FeedCalendar({ today, weekStartsOn, seen, marks, onPick 
                         <td key={j}>
                           {d && (
                             <button type="button" onClick={() => onPick('day', d)}
-                              className={`${styles.day} ${marks.days.has(d) ? styles.has : ''} ${seenDays.has(d) ? styles.seen : ''} ${d === today ? styles.today : ''} ${r.length ? styles.inRange : ''} ${r.some(([a]) => a === d) ? styles.rangeStart : ''} ${r.some(([, b]) => b === d) ? styles.rangeEnd : ''}`}
+                              className={`${styles.day} ${marks.days.has(d) ? styles.has : ''} ${seenDays.has(d) ? styles.seen : ''} ${d === today ? styles.today : ''} ${marks.moods?.has(d) ? styles.rated : ''} ${r.length ? styles.inRange : ''} ${r.some(([a]) => a === d) ? styles.rangeStart : ''} ${r.some(([, b]) => b === d) ? styles.rangeEnd : ''}`}
                               style={marks.moods?.has(d) ? { background: moodColor(marks.moods.get(d)) } : undefined}
                               aria-label={`${longDate(d)}${marks.days.has(d) ? ', written' : ''}${r.length ? `, in ${r.length === 1 ? 'a range' : `${r.length} ranges`}` : ''}${marks.moods?.has(d) ? `, rated ${moodLabel(marks.moods.get(d)!)}` : ''}${seenDays.has(d) ? ', on screen' : ''}${d === today ? ', today' : ''}`}>
                               {Number(d.slice(8))}

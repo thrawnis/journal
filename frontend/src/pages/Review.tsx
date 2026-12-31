@@ -109,7 +109,7 @@ export default function Review() {
                   {data.starred.map(s => {
                     const date = periodStart(s.precision, s.period);
                     const end = s.precision === 'range' ? s.period.split('/')[1] : undefined;
-                    return <li key={s.id}><Icon name="check" size={14} /> <Link to={feedPath({ precision: s.precision, date, id: s.id, period: s.period })}>{periodLabel(s.precision, date, end)}{s.title ? ` · ${s.title}` : ''}</Link></li>;
+                    return <li key={s.id}><Icon name="star" size={16} filled /> <Link to={feedPath({ precision: s.precision, date, id: s.id, period: s.period })}>{periodLabel(s.precision, date, end)}{s.title ? ` · ${s.title}` : ''}</Link></li>;
                   })}
                 </ul>
               </section>

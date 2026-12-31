@@ -1,4 +1,4 @@
-.goals { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 0.8125rem; color: var(--muted); text-decoration: none; margin-top: 2px; }
+.goals { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 0.8125rem; color: var(--muted); text-decoration: none; padding: 4px 0; }
 .goals:hover { color: var(--text); }
 .goal { display: inline-flex; align-items: center; gap: 5px; }
 .goal[data-met] { color: var(--ok); }

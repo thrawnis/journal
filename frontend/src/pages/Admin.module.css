@@ -2,11 +2,12 @@
 .page h1 { font-size: 1.4rem; margin: 0 0 6px; display: flex; align-items: center; gap: 8px; }
 .card { padding: 16px 20px; margin-top: 16px; }
 .card h2 { font-size: 1.1rem; margin: 0 0 12px; }
-.facts { display: grid; grid-template-columns: max-content 1fr; gap: 12px 20px; margin: 0; align-items: start; }
+.facts { display: grid; grid-template-columns: max-content 1fr; gap: 12px 20px; margin: 0; align-items: baseline; }
 .facts dt { font-weight: 600; }
 .facts dd { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
 .facts dd > :global(.hint) { flex-basis: 100%; margin: 0; }
-.status { display: inline-flex; align-items: center; gap: 5px; color: var(--warn); }
+.status { display: inline-flex; align-items: flex-start; gap: 5px; color: var(--warn); }
+.status svg { flex: none; margin-top: 5px; }
 .status[data-ok] { color: var(--ok); }
 .check { font-size: 0.875rem; color: var(--muted); }
 .tableWrap { overflow-x: auto; }

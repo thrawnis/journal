@@ -1,9 +1,11 @@
 .page { max-width: var(--content-width); margin: 0 auto; display: flex; flex-direction: column; min-height: calc(100dvh - var(--nav-height) - 80px); }
+/* Phones: the screen less the top bar, the tab bar and the page's own padding, so an empty page doesn't scroll. */
+@media (max-width: 720px) { .page { min-height: calc(100dvh - 48px - 12px - 24px - 1px - var(--tabbar-height) - env(safe-area-inset-top) - env(safe-area-inset-bottom)); } }
 .head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
 .title { flex: 1; display: flex; align-items: center; gap: 8px; margin: 0; font-size: 1.25rem; }
 .intro { margin: 8px 0 16px; }
 .examples { display: flex; flex-wrap: wrap; gap: 8px; }
-.example { padding: 8px 14px; border-radius: 999px; border: 1px solid var(--border-strong); background: var(--surface); cursor: pointer; font-size: 0.9375rem; text-align: left; }
+.example { min-height: var(--ctl); padding: 8px 14px; border-radius: 999px; border: 1px solid var(--border-strong); background: var(--surface); cursor: pointer; font-size: 0.9375rem; text-align: left; }
 .example:hover { border-color: var(--accent); color: var(--accent); }
 .thread { flex: 1; display: flex; flex-direction: column; gap: 18px; padding-bottom: 16px; }
 .turn { display: flex; flex-direction: column; gap: 8px; }
@@ -12,7 +14,7 @@
 .answer { font-family: var(--font-reading); font-size: 1.0625rem; line-height: 1.6; }
 .answer p { margin: 0 0 0.7em; }
 .sources { font-size: 0.875rem; }
-.sourcesToggle { border: none; background: none; color: var(--accent); cursor: pointer; padding: 4px 0; font-weight: 600; }
+.sourcesToggle { border: none; background: none; color: var(--accent); cursor: pointer; min-height: var(--ctl-sm); padding: 4px 0; font-weight: 600; }
 .sources ul { margin: 4px 0 0; padding-left: 1.1em; display: flex; flex-direction: column; gap: 4px; color: var(--muted); }
 .composer {
   position: sticky; bottom: 0; background: var(--bg); padding: 8px 0 4px;
@@ -23,7 +25,7 @@
 .inputRow { display: flex; align-items: flex-end; gap: 6px; padding: 6px; background: var(--surface); border: 1px solid var(--border-strong); border-radius: 24px; box-shadow: var(--shadow); }
 .inputRow:focus-within { border-color: var(--accent); }
 .input { flex: 1; min-width: 0; border: none; outline: none; resize: none; background: transparent; font-size: 1rem; line-height: 1.4; padding: 9px 4px; max-height: 40vh; field-sizing: content; }
-.iconBtn, .send { width: 40px; height: 40px; border-radius: 50%; border: none; display: flex; align-items: center; justify-content: center; cursor: pointer; flex: none; }
+.iconBtn, .send { width: var(--ctl); height: var(--ctl); border-radius: 50%; border: none; display: flex; align-items: center; justify-content: center; cursor: pointer; flex: none; }
 .iconBtn { background: transparent; color: var(--muted); }
 .iconBtn:hover, .on { background: var(--surface-2); color: var(--accent); }
 .send { background: var(--accent); color: var(--accent-contrast); }
@@ -31,5 +33,7 @@
 .disclaimer { margin: 4px 0 0; text-align: center; font-size: 0.75rem; color: var(--muted); }
 .blocked { padding: 22px; }
 .blocked p { margin: 12px 0 0; }
-.range .readAll { flex-direction: row; align-items: center; gap: 6px; flex-basis: 100%; font-weight: 400; }
+.range input { font-weight: 400; }
+.range .readAll input { width: 18px; height: 18px; margin: 0; flex: none; accent-color: var(--accent); }
+.range .readAll { flex-direction: row; align-items: center; gap: 8px; min-height: var(--ctl-sm); flex-basis: 100%; font-weight: 400; }
 .coverage { margin: 8px 0 0; font-size: 0.8125rem; color: var(--muted); }

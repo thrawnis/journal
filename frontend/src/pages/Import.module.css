@@ -10,7 +10,7 @@
   border: 1px solid var(--border); border-radius: var(--radius-sm); cursor: pointer;
 }
 .method:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
-.method input { margin-top: 4px; }
+.method input { flex: none; width: 18px; height: 18px; margin: 3px 0 0; accent-color: var(--accent); }
 .method span { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .method small { color: var(--muted); font-size: 0.8125rem; }
 .disabled { opacity: 0.6; cursor: not-allowed; }
@@ -22,6 +22,10 @@
 .excluded { opacity: 0.55; }
 .dayHead { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 10px; }
 .date { width: auto; max-width: 180px; }
+/* A range's two days stay side by side, sharing a phone's width. */
+.span { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.span .date { flex: 1 1 0; min-width: 0; }
+@media (max-width: 720px) { .span { flex-basis: 100%; } .span .date { max-width: none; padding-left: 8px; padding-right: 8px; } }
 .action {
   font-size: 0.75rem; padding: 2px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent);
 }
@@ -36,16 +40,16 @@
 .toCheck { margin-top: 12px; }
 .toCheck > div { margin-top: 8px; }
 .flagged { border-left: 4px solid var(--warn); }
-.note { margin: 8px 0 0; font-size: 0.95em; }
+.note { margin: 8px 0 12px; font-size: 0.95em; }
 .precision { width: auto; }
 .year { max-width: 90px; }
 .starOn { color: var(--star); }
 .tally { margin: 0 0 6px; }
 .autoNote { margin: 0 0 6px; font-size: 0.9375rem; color: var(--muted); }
 .choices { display: grid; gap: 0; }
-.show { display: inline-flex; flex-wrap: wrap; gap: 4px; padding: 3px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); }
+.show { display: inline-flex; flex-wrap: wrap; gap: 4px; padding: 3px; border: 1px solid var(--border); border-radius: calc(var(--ctl-sm) / 2 + 4px); background: var(--surface); }
 .showBtn {
-  border: none; background: transparent; color: var(--text); font: inherit; font-size: 0.875rem; padding: 5px 12px;
+  border: none; background: transparent; color: var(--text); font: inherit; font-size: 0.875rem; min-height: var(--ctl-sm); padding: 5px 12px;
   border-radius: 999px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;
 }
 .showBtn:hover { background: var(--surface-2); }
@@ -59,6 +63,6 @@
 .photos li { position: relative; }
 .photos img { display: block; width: 72px; height: 72px; object-fit: cover; border-radius: var(--radius-sm); border: 1px solid var(--border); }
 .photoRemove {
-  position: absolute; top: 2px; right: 2px; width: 22px; height: 22px; border-radius: 50%; border: none; cursor: pointer;
+  position: absolute; top: 2px; right: 2px; width: max(22px, calc(var(--ctl-sm) - 8px)); height: max(22px, calc(var(--ctl-sm) - 8px)); border-radius: 50%; border: none; cursor: pointer;
   background: rgba(0, 0, 0, 0.55); color: #fff; display: flex; align-items: center; justify-content: center;
 }

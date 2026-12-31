@@ -10,11 +10,11 @@
   max-width: var(--shell-width); margin: 0 auto; height: var(--nav-height); display: flex; align-items: center; gap: 16px;
   padding: 0 max(16px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left));
 }
-.brand { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 1.125rem; color: var(--text); text-decoration: none; }
+.brand { min-height: var(--ctl); display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 1.125rem; color: var(--text); text-decoration: none; }
 .actions { margin-left: auto; display: flex; align-items: center; gap: 4px; min-width: 0; }
-.account { display: flex; min-width: 0; }
+.account { display: flex; min-width: 0; margin-right: -10px; }
 .iconBtn {
-  flex: none; width: 38px; height: 38px; display: inline-flex; align-items: center; justify-content: center; border: none; border-radius: 50%;
+  flex: none; width: var(--ctl); height: var(--ctl); display: inline-flex; align-items: center; justify-content: center; border: none; border-radius: 50%;
   background: transparent; color: var(--muted); cursor: pointer; text-decoration: none;
 }
 .iconBtn:hover { background: var(--surface-2); color: var(--text); }
@@ -28,8 +28,8 @@
 @media (max-width: 720px) {
   .topInner { height: 48px; justify-content: center; position: relative; }
   /* The top bar centers the name of the app, with the account menu at its left edge and "+" at its right (the rest are in the tab bar). */
-  .account { position: absolute; left: max(12px, env(safe-area-inset-left)); top: 50%; transform: translateY(-50%); }
-  .actions { position: absolute; right: max(12px, env(safe-area-inset-right)); top: 50%; transform: translateY(-50%); gap: 2px; }
+  .account { position: absolute; margin: 0; left: max(8px, env(safe-area-inset-left)); top: 50%; transform: translateY(-50%); }
+  .actions { position: absolute; right: max(6px, env(safe-area-inset-right)); top: 50%; transform: translateY(-50%); gap: 2px; }
   .wideOnly { display: none; }
   .main { padding-top: 12px; padding-bottom: calc(var(--tabbar-height) + env(safe-area-inset-bottom) + 24px); }
   .tabbar {

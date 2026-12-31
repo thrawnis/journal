@@ -131,7 +131,7 @@ export default function RemindersSection() {
                 onChange={v => void run(() => remindersApi.update({ daily: v }))}
                 help={status.sameDay ? 'Sent once a day, at the time below, only if today has no entry yet.' : 'Sent once a day, at the time below, only if yesterday has no entry.'} />
               <p className="hint">Journals can remind you too, when you haven't written in one for a while: choose that for each journal under <Link to="/settings/journals">Journals</Link>.</p>
-              <div className={styles.grid} style={{ marginTop: 4 }}>
+              <div className={styles.grid} style={{ marginTop: 14 }}>
                 <div>
                   <label className="label" htmlFor="reminder-time">Send it at</label>
                   <input id="reminder-time" className="input" type="time" required value={time ?? savedTime} disabled={!status.enabled}

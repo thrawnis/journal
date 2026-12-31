@@ -71,7 +71,7 @@ export default function Trash() {
 
   return (
     <div className={styles.page}>
-      <p><Link to="/">← Journal</Link></p>
+      <Link to="/" className="back-link">← Journal</Link>
       <section className={`card ${styles.intro}`}>
         <h1>Trash</h1>
         <p className="muted">Deleted entries stay here for 30 days, then they're deleted for good. Restore one to put it back in your journal.</p>
@@ -105,7 +105,7 @@ export default function Trash() {
                 <button type="button" className="btn btn-small" disabled={busy !== null} onClick={() => void restore(t)}>
                   <Icon name="undo" size={16} /> Restore
                 </button>
-                <button type="button" className="btn btn-small btn-ghost" disabled={busy !== null} onClick={() => void remove(t)}
+                <button type="button" className="btn btn-small btn-ghost" style={{ color: 'var(--danger)' }} disabled={busy !== null} onClick={() => void remove(t)}
                   aria-label={`Delete ${nameOf(t)} for good`}>
                   Delete for good
                 </button>

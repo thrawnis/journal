@@ -89,7 +89,7 @@ export default function Combine() {
 
   return (
     <div className={styles.page}>
-      <p><Link to="/settings/journals">← Journals</Link></p>
+      <Link to="/settings/journals" className="back-link">← Journals</Link>
       <h1>One entry a day</h1>
       <p>
         A day has one entry now, but these days still have several, from before. Each can become one entry, with every journal's writing under its own hashtag. Your words

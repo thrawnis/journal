@@ -129,7 +129,7 @@ Envelope AES-256-GCM (`Auth/EncryptionService.cs`):
 
 ### Reviews
 - `ReviewController` (`GET /api/review?from&to&compareFrom&compareTo`, at most `MaxDays` = 366): counts, per-day words, longest streak, words by weekday, top tags/people/places/journals, starred entries (period + title), ratings, and the previous period's counts. Overlap filter like search; goes through `Entries`, so trash and hidden private journals stay out. Never entry text.
-- Frontend `pages/Review.tsx` (`/review?p=2026-12|2026|2026-12-20/2026-12-26`; `utils/review.ts` periods, `components/ReviewHeatmap.tsx`). The AI recap (`aiEnabled` + `aiSearch`) is an Ask job (`aiApi.ask` with `from`/`to`, `readAll`, `recapQuestion`), kept in component state only; answers render with `components/AskAnswer.tsx` (shared with Ask).
+- Frontend `pages/Review.tsx` (`/review?p=2026-12|2026|2026-12-20/2026-12-26`; `utils/review.ts` periods, `components/ReviewHeatmap.tsx`). The AI recap (`aiEnabled` + `aiSearch`) is an Ask job (`aiApi.ask` with `from`/`to`, `readAll`, `recapQuestion`), kept in component state only; answers render with `components/AskAnswer.tsx` (shared with Ask; `utils/answerBlocks.ts` reads the lists, headings and bold in them).
 
 ### Email reminders
 - SMTP is configured only in `.env` (`Smtp__*`), and `IEmailSender`/`SmtpEmailSender` uses MailKit.
@@ -169,7 +169,7 @@ Envelope AES-256-GCM (`Auth/EncryptionService.cs`):
 ### Frontend patterns
 - **API layer**: `src/api/`. Every call goes through `client.ts`, which handles the in-memory token, single-flight refresh, and a 401 retry.
 - **Errors**: use `errorMessage(err, fallback)`.
-- **CSS**: CSS Modules, plus the global tokens in `index.css`, which handle dark mode, font size and page width (`data-page-width` sets `--content-width` for text columns and `--shell-width` for the app; use those tokens, never fixed widths, for page containers). `applyAppearance` applies theme, font size and page width from the account settings.
+- **CSS**: CSS Modules, plus the global tokens in `index.css`, which handle dark mode, font size and page width (`data-page-width` sets `--content-width` for text columns and `--shell-width` for the app; use those tokens, never fixed widths, for page containers). Controls take their height from `--ctl` (buttons, fields), `--ctl-sm` (small buttons) and `--ctl-chip` (chips), which grow under `@media (pointer: coarse)`: never a fixed control height, so everything stays tappable on phones and tablets. `applyAppearance` applies theme, font size and page width from the account settings.
 - **Dialogs**: never use browser `confirm`/`prompt`/`alert`. Use `confirmDialog`/`promptDialog`/`alertDialog` from `utils/dialogs.ts`. Bigger ones use `components/Modal.tsx`, which portals into `#dialogs` (in `Root`, inside the element the app lock makes `inert`), so a transformed ancestor can't misplace them.
 - **Destructive actions**: always confirm first.
 - **Unsaved changes**: forms use `useUnsavedChanges(isDirty)`; the editor uses the `unsaved` registry.

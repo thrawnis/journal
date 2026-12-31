@@ -133,10 +133,12 @@ export default function JournalsSection() {
               <div className={styles.itemMain}>
                 <Link to={`/?journal=${j.id}`}>{j.count} {j.count === 1 ? 'entry' : 'entries'}</Link>
               </div>
-              <ColorPicker label={`Color of ${j.name}`} value={validColor(j.color)} onChange={c => void recolor(j, c)} />
+              <div className={styles.itemActions}>
               <button type="button" className="btn btn-small btn-ghost" onClick={() => void rename(j)}>Rename</button>
               <button type="button" className="btn btn-small btn-ghost" onClick={() => void toTag(j)}>Make a tag</button>
               <button type="button" className="btn btn-small btn-ghost" style={{ color: 'var(--danger)' }} onClick={() => void remove(j)}>Delete</button>
+              </div>
+              <ColorPicker label={`Color of ${j.name}`} value={validColor(j.color)} onChange={c => void recolor(j, c)} />
               <div className={styles.journalOptions} role="group" aria-label={`Settings for ${j.name}`}>
                 <label className={styles.journalOption} title={j.private ? "A private journal can't be the default" : undefined}>
                   <input type="checkbox" checked={!!j.isDefault} disabled={!!j.private} onChange={e => void setDefault(j, e.target.checked)} />

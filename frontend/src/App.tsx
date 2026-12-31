@@ -82,7 +82,7 @@ function Root() {
 }
 
 function NotFound() {
-  return <div style={{ textAlign: 'center', padding: 40 }}><h1>Not found</h1><a href="/">Back to your journal</a></div>;
+  return <div style={{ textAlign: 'center', padding: 40 }}><h1 style={{ fontSize: '1.4rem' }}>Not found</h1><a className="btn" href="/">Back to your journal</a></div>;
 }
 
 const router = createBrowserRouter([

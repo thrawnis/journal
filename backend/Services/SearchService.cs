@@ -42,6 +42,7 @@ public partial class SearchService(AppDbContext db, EntryService entries, TagSer
     public record Term(string Text, Regex? Wildcard);
 
     [GeneratedRegex(@"(-?)(?:""([^""]*)""|(\S+))")] private static partial Regex Tokens();
+    [GeneratedRegex(@"^(?:> ?)+", RegexOptions.Multiline)] private static partial Regex QuoteMarks();
 
     public static Query ParseQuery(string? q)
     {
@@ -148,7 +149,8 @@ public partial class SearchService(AppDbContext db, EntryService entries, TagSer
             var summary = EntryService.CurrentSummary(key, e, e.Ai);
             var title = e.Precision == DatePrecision.Day ? null : EntryService.DecryptTitle(key, e);
             if (markdown.Length == 0 && e.Tags.Count == 0 && string.IsNullOrEmpty(title) && !e.Starred) continue;
-            var plain = Blur.StripMarks(MarkdownText.ToPlainText(JournalSections.WithoutHashtags(markdown, hashtags)));
+            // (Quotes are marked with > in plain text; a search shows only their words.)
+            var plain = QuoteMarks().Replace(Blur.StripMarks(MarkdownText.ToPlainText(JournalSections.WithoutHashtags(markdown, hashtags))), "");
             var entryTagNames = e.Tags.Select(x => tagNames.GetValueOrDefault(x.TagId)).OfType<string>().ToList();
             var folded = Fold(plain);
             var foldedExtra = Fold(string.Join(" ", entryTagNames) + " " + (summary ?? "") + " " + title);

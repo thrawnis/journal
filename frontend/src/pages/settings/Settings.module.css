@@ -5,7 +5,7 @@
   display: flex; flex-direction: column; gap: 2px;
 }
 .sideTitle { font-size: 0.8125rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); font-weight: 700; padding: 4px 12px 8px; }
-.sideLink { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 10px; color: var(--muted); text-decoration: none; font-weight: 600; font-size: 0.9375rem; }
+.sideLink { display: flex; align-items: center; gap: 10px; padding: 8px 12px; min-height: var(--ctl); border-radius: 10px; color: var(--muted); text-decoration: none; font-weight: 600; font-size: 0.9375rem; }
 .sideLink:hover { background: var(--surface-2); color: var(--text); }
 .sideActive, .sideActive:hover { background: var(--accent-soft); color: var(--accent); }
 .sideRule { border: none; border-top: 1px solid var(--border); margin: 8px 12px; }
@@ -23,6 +23,7 @@
 .section h2 { margin: 0 0 4px; font-size: 1.125rem; }
 .section h3 { margin: 18px 0 6px; font-size: 1rem; }
 .lead { margin: 0 0 14px; color: var(--muted); font-size: 0.9375rem; }
+:global(.hint) + .list, :global(.hint) + .grid { margin-top: 12px; }
 .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px 16px; }
 .toggle { display: flex; gap: 14px; align-items: flex-start; padding: 12px 0; border-top: 1px solid var(--border); }
 .toggle:first-of-type { border-top: none; }
@@ -34,6 +35,10 @@
 .list li:first-child { border-top: none; }
 .itemMain { flex: 1; min-width: 160px; }
 .itemMain small { display: block; color: var(--muted); }
+/* A row's buttons: together at its end, or together on a line of their own (their text lined up with the row's). */
+.itemActions { display: flex; flex: none; margin-right: -12px; }
+@media (max-width: 560px) { .itemActions { flex-basis: 100%; margin: -4px 0 -4px -12px; } }
+.itemMain a { display: inline-flex; align-items: center; min-height: var(--ctl-chip); }
 .current { font-size: 0.75rem; font-weight: 700; color: var(--ok); margin-left: 6px; }
 .table { width: 100%; border-collapse: collapse; font-size: 0.875rem; }
 .table th, .table td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
@@ -47,7 +52,8 @@
 .addressText { flex: 1 1 220px; min-width: 0; overflow-wrap: anywhere; }
 .addressText strong { display: block; }
 .addressText span { color: var(--muted); font-size: 0.875rem; }
-.addressActions { display: flex; gap: 6px; }
+.addressActions { display: flex; margin-left: -12px; }
+@media (min-width: 561px) { .addressActions { margin: 0 -12px 0 0; } }
 
 /* Journals */
 .journalChip {
@@ -56,16 +62,18 @@
 }
 .colors { border: none; margin: 0; padding: 0; min-width: 0; }
 .swatches { display: flex; flex-wrap: wrap; gap: 6px; }
-.swatch { position: relative; width: 26px; height: 26px; border-radius: 50%; cursor: pointer; }
-.swatch input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.list .colors { flex-basis: 100%; padding: 4px; }
+.swatch { position: relative; width: 28px; height: 28px; border-radius: 50%; cursor: pointer; }
+.swatch input { position: absolute; inset: calc((28px - var(--ctl-sm)) / 2) -3px; width: 34px; height: var(--ctl-sm); margin: 0; opacity: 0; cursor: pointer; }
 .swatch:has(input:checked) { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--text); }
 .swatch:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 4px; }
 .newJournal { display: grid; gap: 12px; max-width: 28rem; }
 .newJournal :global(.field) { margin: 0; }
 /* A journal's settings: a second line under its name. */
-.journalOptions { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: center; font-size: 0.875rem; color: var(--muted); }
-.journalOption { display: inline-flex; align-items: center; gap: 6px; }
-.journalOption :global(.select) { min-height: 32px; padding-top: 2px; padding-bottom: 2px; font-size: 0.875rem; width: auto; }
+.journalOptions { flex-basis: 100%; min-width: 0; display: flex; flex-wrap: wrap; gap: 4px 18px; align-items: center; font-size: 0.875rem; color: var(--muted); }
+.journalOption { display: inline-flex; align-items: center; gap: 6px; min-height: var(--ctl-sm); max-width: 100%; }
+.journalOption input { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
+.journalOption :global(.select) { min-height: var(--ctl-sm); padding-top: 2px; padding-bottom: 2px; font-size: 0.875rem; width: auto; min-width: 0; flex: 0 1 auto; }
 
-.topics { border: 0; margin: -4px 0 12px; padding: 0 0 0 4px; display: flex; flex-direction: column; gap: 6px; }
+.topics { border: 0; margin: -4px 0 12px; padding: 0; display: flex; flex-direction: column; }
 .topics:disabled { opacity: 0.6; }

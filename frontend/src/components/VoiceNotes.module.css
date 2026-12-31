@@ -1,5 +1,5 @@
 .addBtn {
-  display: inline-flex; align-items: center; gap: 4px; min-height: 30px; padding: 2px 6px; border-radius: 999px;
+  display: inline-flex; align-items: center; gap: 4px; min-height: var(--ctl-sm); padding: 2px 7px; border-radius: 999px;
   border: 1px dashed transparent; background: transparent; color: var(--muted); cursor: pointer; font-size: 0.8125rem;
 }
 .addBtn:hover:not(:disabled) { color: var(--accent); border-color: var(--accent); }
@@ -12,7 +12,7 @@
 .note { display: flex; flex-direction: column; gap: 6px; }
 .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; color: var(--muted); }
 .player { height: 36px; max-width: min(100%, 320px); }
-.remove { border: none; background: transparent; color: var(--muted); cursor: pointer; padding: 4px; border-radius: 6px; display: inline-flex; }
+.remove { border: none; background: transparent; color: var(--muted); cursor: pointer; padding: 4px; min-width: var(--ctl-sm); min-height: var(--ctl-sm); border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; }
 .remove:hover { color: var(--danger, #d33); background: var(--hover, rgb(0 0 0 / 0.05)); }
 .transcript { border-left: 3px solid var(--accent); padding: 6px 10px; background: var(--surface-2, transparent); border-radius: 4px; }
 .transcript p { margin: 0 0 6px; white-space: pre-wrap; }

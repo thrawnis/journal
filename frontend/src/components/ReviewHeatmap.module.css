@@ -1,7 +1,8 @@
 .wrap { display: grid; gap: 14px; }
 .wrap[data-kind="year"] { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
 .month { display: flex; flex-direction: column; gap: 4px; }
-.monthName { font-size: 0.8125rem; font-weight: 600; color: var(--muted); }
+.monthName { display: inline-flex; align-items: center; align-self: flex-start; min-height: var(--ctl-sm); text-decoration: none; font-size: 0.8125rem; font-weight: 600; color: var(--muted); }
+.monthName:hover { text-decoration: underline; }
 .grid, .week { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; }
 .wrap[data-kind="month"] .grid, .week { max-width: 420px; gap: 5px; }
 .head { font-size: 0.6875rem; color: var(--muted); text-align: center; }

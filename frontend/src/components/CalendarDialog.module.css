@@ -2,7 +2,7 @@
 .monthBar { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
 .month { flex: 1; text-align: center; font-weight: 700; display: flex; flex-direction: column; }
 .count { font-size: 0.75rem; font-weight: 500; color: var(--muted); }
-.nav { width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--border); background: var(--surface); cursor: pointer; display: flex; align-items: center; justify-content: center; }
+.nav { width: var(--ctl); height: var(--ctl); border-radius: 50%; border: 1px solid var(--border); background: var(--surface); cursor: pointer; display: flex; align-items: center; justify-content: center; }
 .grid { width: 100%; border-collapse: collapse; table-layout: fixed; }
 .grid th { font-size: 0.75rem; color: var(--muted); font-weight: 600; padding: 4px 0; }
 .grid td { padding: 2px; text-align: center; }
@@ -13,6 +13,7 @@
 .day:hover { background: var(--surface-2); }
 .has { font-weight: 700; color: var(--accent); }
 .has::after { content: ''; position: absolute; left: 50%; bottom: 14%; width: 5px; height: 5px; margin-left: -2.5px; border-radius: 50%; background: var(--accent); }
+.rated { color: var(--text); }
 .today { box-shadow: inset 0 0 0 2px var(--accent); }
 .sel { background: var(--accent); color: var(--accent-contrast); }
 .sel::after { background: var(--accent-contrast); }

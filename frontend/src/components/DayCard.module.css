@@ -2,24 +2,31 @@
 .today { border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); }
 @media (max-width: 720px) { .card { padding: 14px 16px 12px; border-radius: 12px; } }
 .head { display: flex; align-items: flex-start; gap: 8px; margin-bottom: 8px; }
-.titles { flex: 1; min-width: 0; }
+.titles { flex: 1; min-width: 0; align-self: center; }   /* a lone date lines up with the buttons beside it */
 .rel { display: block; font-size: 0.75rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--accent); }
-.date { margin: 0; font-size: 1.0625rem; font-weight: 700; line-height: 1.35; }
+.date { margin: 0; text-wrap: balance; font-size: 1.0625rem; font-weight: 700; line-height: 1.35; }
 .dateSmall { font-size: 0.875rem; font-weight: 600; color: var(--muted); }
-.date a { color: inherit; text-decoration: none; }
+.date a { display: inline-block; margin: -8px 0; padding: 8px 0; color: inherit; text-decoration: none; }
 .date a:hover { text-decoration: underline; }
-.headRight { display: flex; align-items: center; gap: 4px; flex: none; }
+.headRight { position: relative; display: flex; align-items: center; gap: 4px; flex: none; margin-right: -8px; }
 .status { display: inline-flex; align-items: center; gap: 4px; font-size: 0.8125rem; color: var(--muted); margin-right: 4px; white-space: nowrap; }
 .saved { color: var(--ok); }
 .offline, .error, .conflict { color: var(--warn); }
-.iconBtn { padding: 4px 8px; }
+.iconBtn { min-width: var(--ctl-sm); padding: 4px; }
+@media (max-width: 720px) {
+  .headRight { gap: 0; }
+  .headRight > :global(.btn-primary) { margin: 0 4px; }
+  /* Under the buttons, so the date keeps its room (it wraps while editing, so the line is free). */
+  .status { position: absolute; top: 100%; right: 8px; margin: 0; }
+  .editBtn { min-width: var(--ctl-sm); padding: 4px; gap: 0; }
+}
 .menuWrap { position: relative; }
 .menu {
   position: absolute; right: 0; top: calc(100% + 4px); z-index: 20; min-width: 220px; padding: 6px;
   background: var(--surface); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow-lg);
 }
 .menu button {
-  display: flex; align-items: center; gap: 10px; width: 100%; min-height: 42px; padding: 8px 10px; border: none; background: none;
+  display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 8px 10px; border: none; background: none;
   border-radius: 8px; cursor: pointer; text-align: left; font-size: 0.9375rem;
 }
 .menu button:hover:not(:disabled) { background: var(--surface-2); }
@@ -28,6 +35,7 @@
 .conflict { margin-bottom: 12px; }
 .conflict p { margin: 4px 0 8px; }
 .conflict details { margin-bottom: 8px; }
+.conflict summary, .blurSuggest summary { min-height: var(--ctl-sm); padding: 4px 0; align-content: center; cursor: pointer; }
 .body { min-height: 1.5em; }
 .read { cursor: text; }
 .empty {
@@ -42,14 +50,14 @@
 @media (max-width: 720px) { .btnText { display: none; } }
 .meta { margin: 0; font-size: 0.75rem; color: var(--muted); }
 .summary { font-size: 0.9375rem; }
-.summaryToggle { display: inline-flex; align-items: center; gap: 6px; border: none; background: none; padding: 4px 0; color: var(--accent); font-weight: 600; cursor: pointer; font-size: 0.875rem; }
+.summaryToggle { display: inline-flex; align-items: center; gap: 6px; border: none; background: none; min-height: var(--ctl-sm); padding: 4px 0; color: var(--accent); font-weight: 600; cursor: pointer; font-size: 0.875rem; }
 .summaryPending { display: flex; align-items: center; gap: 6px; margin: 4px 0 0; color: var(--muted); font-size: 0.875rem; }
 .summaryText { margin: 2px 0 4px; padding: 10px 12px; background: var(--surface-2); border-radius: var(--radius-sm); line-height: 1.5; }
 .starred { color: var(--star); }
 .mood { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
 .moodLabel { font-size: 0.8125rem; color: var(--muted); margin-right: 4px; }
 .moodBtn {
-  width: 30px; height: 30px; border-radius: 50%; border: 1px solid var(--border); background: var(--surface);
+  width: var(--ctl-chip); height: var(--ctl-chip); border-radius: 50%; border: 1px solid var(--border); background: var(--surface);
   color: var(--text); font: inherit; font-size: 0.8125rem; cursor: pointer;
 }
 .moodBtn:hover { border-color: var(--border-strong); }

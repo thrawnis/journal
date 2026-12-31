@@ -9,7 +9,7 @@
 .wide { width: 760px; }
 .head { display: flex; align-items: center; gap: 8px; padding: 14px 12px 10px 20px; border-bottom: 1px solid var(--border); }
 .title { flex: 1; margin: 0; font-size: 1.0625rem; }
-.close { width: 40px; height: 40px; border-radius: 50%; border: none; background: transparent; cursor: pointer; display: flex; align-items: center; justify-content: center; color: var(--muted); }
+.close { width: var(--ctl); height: var(--ctl); border-radius: 50%; border: none; background: transparent; cursor: pointer; display: flex; align-items: center; justify-content: center; color: var(--muted); }
 .close:hover { background: var(--surface-2); color: var(--text); }
 .body { padding: 16px 20px; overflow-y: auto; -webkit-overflow-scrolling: touch; }
 .foot { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; padding: 12px 20px 16px; border-top: 1px solid var(--border); }

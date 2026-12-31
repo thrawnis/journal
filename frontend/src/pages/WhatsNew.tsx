@@ -7,7 +7,7 @@ export default function WhatsNew() {
   usePageTitle('Journal');
   return (
     <div style={{ maxWidth: 'var(--content-width)', margin: '0 auto' }}>
-      <p><Link to="/settings">← Settings</Link></p>
+      <Link to="/settings" className="back-link">← Settings</Link>
       <h1 style={{ fontSize: '1.375rem' }}>What's new</h1>
       {WHATS_NEW.map(e => (
         <section key={e.date} className="card" style={{ padding: '16px 20px', marginBottom: 16 }}>

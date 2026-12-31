@@ -61,9 +61,11 @@ export default function TagsSection() {
                   <Link to={`/?tag=${t.id}`}><strong>{t.name}</strong></Link>
                   <small>{t.count} {t.count === 1 ? 'day' : 'days'}{t.aiCount ? ` · ${t.aiCount} added by AI` : ''}</small>
                 </div>
+                <div className={styles.itemActions}>
                 <button type="button" className="btn btn-small btn-ghost" onClick={() => void rename(t.id, t.name)}>Rename</button>
                 {tags.length > 1 && <button type="button" className="btn btn-small btn-ghost" onClick={() => setMerging(t.id)}>Merge…</button>}
                 <button type="button" className="btn btn-small btn-ghost" style={{ color: 'var(--danger)' }} onClick={() => void remove(t.id, t.name, t.count)}>Delete</button>
+                </div>
               </li>
             ))}
           </ul>

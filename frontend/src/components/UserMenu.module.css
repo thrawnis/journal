@@ -1,6 +1,6 @@
 .wrap { position: relative; margin-left: auto; min-width: 0; }
 .button {
-  display: flex; align-items: center; gap: 8px; max-width: 220px; padding: 4px 10px 4px 4px; border: none; border-radius: 999px;
+  display: flex; align-items: center; gap: 8px; min-height: var(--ctl); max-width: 220px; padding: 4px 10px 4px 6px; border: none; border-radius: 999px;
   background: transparent; color: var(--muted); cursor: pointer; font: inherit; font-size: 0.875rem; font-weight: 600;
 }
 .button:hover, .button[aria-expanded='true'] { background: var(--surface-2); color: var(--text); }
@@ -16,7 +16,7 @@
 .who { margin: 0; padding: 8px 10px 10px; font-size: 0.8125rem; color: var(--muted); border-bottom: 1px solid var(--border); margin-bottom: 4px; overflow-wrap: anywhere; }
 .who strong { color: var(--text); }
 .menu button {
-  display: flex; align-items: center; gap: 10px; width: 100%; min-height: 42px; padding: 8px 10px; border: none; background: none;
+  display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 8px 10px; border: none; background: none;
   border-radius: 8px; cursor: pointer; text-align: left; font: inherit; font-size: 0.9375rem; color: var(--text);
 }
 .menu button:hover, .menu button:focus-visible { background: var(--surface-2); outline: none; }
@@ -24,5 +24,5 @@
   .name { display: none; }
   /* On phones the menu button is at the top left, so it opens rightward. */
   .menu { right: auto; left: 0; }
-  .button { padding: 4px; }
+  .button { padding: 4px; min-width: var(--ctl); justify-content: center; }
 }

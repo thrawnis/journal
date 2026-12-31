@@ -36,7 +36,7 @@ export default function FeedFilters({ filter, onChange, aiOn }: { filter: FeedFi
 
   return (
     <div className={styles.wrap} ref={wrap}>
-      <button type="button" className={`btn ${count ? styles.active : 'btn-ghost'}`} aria-expanded={open} aria-controls={id} onClick={() => setOpen(o => !o)}>
+      <button type="button" className={`btn ${count ? styles.active : ''}`} aria-expanded={open} aria-controls={id} onClick={() => setOpen(o => !o)}>
         <Icon name="filter" size={18} /> Filter{count ? ` (${count})` : ''}
       </button>
       {open && (

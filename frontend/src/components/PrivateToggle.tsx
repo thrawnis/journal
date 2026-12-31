@@ -5,7 +5,7 @@ import { privateJournals } from '../utils/privateJournals';
 import Icon from './Icon';
 
 /** "Show private journals" (after confirming it's you) / "Hide private journals". Shown only to someone with a private journal. */
-export default function PrivateToggle() {
+export default function PrivateToggle({ className = 'btn' }: { className?: string }) {
   const status = useSyncExternalStore(privateJournals.subscribe, privateJournals.get);
   const [busy, setBusy] = useState(false);
   useEffect(() => { void privateJournals.refresh().catch(() => undefined); }, []);
@@ -20,7 +20,7 @@ export default function PrivateToggle() {
     } finally { setBusy(false); }
   };
   return (
-    <button type="button" className="btn btn-ghost" disabled={busy} aria-pressed={!hidden} onClick={() => void toggle()}
+    <button type="button" className={className} disabled={busy} aria-pressed={!hidden} onClick={() => void toggle()}
       title={hidden ? 'Entries in private journals are hidden' : 'Private journals are shown on this device'}>
       <Icon name={hidden ? 'lock' : 'unlock'} size={18} /> {hidden ? 'Show private' : 'Hide private'}
     </button>

@@ -132,6 +132,7 @@ export default function TagEditor({ date, tags, onChange, onJournal, canLeave = 
           </button>
         </span>
       ))}
+      <div className={styles.tools}>
       {names.length > 0 && (
         <button type="button" className={styles.addBtn} aria-expanded={showNames} onClick={() => setShowNames(s => !s)}
           title="People and places the AI noticed in this entry">
@@ -156,6 +157,7 @@ export default function TagEditor({ date, tags, onChange, onJournal, canLeave = 
       <JournalPicker journals={journals} inJournals={tags.filter(t => t.journal).map(t => t.name)} fixed={tags.filter(t => t.source === 'section' && !canLeave(t.name)).map(t => t.name)} busy={busy}
         canAdd={tags.length < MAX_TAGS} onToggle={toggleJournal} onCreate={newJournal} />
       {children}
+      </div>
     </div>
   );
 }

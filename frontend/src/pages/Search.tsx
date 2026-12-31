@@ -135,9 +135,9 @@ export default function Search() {
             <option value="relevance">Best match first</option>
           </select>
         </label>
-        {active && !isSaved && <button type="button" className="btn btn-small btn-ghost" onClick={() => void saveSearch()}>Save this search</button>}
-        <PrivateToggle />
-        {aiAsk && <Link to={q ? `/ask?q=${encodeURIComponent(q)}` : '/ask'} className="btn btn-small btn-ghost"><Icon name="ask" size={16} /> Ask AI instead</Link>}
+        {active && !isSaved && <button type="button" className="btn btn-small" onClick={() => void saveSearch()}>Save this search</button>}
+        <PrivateToggle className="btn btn-small" />
+        {aiAsk && <Link to={q ? `/ask?q=${encodeURIComponent(q)}` : '/ask'} className="btn btn-small"><Icon name="ask" size={16} /> Ask AI instead</Link>}
       </div>
 
       {saved.length > 0 && (
@@ -153,9 +153,11 @@ export default function Search() {
 
       {showFilters && (
         <div className={`card ${styles.filters}`}>
-          <div className={styles.options}>
+          <div className={styles.checks}>
             <label className="check"><input type="checkbox" checked={starred} onChange={e => set({ starred: e.target.checked ? '1' : '' })} /><span>Starred only</span></label>
             {aiOn && <label className="check"><input type="checkbox" checked={noSummary} onChange={e => set({ nosummary: e.target.checked ? '1' : '' })} /><span>Without an AI summary</span></label>}
+          </div>
+          <div className={styles.options}>
             <div>
               <label className="label" htmlFor="kind">Show</label>
               <select id="kind" className="select" value={kind} onChange={e => set({ kind: e.target.value === 'all' ? '' : e.target.value })}>

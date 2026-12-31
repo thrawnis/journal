@@ -90,11 +90,11 @@ export default function PeriodDialog({ entry, defaultDate, kinds = ['day', 'rang
         <button type="submit" form="period-form" className="btn btn-primary" disabled={busy}>{entry ? 'Save' : 'Create'}</button>
       </>}>
       <form id="period-form" onSubmit={e => void submit(e)}>
-        {!entry && <p className="hint" style={{ marginTop: 0 }}>A day has one entry: if it's already written, it opens for you to add to. A range, a month or a year can have several.</p>}
+        {!entry && <p className="hint" style={{ margin: '0 0 16px' }}>A day has one entry: if it's already written, it opens for you to add to. A range, a month or a year can have several.</p>}
         {shown.length > 1 && (
           <fieldset className="field" style={{ border: 0, padding: 0, margin: '0 0 12px' }}>
             <legend className="label">For</legend>
-            <div className="row">
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: '0 12px' }}>
               {shown.map(k => (
                 <label key={k.kind} className="check" style={{ margin: 0 }}>
                   <input type="radio" name="kind" checked={kind === k.kind} onChange={() => { setKind(k.kind); setError(undefined); }} /><span>{k.label}</span>

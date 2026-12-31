@@ -54,7 +54,7 @@ export default function CalendarDialog({ today, initial, weekStartsOn, onPick, o
                 <td key={j}>
                   {d && (
                     <button type="button" onClick={() => onPick(d)}
-                      className={`${styles.day} ${written.has(d) ? styles.has : ''} ${d === today ? styles.today : ''} ${d === initial ? styles.sel : ''}`}
+                      className={`${styles.day} ${written.has(d) ? styles.has : ''} ${d === today ? styles.today : ''} ${moods.has(d) ? styles.rated : ''} ${d === initial ? styles.sel : ''}`}
                       style={moods.has(d) ? { background: moodColor(moods.get(d)) } : undefined}
                       aria-label={`${d}${written.has(d) ? `, ${written.get(d)} words` : ''}${moods.has(d) ? `, rated ${moodLabel(moods.get(d)!)}` : ''}${d === today ? ', today' : ''}`}>
                       {Number(d.slice(8))}
