@@ -19,11 +19,12 @@ import FeedFilters from '../components/FeedFilters';
 import { addDays, shortDate } from '../utils/dates';
 import DayCard from '../components/DayCard';
 import CalendarDialog from '../components/CalendarDialog';
+import EntryPreview from '../components/EntryPreview';
 import FeedCalendar from '../components/FeedCalendar';
 import { useMediaQuery } from '../hooks/useMediaQuery';
 import { type CalendarMarks, type SeenCard, visibleCards, withDay } from '../utils/feedCalendar';
 import type { Precision } from '../api/types';
-import { entryName, feedPath, parseAnchor, periodLabel } from '../utils/period';
+import { entryName, parseAnchor, periodLabel } from '../utils/period';
 import { previewOf } from '../utils/preview';
 import { privateJournalOf } from '../utils/privateEntry';
 import PrivateLabel from '../components/PrivateLabel';
@@ -76,6 +77,9 @@ function Feed() {
   const [calendar, setCalendar] = useState(false);
   const [stats, setStats] = useState<{ entries: number; words: number; streak: number; goal?: GoalProgress | null } | null>(null);
   const [onThisDay, setOnThisDay] = useState<Entry[]>([]);
+  // The "On this day" entry open to read.
+  const [reading, setReading] = useState<Entry | null>(null);
+  const stopReading = useCallback(() => setReading(null), []);
   const sentinel = useRef<HTMLDivElement>(null);
   const feedRef = useRef<HTMLDivElement>(null);
   const wide = useMediaQuery(WIDE);
@@ -341,7 +345,7 @@ function Feed() {
             <ul>
               {onThisDay.slice(0, 5).map(e => (
                 <li key={e.id}>
-                  <Link to={feedPath(e)} title="Read the whole entry"><strong>{e.date.slice(0, 4)}</strong> — {privateJournalOf(e) ? <PrivateLabel journal={privateJournalOf(e)!} /> : <BlurredText text={e.summary ?? previewOf(e.content)} blurred={isBlurred(e)} />}</Link>
+                  <button type="button" title="Read the whole entry" onClick={() => setReading(e)}><strong>{e.date.slice(0, 4)}</strong> — {privateJournalOf(e) ? <PrivateLabel journal={privateJournalOf(e)!} /> : <BlurredText text={e.summary ?? previewOf(e.content)} blurred={isBlurred(e)} />}</button>
                 </li>
               ))}
             </ul>
@@ -367,6 +371,7 @@ function Feed() {
           {!loading && !hasMore && entries.length === 0 && filtered && <span className="muted">Nothing matches these filters.</span>}
         </div>
 
+        {reading && <EntryPreview entry={reading} onClose={stopReading} />}
         {calendar && (
           <CalendarDialog today={today} weekStartsOn={settings?.weekStartsOn ?? 0} onClose={() => setCalendar(false)}
             onPick={d => { setCalendar(false); goTo('day', d); }} />

@@ -32,8 +32,8 @@ function Thumb({ photo, label, onOpen }: { photo: Photo; label: string; onOpen: 
   );
 }
 
-/** An entry's photos, below its text. Opening one shows it large, where it can be moved or removed. */
-export default function PhotoGallery({ entry, onChange, blurred }: { entry: Entry | null; onChange: (e: Entry) => void; blurred?: boolean }) {
+/** An entry's photos, below its text. Opening one shows it large, where it can be moved or removed (only looked at without `onChange`). */
+export default function PhotoGallery({ entry, onChange, blurred }: { entry: Entry | null; onChange?: (e: Entry) => void; blurred?: boolean }) {
   const photos = entry?.photos ?? [];
   const [open, setOpen] = useState<number | null>(null);
   // A blurred entry's photos are blurred too, and open once the person confirms it's them.
@@ -54,7 +54,7 @@ export default function PhotoGallery({ entry, onChange, blurred }: { entry: Entr
 }
 
 function Viewer({ entry, index, onIndex, onClose, onChange }: {
-  entry: Entry; index: number; onIndex: (i: number) => void; onClose: () => void; onChange: (e: Entry) => void;
+  entry: Entry; index: number; onIndex: (i: number) => void; onClose: () => void; onChange?: (e: Entry) => void;
 }) {
   const photos = entry.photos ?? [];
   const photo = photos[index];
@@ -84,7 +84,7 @@ function Viewer({ entry, index, onIndex, onClose, onChange }: {
     [ids[index], ids[to]] = [ids[to], ids[index]];
     setBusy(true);
     try {
-      onChange(await photosApi.order(entry.id, ids));
+      onChange?.(await photosApi.order(entry.id, ids));
       onIndex(to);
     } catch (err) {
       await alertDialog(errorMessage(err, "The photos couldn't be moved."));
@@ -99,13 +99,13 @@ function Viewer({ entry, index, onIndex, onClose, onChange }: {
       photoCache.forget(photo.id);
       const left = e.photos?.length ?? 0;
       if (!left) onClose(); else onIndex(Math.min(index, left - 1));
-      onChange(e);
+      onChange?.(e);
     } catch (err) {
       await alertDialog(errorMessage(err, "The photo couldn't be removed."));
     } finally { setBusy(false); }
   };
 
-  const footer = (
+  const footer = onChange && (
     <>
       {photos.length > 1 && <>
         <button type="button" className="btn btn-small" disabled={busy || index === 0} onClick={() => void move(-1)}>Move earlier</button>

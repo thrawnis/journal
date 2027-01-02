@@ -126,7 +126,7 @@ flexibility, ease of use.**
   - They don't count towards streaks, the calendar's written days or "On this day", and don't affect reminders. Date-range filters (search, Ask, export) include those that overlap the range. The feed calendar shades a range across its days and links to it.
 - The feed can open at any day, range, month or year (from "Go to a day" or the calendar): it shows the entries around it, loads newer ones as you scroll up (keeping your place) and older ones as you scroll down, and has a way back to today.
 - On large screens, a calendar floats beside the feed and follows the scroll: it shows the month (or, for a year entry, the year) at the top of the screen and highlights the days on screen. Written days are marked, as are months and years that have their own entries; a year view shows which months have writing. Choosing a day scrolls to it (or opens it if it isn't loaded).
-- Extras: "On this day", streaks and word counts. "On this day" (the feed) and "This date in other years" (a day's page) show each past entry's current AI summary, or the start of its text when there is none; choosing one opens the journal at that entry (`/?date=…&entry=<id>`), scrolled to and briefly picked out.
+- Extras: "On this day", streaks and word counts. "On this day" (the feed) and "This date in other years" (a day's page) show each past entry's current AI summary, or the start of its text when there is none; choosing one opens it in a dialog to read (text and photos, blurring kept), whose "Go to this day" button opens the journal at that entry (`/?date=…&entry=<id>`), scrolled to and briefly picked out.
 
 ## Search
 - Keywords, exact phrases, exclusions, wildcards, tags and date ranges.

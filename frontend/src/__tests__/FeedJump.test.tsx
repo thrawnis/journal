@@ -2,7 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import FeedPage from '../pages/Feed';
+import EntryPreview from '../components/EntryPreview';
 import { entriesApi } from '../api/journal';
+import type { Photo } from '../api/types';
 import { makeEntry, renderApp } from '../test/render';
 
 vi.mock('../api/journal', () => ({
@@ -12,6 +14,7 @@ vi.mock('../api/journal', () => ({
     save: vi.fn(), remove: vi.fn(), setTags: vi.fn(), get: vi.fn(),
   },
   aiApi: { process: vi.fn() },
+  photosApi: { picture: vi.fn(async () => new Blob()) },
   tagsApi: { list: vi.fn(async () => []) },
 }));
 
@@ -110,7 +113,7 @@ describe('opening the journal at a date', () => {
 });
 
 describe('on this day', () => {
-  it('lists other years by their summary, and opens the whole entry in the journal, picked out', async () => {
+  it('lists other years by their summary, opens the whole entry to read, and goes to it in the journal, picked out', async () => {
     const user = userEvent.setup();
     const old = makeEntry('2019-06-02', 'A long day at the lake with everyone.', 1, { id: 'lake', summary: 'A day at the lake.' });
     vi.mocked(entriesApi.onThisDay).mockResolvedValue([old]);
@@ -125,12 +128,33 @@ describe('on this day', () => {
     });
     const { router } = renderApp(<FeedPage />);
     const aside = await screen.findByRole('complementary', { name: 'On this day' });
-    const link = await within(aside).findByRole('link', { name: /2019 — A day at the lake\./ });
-    expect(link).toHaveAttribute('href', '/?date=2019-06-02&entry=lake');
-    await user.click(link);
+    await user.click(await within(aside).findByRole('button', { name: /2019 — A day at the lake\./ }));
+    // Read right here: the journal stays where it was.
+    const dialog = screen.getByRole('dialog', { name: 'Sunday, June 2, 2019' });
+    expect(within(dialog).getByText('A long day at the lake with everyone.')).toBeInTheDocument();
+    expect(router.state.location.search).toBe('');
+    await user.click(within(dialog).getByRole('button', { name: 'Close' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    await user.click(within(aside).getByRole('button', { name: /A day at the lake/ }));
+    const go = screen.getByRole('link', { name: 'Go to this day' });
+    expect(go).toHaveAttribute('href', '/?date=2019-06-02&entry=lake');
+    await user.click(go);
     await waitFor(() => expect(router.state.location.search).toBe('?date=2019-06-02&entry=lake'));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     await waitFor(() => expect(scrolled).toHaveBeenCalledWith('lake'));
     expect(document.querySelector('article[data-key="lake"]')).toHaveAttribute('data-jumped');
     expect(screen.getByText('A long day at the lake with everyone.')).toBeInTheDocument();
+  });
+
+  it('keeps blurred writing hidden in the dialog, and only shows photos', async () => {
+    const user = userEvent.setup();
+    renderApp(<EntryPreview entry={makeEntry('2019-06-02', 'We met ||Robin|| by the lake.', 1, { photos: [{ id: 'p1', width: 4, height: 3 } as Photo] })} onClose={() => undefined} />);
+    const dialog = screen.getByRole('dialog');
+    expect(dialog).toHaveTextContent(/We met .+ by the lake\./);
+    expect(dialog).not.toHaveTextContent('Robin');
+    await user.click(within(dialog).getByRole('button', { name: 'Photo 1 of 1' }));
+    expect(screen.getByRole('dialog', { name: 'Photo' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Remove/ })).not.toBeInTheDocument();
   });
 });

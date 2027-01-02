@@ -14,6 +14,12 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    date: '2027-01-02',
+    items: [
+      'Choosing an entry under "On this day" or "This date in other years" now opens it right there to read, photos included, with a button to go to that day in your journal.',
+    ],
+  },
+  {
     date: '2026-12-31',
     items: [
       'Buttons, checkboxes, tags and menus are bigger and easier to tap on phones and tablets, and every screen has been tidied up for phones, tablets and computers.',

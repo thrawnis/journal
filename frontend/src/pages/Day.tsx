@@ -7,13 +7,13 @@ import { useAuth } from '../contexts/auth';
 import { useToday } from '../hooks/useToday';
 import { usePageTitle } from '../hooks/usePageTitle';
 import { addDays, isValidDate, longDate } from '../utils/dates';
-import { feedPath } from '../utils/period';
 import { separateDays } from '../utils/sections';
 import { tagStore } from '../utils/tagStore';
 import { previewOf } from '../utils/preview';
 import { privateJournalOf } from '../utils/privateEntry';
 import PrivateLabel from '../components/PrivateLabel';
 import DayCard from '../components/DayCard';
+import EntryPreview from '../components/EntryPreview';
 import CalendarDialog from '../components/CalendarDialog';
 import Icon from '../components/Icon';
 import Backlinks from '../components/Backlinks';
@@ -40,6 +40,9 @@ export default function Day() {
   const error = mine.error;
   const others = mine.others ?? [];
   const [calendar, setCalendar] = useState(false);
+  // The entry from another year open to read.
+  const [reading, setReading] = useState<Entry | null>(null);
+  const stopReading = useCallback(() => setReading(null), []);
   const edit = params.get('edit');
   const tags = useSyncExternalStore(tagStore.subscribe, tagStore.get);
   const part = tags.find(t => String(t.id) === params.get('part'));
@@ -103,15 +106,16 @@ export default function Day() {
         <section className={styles.others} aria-label="This date in other years">
           <h2 className={styles.othersTitle}>This date in other years</h2>
           {others.map(o => (
-            <Link key={o.id} to={feedPath(o)} className={`card ${styles.other}`}>
+            <button key={o.id} type="button" className={`card ${styles.other}`} onClick={() => setReading(o)}>
               <span className={styles.year}>{o.date.slice(0, 4)}</span>
               <span className={styles.otherText}>{privateJournalOf(o) ? <PrivateLabel journal={privateJournalOf(o)!} /> : <BlurredText text={o.summary ?? previewOf(o.content, 280)} blurred={isBlurred(o)} />}</span>
               <span className={styles.readMore}>Read the whole entry</span>
-            </Link>
+            </button>
           ))}
         </section>
       )}
 
+      {reading && <EntryPreview entry={reading} onClose={stopReading} />}
       {calendar && (
         <CalendarDialog today={today} initial={date} weekStartsOn={settings?.weekStartsOn ?? 0} onClose={() => setCalendar(false)}
           onPick={d => { setCalendar(false); navigate(`/day/${d}`); }} />
